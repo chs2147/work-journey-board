@@ -28,6 +28,7 @@ const assets = new Map(
     ["/assets/app.js", ["text/javascript; charset=utf-8", "./public/app.js"]],
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
+    ["/assets/kanban.js", ["text/javascript; charset=utf-8", "./public/kanban.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -326,7 +327,9 @@ export function createWebHandler({
         if (space && ["header", "records", "changes"].includes(space[2])) {
           const [, id, type] = space;
           const result = await withSession(key, (session) =>
-            type === "header" ? workspaces.open(session, id) : workspaces[type](session, id, searchParams),
+            type === "header"
+              ? workspaces.open(session, id, searchParams.get("view") === "kanban")
+              : workspaces[type](session, id, searchParams),
           );
           return json(res, 200, result);
         }

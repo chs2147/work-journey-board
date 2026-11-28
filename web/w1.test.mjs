@@ -127,6 +127,25 @@ const entryFixture = {
   updated_at: "2026-01-01T00:00:00.000Z",
   unknown_field: "보존 대상",
 };
+const oldDate = new Date(Date.parse(fixtureDate) - 21 * 86400000).toISOString().slice(0, 10);
+const pastParkingKey = "a1".repeat(32);
+const oldKanbanRows = [
+  [pastParkingKey, "parking-old", "이전 주 파킹랏", "parking", null],
+  ["a2".repeat(32), "todo-old", "이전 주 TODO", null, null],
+  ["a3".repeat(32), "done-old", "이전 주 DONE", null, oldDate + "T12:00:00.000Z"],
+].map(([key, id, text, lane, completedAt], index) => ({
+  key,
+  table: "entry_item",
+  value: {
+    ...entryFixture,
+    id,
+    text,
+    date: oldDate,
+    seq: index + 1,
+    kanban_section_id: lane,
+    flag_done_at: completedAt,
+  },
+}));
 const version = "web-dev-2026-11-27";
 const databaseUrl = new URL(process.env.WJB_WEB_TEST_DATABASE_URL);
 if (!["127.0.0.1", "localhost"].includes(databaseUrl.hostname) || databaseUrl.pathname !== "/wj_web_test") {
@@ -272,6 +291,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
                   ...(weeklyLayout
                     ? [
                         ...libraryRows,
+                        ...oldKanbanRows,
                         {
                           table: "category",
                           key: "f".repeat(64),
@@ -623,6 +643,18 @@ test("library views project authorized text and links without folder paths or do
   };
   const owner = await login(email);
   const other = await login(secondEmail);
+  const scopePath = (id) => `/api/spaces/${id}/header?view=kanban`;
+  const scope = (await (await request(scopePath(spaceId), { cookies: owner })).json()).kanbanPreferenceScope;
+  assert.match(scope, /^[a-f0-9]{64}$/);
+  assert.equal(
+    (await (await request(scopePath(spaceId), { cookies: owner })).json()).kanbanPreferenceScope,
+    scope,
+  );
+  assert.notEqual(
+    (await (await request(scopePath(emptySpaceId), { cookies: owner })).json()).kanbanPreferenceScope,
+    scope,
+  );
+  assert.equal((await request(scopePath(spaceId), { cookies: other })).status, 404);
   const path = `/api/spaces/${spaceId}/records?manifest=${manifest}&table=entry_item&key=${itemKey}`;
   assert.equal((await request(path + "&view=notes")).status, 401);
   assert.equal((await request(path + "&view=cabinet", { cookies: other })).status, 404);
@@ -864,6 +896,75 @@ test(
     await laneSelector.getByRole("button", { name: /^파킹랏 / }).tap();
     await other.getByRole("heading", { name: "파킹랏" }).waitFor();
     assert.equal(await other.locator(".kanban-lane:visible").count(), 1);
+    assert.deepEqual(
+      await laneSelector.getByRole("button", { name: /^파킹랏 / }).evaluate((tab) => {
+        const stripe = getComputedStyle(tab, "::after");
+        return [stripe.height, stripe.borderRadius];
+      }),
+      ["2px", "0px"],
+    );
+    const parking = other.locator('[data-kanban-lane="parking"]');
+    const todo = other.locator('[data-kanban-lane="todo"]');
+    const done = other.locator('[data-kanban-lane="done"]');
+    const ids = () =>
+      parking
+        .locator("[data-kanban-card]")
+        .evaluateAll((cards) => cards.map((card) => card.dataset.kanbanCard));
+    const initial = await ids();
+    assert.equal(initial.length, 2);
+    const grip = parking.locator(`[data-kanban-handle="${initial[0]}"]`);
+    const next = parking.locator(`[data-kanban-card="${initial[1]}"]`);
+    const cdp = await context.newCDPSession(other);
+    await grip.scrollIntoViewIfNeeded();
+    const from = await grip.boundingBox();
+    const to = await next.boundingBox();
+    const touch = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [touch] });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: touch.x, y: to.y + to.height * 0.75 }],
+    });
+    await parking.locator('[data-drop-edge="after"]').waitFor();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await other.getByText("카드 순서를 바꿨습니다.", { exact: true }).waitFor();
+    assert.deepEqual(await ids(), initial.toReversed());
+    await grip.press("ArrowUp");
+    assert.deepEqual(await ids(), initial);
+    await grip.press("ArrowDown");
+    assert.deepEqual(await ids(), initial.toReversed());
+    assert.equal(await grip.evaluate((node) => node === document.activeElement), true);
+    await cdp.detach();
+
+    const periodButton = parking.getByRole("button", { name: "파킹랏 기간 설정" });
+    const periodDialog = other.getByRole("dialog", { name: "파킹랏 · 기간 설정" });
+    await periodButton.tap();
+    await periodDialog.getByRole("combobox", { name: "표시 기간" }).selectOption("all");
+    await periodDialog.getByRole("button", { name: "적용" }).tap();
+    assert.deepEqual(await ids(), [pastParkingKey, ...initial.toReversed()]);
+    assert.equal(await parking.getByText("전체 기간", { exact: true }).isVisible(), true);
+    assert.equal(await todo.getByRole("button", { name: /기간 설정/ }).count(), 0);
+    assert.equal(await done.getByRole("button", { name: /기간 설정/ }).count(), 0);
+    assert.equal(await todo.getByText("이전 주 TODO", { exact: true }).count(), 0);
+    assert.equal(await done.getByText("이전 주 DONE", { exact: true }).count(), 0);
+    await other.getByRole("combobox", { name: "표시 기간" }).selectOption("all");
+    assert.equal(await todo.getByText("이전 주 TODO", { exact: true }).count(), 1);
+    assert.equal(await done.getByText("이전 주 DONE", { exact: true }).count(), 1);
+    assert.deepEqual(await ids(), [pastParkingKey, ...initial.toReversed()]);
+    await other.getByRole("combobox", { name: "표시 기간" }).selectOption("week");
+    await periodButton.tap();
+    await periodDialog.getByRole("combobox", { name: "표시 기간" }).selectOption("custom");
+    await periodDialog.getByLabel("시작일", { exact: true }).fill(oldDate);
+    await periodDialog.getByLabel("종료일", { exact: true }).fill(oldDate);
+    await periodDialog.getByRole("button", { name: "적용" }).tap();
+    assert.deepEqual(await ids(), [pastParkingKey]);
+    await periodButton.tap();
+    await periodDialog.getByRole("combobox", { name: "표시 기간" }).selectOption("all");
+    await periodDialog.getByRole("button", { name: "적용" }).tap();
+    await other.reload();
+    await laneSelector.getByRole("button", { name: /^파킹랏 / }).tap();
+    assert.deepEqual(await ids(), [pastParkingKey, ...initial.toReversed()]);
+    await parking.getByRole("button", { name: "파킹랏 기본 정렬" }).tap();
+    assert.deepEqual(await ids(), [pastParkingKey, ...initial]);
     await lanes
       .filter({ has: other.getByRole("heading", { name: "파킹랏" }) })
       .getByText(/오늘 마감/)

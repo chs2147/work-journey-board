@@ -1,5 +1,5 @@
 /* global Buffer */
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { WebError } from "./upstream.mjs";
 import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
 
@@ -47,6 +47,7 @@ function validDueDate(value) {
 
 export function createWorkspaceAccess(upstream, secret) {
   const key = Buffer.from(hkdfSync("sha256", secret, "", "wj-web-entry-edit-v1", 32));
+  const preferencesKey = Buffer.from(hkdfSync("sha256", secret, "", "wj-web-kanban-settings-v1", 32));
   const context = (session, id, purpose) => Buffer.from(session.accountId + "/" + id + purpose);
 
   function seal(session, id, value, purpose = "") {
@@ -136,12 +137,18 @@ export function createWorkspaceAccess(upstream, secret) {
       const response = await upstream.readAsset(session, id, asset.objectId, signal);
       return { ...asset, response };
     },
-    async open(session, id) {
+    async open(session, id, kanban = false) {
       const info = await header(session, id);
       const spaces = await upstream.list(session);
       const space = spaces.find((s) => s.id === id);
       if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
-      return { ...info, name: space.name };
+      const result = { ...info, name: space.name };
+      if (kanban) {
+        result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
+          .update(context(session, id, "/kanban"))
+          .digest("hex");
+      }
+      return result;
     },
     async records(session, id, query) {
       const view = query.get("view");

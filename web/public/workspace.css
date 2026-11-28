@@ -628,6 +628,7 @@ body {
 }
 
 .kanban-tab {
+  position: relative;
   flex: none;
   max-width: 80%;
   white-space: nowrap;
@@ -637,8 +638,19 @@ body {
 
 .journal .kanban-tab[aria-pressed="true"] {
   background: var(--accent-soft);
-  box-shadow: inset 0 -2px var(--accent);
   color: var(--text-1);
+}
+
+.kanban-tab[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--sp-3) 0;
+  height: 2px;
+  background: var(--accent);
+}
+
+.journal[data-view="kanban"] :is(button, select, input) {
+  -webkit-tap-highlight-color: transparent;
 }
 
 .kanban-lane {
@@ -654,11 +666,28 @@ body {
 
 .kanban-lane-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--sp-2);
   padding: var(--sp-3);
   border-bottom: 1px solid var(--line);
+}
+
+.kanban-lane-settings {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+
+.kanban-period-chip {
+  color: var(--primary-fg);
+  background: var(--accent-soft);
+  font-size: var(--fs-xs);
+  padding: var(--sp-1) var(--sp-2);
+  overflow-wrap: anywhere;
 }
 
 .kanban-lane-head h2 {
@@ -707,9 +736,43 @@ body {
   overflow-wrap: anywhere;
 }
 
-.kanban-card > .week-entry-control {
+.kanban-card:has(.kanban-handle) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: start;
+  gap: var(--sp-2);
+}
+
+.kanban-card-content > .week-entry-control {
   margin-top: var(--sp-2);
   width: 100%;
+}
+
+.journal .kanban-handle {
+  width: 44px;
+  align-self: center;
+  padding: 0;
+  touch-action: none;
+  cursor: grab;
+}
+
+.kanban-card[data-dragging="true"] {
+  opacity: 0.65;
+}
+
+.kanban-card[data-drop-edge="before"] {
+  box-shadow: 0 -3px var(--accent);
+}
+
+.kanban-card[data-drop-edge="after"] {
+  box-shadow: 0 3px var(--accent);
+}
+
+.section-period-dialog form {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-5);
 }
 
 .record-meta {

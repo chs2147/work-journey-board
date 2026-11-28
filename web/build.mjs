@@ -19,6 +19,7 @@ const runtimeFiles = [
   "materials.mjs",
   "public/workspace.js",
   "public/materials.js",
+  "public/kanban.js",
 ];
 
 function copy(source, destination) {

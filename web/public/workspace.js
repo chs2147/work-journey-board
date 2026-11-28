@@ -1,5 +1,13 @@
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator */
 import { cabinetEntries, renderCabinet, renderMaterial, renderNotes } from "/assets/materials.js";
+import {
+  enableCardReordering,
+  openKanbanPreferences,
+  orderCards,
+  periodRange,
+  reorderVisibleCards,
+  sectionPeriods,
+} from "/assets/kanban.js";
 const journal = document.querySelector("#journal");
 const id = journal.dataset.id;
 const view = journal.dataset.view;
@@ -34,6 +42,10 @@ const timingButtons = [...editor.querySelectorAll("[data-clear-field]")];
 const refresh = pick("journal-refresh");
 const syncIndicator = pick("journal-sync");
 const destinationsByRecord = new Map();
+const sectionPeriodDialog = pick("section-period-dialog");
+const sectionPeriodChoice = pick("section-period-choice");
+const sectionPeriodFrom = pick("section-period-from");
+const sectionPeriodTo = pick("section-period-to");
 const dayFormat = new Intl.DateTimeFormat("ko-KR", {
   weekday: "short",
   month: "numeric",
@@ -64,6 +76,8 @@ let dirty = false;
 let moving = false;
 let selectedRecordKey = hasRecordPanel ? recordFromAddress() : null;
 let selectedKanbanSection = "todo";
+let kanbanScope = null;
+let kanbanPreferences = openKanbanPreferences(kanbanScope);
 let spaceRequest = 0;
 if (dateInput) dateInput.value = dateFromAddress();
 
@@ -181,6 +195,9 @@ function reset() {
   if (spacePicker.open) spacePicker.close();
   selectedRecordKey = null;
   selectedKanbanSection = "todo";
+  if (sectionPeriodDialog?.open) sectionPeriodDialog.close();
+  kanbanScope = null;
+  kanbanPreferences = openKanbanPreferences(kanbanScope);
   if (queryInput) queryInput.value = "";
   if (cabinetQuery) cabinetQuery.value = "";
   if (workFilter) workFilter.value = "";
@@ -251,7 +268,7 @@ async function load(full = false) {
   } else status.textContent = "";
   try {
     if (fromBeginning) {
-      nextHeader = await request("/header");
+      nextHeader = await request(view === "kanban" ? "/header?view=kanban" : "/header");
       if (started !== generation) return;
       let next;
       while (view !== "more") {
@@ -274,6 +291,10 @@ async function load(full = false) {
     keys = snapshot.records;
     cursor = snapshot.cursor;
     active = nextHeader;
+    if (view === "kanban" && kanbanScope !== (active.kanbanPreferenceScope ?? null)) {
+      kanbanScope = active.kanbanPreferenceScope ?? null;
+      kanbanPreferences = openKanbanPreferences(kanbanScope);
+    }
     pick("journal-name").textContent = active.name;
     complete = true;
     content.setAttribute("aria-busy", "false");
@@ -335,12 +356,24 @@ function deadline(value) {
   if (state) badge.dataset.due = state;
   return badge;
 }
-function kanbanCard(item, category, destinations) {
+function kanbanCard(item, category, destinations, canReorder) {
   const li = element("li", "", "kanban-card work-stripe");
+  li.dataset.kanbanCard = item.key;
   li.dataset.workColor = category.color;
   const date = `${category.name} · ${item.value.date}`;
   destinationsByRecord.set(item.key, destinations);
-  li.append(element("p", date, "record-meta"), recordControl(item));
+  const body = element("div", "", "kanban-card-content");
+  body.append(element("p", date, "record-meta"), recordControl(item));
+  li.append(body);
+  if (canReorder) {
+    const handle = element("button", "⠿", "quiet kanban-handle");
+    handle.type = "button";
+    handle.dataset.kanbanHandle = item.key;
+    handle.setAttribute("aria-label", "순서 이동 · " + String(item.value.text).slice(0, 45));
+    handle.setAttribute("aria-description", "위·아래 화살표 또는 드래그로 순서를 바꿉니다.");
+    handle.title = "카드 순서 이동";
+    li.append(handle);
+  }
   return li;
 }
 
@@ -641,6 +674,7 @@ function renderKanban(items, categories, inWeek) {
   );
   const all = pick("board-period").value === "all";
   const cards = new Map(order.map((key) => [key, []]));
+  const cardDates = new Map();
   for (const card of items) {
     const value = card.value;
     if (Number(value.depth) !== 0) continue;
@@ -650,8 +684,8 @@ function renderKanban(items, categories, inWeek) {
       completed && Number.isFinite(completed.getTime())
         ? dateKey(new Date(Date.UTC(completed.getFullYear(), completed.getMonth(), completed.getDate())))
         : value.date;
-    if (all || inWeek(date))
-      (cards.get(done ? "done" : value.kanban_section_id) ?? cards.get("todo")).push(card);
+    cardDates.set(card.key, date);
+    (cards.get(done ? "done" : value.kanban_section_id) ?? cards.get("todo")).push(card);
   }
   if (!cards.has(selectedKanbanSection)) selectedKanbanSection = order[0];
   const tabs = element("div", "", "kanban-tabs");
@@ -661,20 +695,76 @@ function renderKanban(items, categories, inWeek) {
   const lanes = new Map();
   const buttons = new Map();
   for (const key of order) {
-    const items = cards.get(key);
+    const settings = kanbanPreferences.get(key);
+    const custom = key !== "todo" && key !== "done";
+    const period = custom ? settings.period : null;
+    const completeLane = orderCards(cards.get(key), settings.order);
+    const range = periodRange(period, localToday());
+    const items = completeLane.filter(({ key }) => {
+      const date = cardDates.get(key);
+      if (!period) return all || inWeek(date);
+      return (!range.from || date >= range.from) && (!range.to || date <= range.to);
+    });
     const title = titles.get(key);
     const tab = element("button", `${title} ${items.length}`, "quiet kanban-tab");
     tab.type = "button";
     const lane = element("section", "", "kanban-lane");
     lane.dataset.state = key === "done" ? "done" : "open";
+    lane.dataset.kanbanLane = key;
     const head = element("header", "", "kanban-lane-head");
-    head.append(element("h2", title), element("span", `${items.length}장`, "record-meta"));
+    const laneHeading = element("h2", title);
+    laneHeading.tabIndex = -1;
+    head.append(laneHeading, element("span", `${items.length}장`, "record-meta"));
+    const actions = element("div", "", "kanban-lane-settings");
+    if (custom) {
+      const periodButton = element("button", "기간 설정", "quiet");
+      periodButton.type = "button";
+      periodButton.dataset.kanbanPeriod = key;
+      periodButton.setAttribute("aria-label", `${title} 기간 설정`);
+      periodButton.addEventListener("click", () => showSectionPeriod(key, title));
+      actions.append(periodButton);
+      if (period) {
+        actions.append(element("span", sectionPeriodLabel(period), "kanban-period-chip"));
+      }
+    }
+    if (settings.order?.length) {
+      const resetOrder = element("button", "기본 정렬", "quiet");
+      resetOrder.type = "button";
+      resetOrder.setAttribute("aria-label", `${title} 기본 정렬`);
+      resetOrder.addEventListener("click", () => {
+        const persisted = kanbanPreferences.set(key, { order: undefined });
+        render();
+        focusKanbanSection(key);
+        status.textContent = persisted
+          ? "기본 정렬로 돌아갔습니다."
+          : "현재 탭에서 기본 정렬로 돌아갔습니다.";
+      });
+      actions.append(resetOrder);
+    }
+    if (actions.childElementCount) head.append(actions);
     lane.append(head);
     if (items.length) {
       const list = element("ul", "", "record-list");
       const destinations = order.filter((other) => other !== key).map((other) => [other, titles.get(other)]);
       for (const item of items)
-        list.append(kanbanCard(item, workCategory(categories, item.value.category_id), destinations));
+        list.append(
+          kanbanCard(item, workCategory(categories, item.value.category_id), destinations, items.length > 1),
+        );
+      if (items.length > 1)
+        enableCardReordering(list, (source, target, after) => {
+          const next = reorderVisibleCards(
+            completeLane.map(({ key }) => key),
+            items.map(({ key }) => key),
+            source,
+            target,
+            after,
+          );
+          if (!next) return;
+          const persisted = kanbanPreferences.set(key, { order: next });
+          render();
+          content.querySelector(`[data-kanban-handle="${source}"]`)?.focus();
+          status.textContent = persisted ? "카드 순서를 바꿨습니다." : "현재 탭에서 카드 순서를 바꿨습니다.";
+        });
       lane.append(list);
     } else lane.append(element("p", "카드가 없습니다.", "week-empty"));
     lanes.set(key, lane);
@@ -698,6 +788,37 @@ function updateKanbanSelection(lanes, buttons) {
     lane.dataset.selected = String(selected);
     buttons.get(key).setAttribute("aria-pressed", String(selected));
   }
+}
+
+function focusKanbanSection(key) {
+  const buttons = content.querySelectorAll("[data-kanban-period]");
+  const button = [...buttons].find((item) => item.dataset.kanbanPeriod === key);
+  const lane = [...content.querySelectorAll("[data-kanban-lane]")].find(
+    (item) => item.dataset.kanbanLane === key,
+  );
+  (button ?? lane?.querySelector("h2") ?? pick("journal-title"))?.focus();
+}
+
+function sectionPeriodLabel(period) {
+  if (period.name !== "custom") return sectionPeriods[period.name];
+  if (period.from && period.to) return period.from + " – " + period.to;
+  if (period.from) return period.from + " 이후";
+  if (period.to) return period.to + " 이전";
+  return sectionPeriods.all;
+}
+
+function showSectionPeriod(key, title) {
+  if (!canLeaveRecord()) return;
+  if (selectedRecordKey) discardPanelSelection();
+  const current = kanbanPreferences.get(key).period;
+  sectionPeriodDialog.dataset.section = key;
+  pick("section-period-title").textContent = title + " · 기간 설정";
+  sectionPeriodChoice.value = current?.name ?? "inherit";
+  sectionPeriodFrom.value = current?.from ?? "";
+  sectionPeriodTo.value = current?.to ?? "";
+  pick("section-period-dates").hidden = sectionPeriodChoice.value !== "custom";
+  sectionPeriodDialog.showModal();
+  sectionPeriodChoice.focus();
 }
 
 function render() {
@@ -1192,6 +1313,29 @@ pick("board-period")?.addEventListener("change", (event) => {
   discardPanelSelection();
   render();
 });
+if (sectionPeriodDialog) {
+  for (const [name, label] of Object.entries(sectionPeriods)) {
+    const option = element("option", label);
+    option.value = name;
+    sectionPeriodChoice.append(option);
+  }
+  sectionPeriodChoice.addEventListener("change", () => {
+    pick("section-period-dates").hidden = sectionPeriodChoice.value !== "custom";
+  });
+  pick("section-period-cancel").addEventListener("click", () => sectionPeriodDialog.close());
+  pick("section-period-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const key = sectionPeriodDialog.dataset.section;
+    const name = sectionPeriodChoice.value;
+    const period =
+      name === "inherit" ? undefined : { name, from: sectionPeriodFrom.value, to: sectionPeriodTo.value };
+    const persisted = kanbanPreferences.set(key, { period });
+    sectionPeriodDialog.close();
+    render();
+    focusKanbanSection(key);
+    status.textContent = persisted ? "섹션 기간을 적용했습니다." : "현재 탭에서 섹션 기간을 적용했습니다.";
+  });
+}
 function currentSummary() {
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
   const week = days();

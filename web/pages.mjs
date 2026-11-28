@@ -165,6 +165,21 @@ export function pageFor(path, version, workspace) {
             <a class="journal-tool-link" href="/spaces">공간 목록과 계정</a>
           </div>
         </dialog>
+        ${
+          view === "kanban"
+            ? `<dialog id="section-period-dialog" class="record-dialog section-period-dialog" aria-labelledby="section-period-title">
+          <header class="record-panel-header"><h2 id="section-period-title">섹션 기간</h2></header>
+          <form id="section-period-form">
+            <label for="section-period-choice">표시 기간</label><select id="section-period-choice"></select>
+            <div id="section-period-dates" class="record-timing" hidden>
+              <label>시작일<input type="date" id="section-period-from"></label>
+              <label>종료일<input type="date" id="section-period-to"></label>
+            </div>
+            <div class="actions"><button type="submit" class="primary">적용</button><button type="button" id="section-period-cancel" class="quiet">취소</button></div>
+          </form>
+        </dialog>`
+            : ""
+        }
       </main><script src="/assets/workspace.js" type="module"></script>`,
       { workspace: true },
     );
