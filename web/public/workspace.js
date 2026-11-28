@@ -28,6 +28,9 @@ const spaceStatus = pick("space-picker-status");
 const editorContext = pick("record-context");
 const editorStatus = pick("record-status");
 const textInput = pick("record-text");
+const startTimeInput = pick("record-start-time");
+const dueDateInput = pick("record-due-date");
+const timingButtons = [...editor.querySelectorAll("[data-clear-field]")];
 const refresh = pick("journal-refresh");
 const syncIndicator = pick("journal-sync");
 const destinationsByRecord = new Map();
@@ -958,7 +961,22 @@ function warnBeforeLeaving(event) {
   event.returnValue = "";
 }
 
-const changed = () => draft && textInput.value !== draft.original;
+function editorChanges() {
+  const changes = {};
+  if (textInput.value !== draft.original.text) changes.text = textInput.value.trim();
+  if (startTimeInput.value !== draft.original.startTime) changes.startTime = startTimeInput.value || null;
+  if (dueDateInput.value !== draft.original.dueDate) changes.dueDate = dueDateInput.value || null;
+  return changes;
+}
+
+const changed = () => draft && Object.keys(editorChanges()).length > 0;
+
+function syncDraftControls() {
+  for (const button of timingButtons)
+    button.disabled = textInput.disabled || !pick(button.dataset.clearField).value;
+  if (changed()) addEventListener("beforeunload", warnBeforeLeaving);
+  else removeEventListener("beforeunload", warnBeforeLeaving);
+}
 
 function canLeaveRecord() {
   return !moving && !textInput.disabled && (!changed() || confirm("저장하지 않은 편집을 버릴까요?"));
@@ -997,10 +1015,18 @@ function changeDate(date) {
 
 function openEditor(item, category) {
   if (draft || moving) return;
-  draft = { edit: item.edit, key: item.key, original: item.value.text, payload: null };
   editorContext.textContent = category ? `${category} · ${item.value.date}` : "";
   editorContext.hidden = !category;
   textInput.value = item.value.text;
+  startTimeInput.value = item.value.start_time ?? "";
+  dueDateInput.value = item.value.due_date ?? "";
+  draft = {
+    edit: item.edit,
+    key: item.key,
+    original: { text: textInput.value, startTime: startTimeInput.value, dueDate: dueDateInput.value },
+    payload: null,
+  };
+  syncDraftControls();
   editorStatus.textContent = "";
   heading.textContent = "기록 편집";
   preview.hidden = true;
@@ -1013,6 +1039,8 @@ function closeEditor() {
   draft = null;
   composing = false;
   textInput.value = "";
+  startTimeInput.value = "";
+  dueDateInput.value = "";
   editor.hidden = true;
   if (view === "search") tools.inert = false;
   removeEventListener("beforeunload", warnBeforeLeaving);
@@ -1025,27 +1053,39 @@ textInput.addEventListener("compositionstart", () => {
 textInput.addEventListener("compositionend", () => {
   composing = false;
 });
-textInput.addEventListener("input", () => {
-  if (changed()) addEventListener("beforeunload", warnBeforeLeaving);
-  else removeEventListener("beforeunload", warnBeforeLeaving);
-});
+editor.addEventListener("input", syncDraftControls);
+for (const button of timingButtons) {
+  button.addEventListener("click", () => {
+    const input = pick(button.dataset.clearField);
+    input.value = "";
+    syncDraftControls();
+    input.focus();
+  });
+}
 editor.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!draft || composing || textInput.disabled) return;
   const current = draft;
-  const text = textInput.value.trim();
-  if (!text || [...text].length > 2000) {
+  const changes = editorChanges();
+  if (!Object.keys(changes).length) {
+    closeEditor();
+    render();
+    heading.focus();
+    return;
+  }
+  if (changes.text !== undefined && (!changes.text || [...changes.text].length > 2000)) {
     editorStatus.textContent = "기록은 1~2000자로 입력해 주세요.";
     return;
   }
-  if (current.payload?.text !== text)
+  const previous = current.payload;
+  if (!previous || ["text", "startTime", "dueDate"].some((field) => changes[field] !== previous[field]))
     current.payload = {
-      text,
+      ...changes,
       edit: current.edit,
       opId: crypto.randomUUID(),
       editedAt: new Date().toISOString(),
     };
-  const controls = [...editor.querySelectorAll("button,textarea")];
+  const controls = [...editor.querySelectorAll("button,textarea,input")];
   controls.forEach((control) => {
     control.disabled = true;
   });
@@ -1072,6 +1112,7 @@ editor.addEventListener("submit", async (event) => {
     controls.forEach((control) => {
       control.disabled = false;
     });
+    syncDraftControls();
   }
 });
 pick("record-close").addEventListener("click", dismissRecord);

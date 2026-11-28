@@ -159,7 +159,7 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
       if ([403, 404, 409].includes(response.status)) throw new WebError("ASSET_NOT_FOUND", 404);
       throw new WebError("WORKSPACE_UNAVAILABLE", 503);
     },
-    pushText: (session, workspaceId, opId, key, baseRev, value) =>
+    pushEntry: (session, workspaceId, opId, key, baseRev, value) =>
       workspaceCall(session, "/sync/push", {
         workspaceId,
         opId,

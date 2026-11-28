@@ -355,7 +355,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
           assert.equal(change.table, "entry_item");
           if (change.baseRev !== seq) return Response.json({ applied: false, conflicts: [] });
           assert.equal(change.value.unknown_field, "보존 대상");
-          assert.equal(change.value.kanban_section_id, "parking");
+          assert.equal(change.value.kanban_section_id, row.kanban_section_id);
           operations.set(opId, changes);
           row = change.value;
           seq++;
@@ -578,6 +578,41 @@ test("workspace routes page current data, preserve record fields and reject stal
   const moved = await (await request(api + "/changes?after=2", { cookies: owner })).json();
   assert.ok(moved.records[0].value.flag_done_at);
   assert.equal(moved.records[0].value.kanban_section_id, null);
+
+  const timing = { edit: moved.records[0].edit, editedAt: draft.editedAt, opId: randomUUID() };
+  for (const fields of [
+    {},
+    { startTime: "09:07" },
+    { startTime: "24:00" },
+    { dueDate: "2026-02-30" },
+    { dueDate: 20261128 },
+  ]) {
+    assert.equal(
+      (await request(api + "/text", { cookies: owner, payload: { ...timing, ...fields } })).status,
+      400,
+    );
+  }
+  const schedule = { ...timing, startTime: "09:15", dueDate: "2028-02-29" };
+  assert.equal((await request(api + "/text", { cookies: other, payload: schedule })).status, 400);
+  assert.equal((await request(api + "/text", { cookies: owner, payload: schedule })).status, 200);
+  assert.equal((await request(api + "/text", { cookies: owner, payload: schedule })).status, 200);
+  const scheduled = await (await request(api + "/changes?after=3", { cookies: owner })).json();
+  const timed = scheduled.records[0];
+  assert.equal(scheduled.next, "4");
+  assert.equal(timed.value.start_time, "09:15");
+  assert.equal(timed.value.due_date, "2028-02-29");
+  assert.equal(timed.value.text, "웹에서 저장");
+  assert.equal(timed.value.flagged, 1);
+  assert.equal(timed.value.flag_done_at, null);
+  assert.equal(timed.value.kanban_section_id, null);
+  const stale = { ...schedule, opId: randomUUID(), startTime: null };
+  assert.equal((await request(api + "/text", { cookies: owner, payload: stale })).status, 409);
+  const cleared = { ...timing, edit: timed.edit, opId: randomUUID(), startTime: null, dueDate: null };
+  assert.equal((await request(api + "/text", { cookies: owner, payload: cleared })).status, 200);
+  const latestTiming = await (await request(api + "/changes?after=4", { cookies: owner })).json();
+  assert.equal(latestTiming.records[0].value.start_time, null);
+  assert.equal(latestTiming.records[0].value.due_date, null);
+  assert.equal(latestTiming.records[0].value.flagged, 1);
 });
 
 test("library views project authorized text and links without folder paths or document internals", async (t) => {
@@ -716,7 +751,7 @@ test(
     await daily.getByRole("heading", { name: "프로젝트", exact: true }).waitFor();
     await daily.getByRole("button", { name: "데스크탑 최신 기록", exact: true }).tap();
     await recordPanel.getByRole("button", { name: "기록 편집", exact: true }).tap();
-    await other.getByRole("textbox", { name: "기록 편집", exact: true }).waitFor();
+    await other.getByRole("textbox", { name: "본문", exact: true }).waitFor();
     await other.getByRole("button", { name: "닫기", exact: true }).tap();
     await recordPanel.waitFor({ state: "hidden" });
     await other.locator(`[data-week-date="${otherFixtureDate}"]`).tap();
@@ -745,11 +780,14 @@ test(
     await other.getByRole("button", { name: "오늘", exact: true }).tap();
     await other.getByRole("button", { name: "데스크탑 최신 기록", exact: true }).tap();
     await recordPanel.getByRole("button", { name: "기록 편집", exact: true }).tap();
-    await other.getByRole("textbox", { name: "기록 편집", exact: true }).fill("주간에서 바꾼 기록");
+    await other.getByRole("textbox", { name: "본문", exact: true }).fill("주간에서 바꾼 기록");
     await other.setViewportSize({ width: 768, height: 844 });
     await other.locator('.journal[data-layout="split"]').waitFor();
     assert.equal(await recordPanel.evaluate((panel) => panel.matches(":modal")), false);
-    assert.equal(await recordPanel.getByRole("textbox").inputValue(), "주간에서 바꾼 기록");
+    assert.equal(
+      await recordPanel.getByRole("textbox", { name: "본문", exact: true }).inputValue(),
+      "주간에서 바꾼 기록",
+    );
     await other.getByRole("button", { name: "서버에 저장" }).tap();
     await recordPanel.getByText("주간에서 바꾼 기록", { exact: true }).waitFor();
     await recordPanel.getByRole("button", { name: "닫기", exact: true }).tap();
@@ -832,7 +870,7 @@ test(
       .waitFor();
     await other.getByRole("button", { name: "데스크탑에서 다시 바꾼 기록", exact: true }).tap();
     await recordPanel.getByRole("button", { name: "기록 편집", exact: true }).tap();
-    await other.getByRole("textbox", { name: "기록 편집", exact: true }).fill("모바일에서 바꾼 기록");
+    await other.getByRole("textbox", { name: "본문", exact: true }).fill("모바일에서 바꾼 기록");
     await other.getByRole("button", { name: "서버에 저장" }).tap();
     await recordPanel.getByText("모바일에서 바꾼 기록", { exact: true }).waitFor();
     await recordPanel.getByRole("combobox", { name: /이동할 섹션/ }).selectOption("done");
@@ -987,6 +1025,31 @@ test(
     await other.goBack();
     await material.waitFor({ state: "hidden" });
     assert.equal(await folder.evaluate((node) => node === document.activeElement), true);
+
+    await other.setViewportSize({ width: 320, height: 844 });
+    await other.goto(`${origin}/app/${spaceId}/day?date=${fixtureDate}`);
+    await other.locator(`[data-record-key="${itemKey}"]`).tap();
+    await recordPanel.getByRole("button", { name: "기록 편집", exact: true }).tap();
+    const startTimeInput = recordPanel.getByLabel("시작 시각", { exact: true });
+    const dueDateInput = recordPanel.getByLabel("마감일", { exact: true });
+    await startTimeInput.fill("10:15");
+    await dueDateInput.fill(fixtureDate);
+    assert.equal(await recordPanel.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+    await recordPanel.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await recordPanel.getByText("10:15", { exact: true }).waitFor();
+    await recordPanel.getByText(/오늘 마감/).waitFor();
+    await recordPanel.getByText("모바일에서 바꾼 기록", { exact: true }).waitFor();
+    await recordPanel.getByRole("button", { name: "기록 편집", exact: true }).tap();
+    assert.equal(await startTimeInput.inputValue(), "10:15");
+    assert.equal(await dueDateInput.inputValue(), fixtureDate);
+    await recordPanel.getByRole("button", { name: "시작 시각 지우기", exact: true }).tap();
+    await recordPanel.getByRole("button", { name: "마감일 지우기", exact: true }).tap();
+    await recordPanel.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await recordPanel.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
+    assert.equal(await recordPanel.getByText("10:15", { exact: true }).count(), 0);
+    assert.equal(await recordPanel.getByText(/오늘 마감/).count(), 0);
+    await recordPanel.getByRole("button", { name: "닫기", exact: true }).tap();
+    await recordPanel.waitFor({ state: "hidden" });
     await other.locator("#journal-spaces").tap();
     await spacesPicker.getByRole("link", { name: "빈 검증 공간" }).tap();
     await other.waitForURL(`**/app/${emptySpaceId}/day`);

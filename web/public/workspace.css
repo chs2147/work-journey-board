@@ -354,6 +354,32 @@ body {
   font: inherit;
 }
 
+.record-timing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--sp-4);
+}
+
+.record-timing label {
+  display: block;
+  margin-bottom: var(--sp-2);
+}
+
+.record-timing-input {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.record-timing-input input:not([type="checkbox"]) {
+  min-width: 0;
+  border-color: var(--line-strong);
+  font-size: max(16px, var(--fs-md));
+}
+
+.record-timing-input button {
+  flex: none;
+}
+
 #journal-status:not(:empty),
 #journal-content:not(.journal-week, .journal-day),
 .journal-body noscript {
@@ -878,7 +904,7 @@ body {
 }
 
 .record-editor label {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-md);
 }
 
 .record-editor p {

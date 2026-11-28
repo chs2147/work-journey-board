@@ -133,9 +133,19 @@ export function pageFor(path, version, workspace) {
         <header class="record-panel-header"><h2 id="record-heading" tabindex="-1">기록 상세</h2><button type="button" class="quiet" id="record-close">닫기</button></header>
         <div id="record-preview" class="record-preview" hidden></div>
         <form id="record-editor" class="record-editor" hidden>
-          <label for="record-text" id="record-label">기록 편집</label>
+          <label for="record-text">본문</label>
           <p id="record-context" class="record-context" hidden></p>
           <textarea id="record-text" rows="5" required></textarea>
+          <div class="record-timing">
+            <div>
+              <label for="record-start-time">시작 시각</label>
+              <div class="record-timing-input"><input id="record-start-time" type="time" step="900"><button type="button" class="quiet" data-clear-field="record-start-time" aria-label="시작 시각 지우기">지우기</button></div>
+            </div>
+            <div>
+              <label for="record-due-date">마감일</label>
+              <div class="record-timing-input"><input id="record-due-date" type="date" min="0100-01-01" max="9999-12-31"><button type="button" class="quiet" data-clear-field="record-due-date" aria-label="마감일 지우기">지우기</button></div>
+            </div>
+          </div>
           <p id="record-status" role="status"></p>
           <div class="actions">
             <button class="primary" type="submit">서버에 저장</button>

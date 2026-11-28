@@ -359,7 +359,7 @@ export function createWebHandler({
           throw new WebError("ORIGIN_REQUIRED", 403);
         if (space && ["text", "move"].includes(space[2])) {
           const payload = await readJson(request, 30000);
-          const action = space[2] === "text" ? workspaces.saveText : workspaces.moveCard;
+          const action = space[2] === "text" ? workspaces.saveEntry : workspaces.moveCard;
           const result = await withSession(key, (session) => action(session, space[1], payload));
           return json(res, 200, result);
         }

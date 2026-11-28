@@ -7,6 +7,7 @@ const recordKey = /^[a-f0-9]{64}$/;
 const sequence = /^(0|[1-9][0-9]{0,17})$/;
 const tableName = /^[a-z_]{1,40}$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const startTimePattern = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
 const allowed = new Map([
   ["category", ["id", "name", "color", "sort_order"]],
   ["tag", ["id", "name"]],
@@ -36,6 +37,13 @@ export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
+
+function validDueDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day;
+}
 
 export function createWorkspaceAccess(upstream, secret) {
   const key = Buffer.from(hkdfSync("sha256", secret, "", "wj-web-entry-edit-v1", 32));
@@ -199,28 +207,36 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
-    async saveText(session, id, payload) {
-      const { opId, text, edit, editedAt } = payload;
+    async saveEntry(session, id, payload) {
+      const { opId, text, startTime, dueDate, edit, editedAt } = payload;
       const normalized = typeof text === "string" ? text.trim() : "";
       const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
       if (
+        typeof opId !== "string" ||
         !uuid.test(opId) ||
-        !normalized ||
-        [...normalized].length > 2000 ||
+        (text === undefined && startTime === undefined && dueDate === undefined) ||
+        (text !== undefined && (!normalized || [...normalized].length > 2000)) ||
+        (startTime != null && (typeof startTime !== "string" || !startTimePattern.test(startTime))) ||
+        (dueDate != null && !validDueDate(dueDate)) ||
         !Number.isFinite(at) ||
         new Date(at).toISOString() !== editedAt
       )
         throw invalid();
       const base = open(session, id, edit);
       if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
-      const original = base.value?.text;
-      if (typeof original !== "string") throw invalid();
+      if (typeof base.value?.text !== "string") throw invalid();
       const updatedAt = new Date(Math.max(at, (Date.parse(base.value.updated_at) || 0) + 1)).toISOString();
-      const result = await upstream.pushText(session, id, opId, base.key, base.rev, {
-        ...base.value,
-        text: normalized,
-        updated_at: updatedAt,
-      });
+      const value = { ...base.value, updated_at: updatedAt };
+      if (text !== undefined) value.text = normalized;
+      if (startTime !== undefined) value.start_time = startTime;
+      if (dueDate !== undefined && dueDate !== (base.value.due_date ?? null)) {
+        value.due_date = dueDate;
+        if (dueDate && !base.value.flagged) {
+          value.flagged = 1;
+          value.flag_done_at = null;
+        }
+      }
+      const result = await upstream.pushEntry(session, id, opId, base.key, base.rev, value);
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
