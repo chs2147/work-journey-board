@@ -6,7 +6,16 @@ import reactRefresh from "eslint-plugin-react-refresh";
 
 export default tseslint.config(
   {
-    ignores: ["dist", "m0", "src-tauri/target", "src-tauri/gen", "playwright-report", "test-results", "site"],
+    ignores: [
+      "dist",
+      "m0",
+      "src-tauri/target",
+      "src-tauri/gen",
+      "playwright-report",
+      "test-results",
+      "site",
+      "web/.vercel",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -35,6 +44,10 @@ export default tseslint.config(
   },
   {
     files: ["docs/v2-design/mockups/**/settings-ui.mjs"],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ["docs/mockups/web-service-v1/**/review.js"],
     languageOptions: { globals: globals.browser },
   },
   {
