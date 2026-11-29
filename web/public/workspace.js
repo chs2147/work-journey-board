@@ -14,6 +14,7 @@ import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
 import { mountTagFilter } from "/assets/tag-filter.js";
+import { hash } from "/assets/sync-key.js";
 import { groupImportant, importantBadge } from "/assets/important-data.js";
 import {
   enableCardReordering,
@@ -391,7 +392,16 @@ async function loadSnapshot(full) {
 }
 
 function records(table) {
-  return [...keys.values()].filter((row) => row.table === table);
+  return [...keys.values()].filter(
+    (row) => row.table === table && (table !== "category_tag" || row.value !== null),
+  );
+}
+
+function tagRows() {
+  return records("tag").sort(
+    (a, b) =>
+      (a.value.sort_order ?? 0) - (b.value.sort_order ?? 0) || a.value.name.localeCompare(b.value.name, "ko"),
+  );
 }
 
 const tagFilter = tagDetails && mountTagFilter(tagDetails, render);
@@ -402,6 +412,20 @@ const categorySettings =
       records("category").sort(
         (a, b) => a.value.sort_order - b.value.sort_order || a.value.name.localeCompare(b.value.name, "ko"),
       ),
+    tagsFor: (categoryId) =>
+      tagRows()
+        .filter(({ target }) => target)
+        .map(({ value, target }) => {
+          const key = hash(["category_tag", [categoryId, value.id]]);
+          const row = keys.get("category_tag:" + key);
+          return {
+            id: value.id,
+            name: value.name,
+            tag: target,
+            link: row?.edit ?? null,
+            linked: Boolean(row?.value),
+          };
+        }),
     send: (payload) => request("/category", payload),
     reload: reloadWorkspace,
     recover,
@@ -487,6 +511,7 @@ const quickEntry =
       ),
     nextOrder: () =>
       records("category").reduce((order, { value }) => Math.max(order, value.sort_order + 1), 1),
+    defaultTags: () => tagRows().filter(({ value, target }) => target && tagFilter?.includesTag(value.id)),
     reload: reloadWorkspace,
     recover,
     saved: async (date, keys) => {
@@ -1291,12 +1316,9 @@ function render() {
   }
 
   if (tagFilter) {
-    const tags = records("tag")
-      .map(({ value }) => value)
-      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name, "ko"));
     tagFilter.update(
       active.tagFilterScope,
-      tags,
+      tagRows().map(({ value }) => value),
       records("category_tag").map(({ value }) => value),
     );
   }

@@ -65,6 +65,7 @@ const exportAssets = new Map([
   ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],
   ["/assets/important-data.js", "./.vercel/generated/important-data.js"],
   ["/assets/tag-data.js", "./.vercel/generated/tag-data.js"],
+  ["/assets/sync-key.js", "./.vercel/generated/sync-key.js"],
 ]);
 
 function cookie(prefix, value = "", age = 0) {
@@ -444,7 +445,13 @@ export function createWebHandler({
           delete: deleteSpace,
         };
         if (space && Object.hasOwn(write, space[2])) {
-          const limit = { entries: 300000, summary: 250000, appearance: 400000, delete: jsonLimit };
+          const limit = {
+            entries: 300000,
+            category: 300000,
+            summary: 250000,
+            appearance: 400000,
+            delete: jsonLimit,
+          };
           const payload = await readJson(request, limit[space[2]] ?? 30000);
           const action = write[space[2]];
           const result = await withSession(key, (session) => action(session, space[1], payload));

@@ -12,12 +12,14 @@ function categoryOption(id, label) {
   return option;
 }
 
-export function mountCategorySettings(dialog, { categories, send, reload, saved, recover }) {
+export function mountCategorySettings(dialog, { categories, tagsFor, send, reload, saved, recover }) {
   const form = dialog.querySelector("form");
   const choose = form.querySelector("#category-choice");
   const fields = form.querySelector("fieldset");
   const name = form.querySelector("#category-name");
   const color = form.querySelector("#category-color");
+  const tags = form.querySelector(".category-tags .tag-filter-options");
+  const tagsEmpty = form.querySelector("#category-tags-empty");
   const status = form.querySelector('[role="status"]');
   const save = form.querySelector('[type="submit"]');
   const refresh = form.querySelector("#category-refresh");
@@ -26,9 +28,27 @@ export function mountCategorySettings(dialog, { categories, send, reload, saved,
   let pending;
   let busy = false;
   let stale = false;
+  let tagChoices = [];
 
   const options = () => categories().filter(({ target }) => target);
-  const dirty = () => base && (name.value.trim() !== base.value.name || color.value !== base.value.color);
+  const tagEdits = () => tagChoices.filter(({ input, linked }) => input.checked !== linked);
+  const dirty = () =>
+    base && (name.value !== base.value.name || color.value !== base.value.color || tagEdits().length > 0);
+
+  function showTags(categoryId, preserved = new Map()) {
+    tagChoices = categoryId
+      ? tagsFor(categoryId).map(({ name, tag, link, linked, id }) => {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = preserved.get(id) ?? linked;
+          label.append(input, name);
+          return { id, tag, link, linked, label, input };
+        })
+      : [];
+    tags.replaceChildren(...tagChoices.map(({ label }) => label));
+    tagsEmpty.hidden = tagChoices.length > 0;
+  }
 
   function render() {
     choose.disabled = busy || Boolean(pending);
@@ -56,6 +76,7 @@ export function mountCategorySettings(dialog, { categories, send, reload, saved,
     choose.value = row?.value.id ?? "";
     name.value = row?.value.name ?? "";
     color.value = row?.value.color ?? "";
+    showTags(row?.value.id);
     status.textContent = "";
     render();
   }
@@ -86,6 +107,9 @@ export function mountCategorySettings(dialog, { categories, send, reload, saved,
   });
   refresh.addEventListener("click", async () => {
     const previous = base;
+    const preserveName = name.value !== previous.value.name;
+    const preserveColor = color.value !== previous.value.color;
+    const preservedTags = new Map(tagEdits().map(({ id, input }) => [id, input.checked]));
     busy = true;
     render();
     const loaded = await reload();
@@ -97,6 +121,9 @@ export function mountCategorySettings(dialog, { categories, send, reload, saved,
       if (latest) {
         base = latest;
         choose.value = latest.value.id;
+        if (!preserveName) name.value = latest.value.name;
+        if (!preserveColor) color.value = latest.value.color;
+        showTags(latest.value.id, preservedTags);
         stale = false;
         status.textContent = `서버의 최신 업무 이름은 ‘${latest.value.name}’입니다. 입력을 확인해 주세요.`;
       } else {
@@ -117,10 +144,11 @@ export function mountCategorySettings(dialog, { categories, send, reload, saved,
     }
     pending ??= {
       edit: base.target,
-      name: name.value.trim(),
+      name: name.value,
       color: color.value,
       opId: crypto.randomUUID(),
       editedAt: new Date().toISOString(),
+      tags: tagEdits().map(({ tag, link, input }) => ({ tag, link, on: input.checked })),
     };
     const sent = pending;
     busy = true;
@@ -143,7 +171,7 @@ export function mountCategorySettings(dialog, { categories, send, reload, saved,
           : error.message === "SPACE_LIMIT"
             ? "서버 저장 한도에 도달했습니다."
             : error.status === 400
-              ? "업무 이름과 색상을 확인해 주세요."
+              ? "업무 이름, 색상과 선택한 태그를 확인해 주세요."
               : "저장을 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.";
       busy = false;
       render();

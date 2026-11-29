@@ -62,6 +62,8 @@ const isProjection = (view) => isReport(view) || isLibraryView(view) || view ===
 const summaryPurpose = "/weekly-summary";
 const appearancePurpose = "/appearance";
 const entryCategoryPurpose = "/entry-category";
+const tagPurpose = "/tag";
+const categoryTagPurpose = "/category-tag";
 const maxEntryBatch = 20;
 const settingsKey = hash(["app_meta", ["settings"]]);
 const appearanceTokenLimit = 370_000;
@@ -154,6 +156,14 @@ export function createWorkspaceAccess(upstream, secret) {
       return null;
     const result = { key: record.key, table: record.table, value: null };
     const revisionKnown = Number.isSafeInteger(rev) && rev >= 0;
+    if (!view && record.table === "category_tag" && revisionKnown) {
+      result.edit = seal(
+        session,
+        id,
+        { key: record.key, rev, linked: record.value !== null },
+        categoryTagPurpose,
+      );
+    }
     if (record.value === null) {
       if (view === "summary" && record.table === "weekly_summary" && revisionKnown) {
         result.rev = rev;
@@ -235,6 +245,8 @@ export function createWorkspaceAccess(upstream, secret) {
     }
     if (!view && record.table === "category" && revisionKnown)
       result.target = seal(session, id, { key: record.key, value: record.value, rev }, entryCategoryPurpose);
+    if (!view && record.table === "tag" && revisionKnown)
+      result.target = seal(session, id, { key: record.key, value: record.value, rev }, tagPurpose);
     return result;
   }
 
@@ -244,6 +256,34 @@ export function createWorkspaceAccess(upstream, secret) {
     const schema = info.header?.sourceSchema;
     if (!Number.isInteger(schema) || schema < 1 || schema > 20) throw new WebError("UNSUPPORTED_SCHEMA", 409);
     return { schema, manifest: info.manifestHash };
+  }
+
+  function categoryTagChanges(session, id, categoryId, commands) {
+    if (!Array.isArray(commands) || commands.length > 249) throw invalid();
+    const changes = [];
+    const seen = new Set();
+    for (const command of commands) {
+      if (!command || typeof command.on !== "boolean") throw invalid();
+      const tag = open(session, id, command.tag, tagPurpose);
+      const tagId = tag.value.id;
+      if (seen.has(tagId)) throw invalid();
+      seen.add(tagId);
+      const key = hash(["category_tag", [categoryId, tagId]]);
+      const base = command.link === null ? null : open(session, id, command.link, categoryTagPurpose);
+      if (base && base.key !== key) throw invalid();
+      if (command.on === (base?.linked ?? false)) throw invalid();
+      if (command.on) {
+        // Match the referenced tag revision in the same transaction so a deleted tag cannot gain a link.
+        changes.push({ table: "tag", key: tag.key, baseRev: tag.rev, value: tag.value });
+      }
+      changes.push({
+        table: "category_tag",
+        key,
+        baseRev: base?.rev ?? null,
+        value: command.on ? { category_id: categoryId, tag_id: tagId } : null,
+      });
+    }
+    return changes;
   }
 
   return {
@@ -509,7 +549,7 @@ export function createWorkspaceAccess(upstream, secret) {
       return { saved: true };
     },
     async saveCategory(session, id, payload) {
-      const { opId, edit, name, color, editedAt } = payload;
+      const { opId, edit, name, color, editedAt, tags = [] } = payload;
       const normal = typeof name === "string" && normalizeCategoryName(name);
       const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
       if (
@@ -524,18 +564,23 @@ export function createWorkspaceAccess(upstream, secret) {
         throw invalid();
       const base = open(session, id, edit, entryCategoryPurpose);
       if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const nextName = name === base.value.name ? base.value.name : normal;
+      const changedAppearance = base.value.name !== nextName || base.value.color !== color;
       const change = {
         table: "category",
         key: base.key,
         baseRev: base.rev,
-        value: {
-          ...base.value,
-          name: normal,
-          color,
-          updated_at: new Date(Math.max(at, (Date.parse(base.value.updated_at) || 0) + 1)).toISOString(),
-        },
+        value: changedAppearance
+          ? {
+              ...base.value,
+              name: nextName,
+              color,
+              updated_at: new Date(Math.max(at, (Date.parse(base.value.updated_at) || 0) + 1)).toISOString(),
+            }
+          : base.value,
       };
-      const result = await upstream.pushChanges(session, id, opId, [change]);
+      const links = categoryTagChanges(session, id, base.value.id, tags);
+      const result = await upstream.pushChanges(session, id, opId, [change, ...links]);
       if (result.applied === false) throw new WebError("CATEGORY_CONFLICT", 409);
       const revision = result.records?.find(({ key }) => key === base.key)?.rev;
       if (result.applied !== true || !Number.isSafeInteger(revision) || revision <= base.rev)
@@ -609,6 +654,11 @@ export function createWorkspaceAccess(upstream, secret) {
             updated_at: editedAt,
           }),
         );
+        if (category.tags !== undefined) {
+          if (!Array.isArray(category.tags)) throw invalid();
+          const tags = category.tags.map((tag) => ({ tag, link: null, on: true }));
+          changes.push(...categoryTagChanges(session, id, categoryId, tags));
+        }
         changes.push(
           create("category_period", {
             id: opId,
@@ -643,6 +693,7 @@ export function createWorkspaceAccess(upstream, secret) {
           updated_at: editedAt,
         }),
       );
+      if (changes.length + rows.length > 500) throw invalid();
       const result = await upstream.pushChanges(session, id, opId, [...changes, ...rows]);
       if (result.applied === false) throw new WebError("ENTRY_TARGET_CHANGED", 409);
       if (result.applied !== true) throw invalidUpstream();

@@ -15,7 +15,7 @@ function warn(event) {
 
 export function mountQuickEntry(
   dialog,
-  { send, optionsFor, nextSequence, nextOrder, reload, saved, recover },
+  { send, optionsFor, nextSequence, nextOrder, defaultTags, reload, saved, recover },
 ) {
   const form = dialog.querySelector("form");
   const dateLabel = form.querySelector("#quick-entry-date");
@@ -23,12 +23,14 @@ export function mountQuickEntry(
   const fields = form.querySelector(".quick-entry-new-work");
   const name = form.querySelector("#quick-entry-work-name");
   const color = form.querySelector("#quick-entry-color");
+  const tagsHint = form.querySelector("#quick-entry-tags");
   const text = form.querySelector("textarea");
   const status = form.querySelector('[role="status"]');
   const submit = form.querySelector('[type="submit"]');
   const refresh = form.querySelector("#quick-entry-refresh");
   const cancel = form.querySelector("#quick-entry-cancel");
   let options = [];
+  let tags = [];
   let date;
   let payload;
   let busy = false;
@@ -48,6 +50,9 @@ export function mountQuickEntry(
 
   function populate(preferred) {
     options = optionsFor(date);
+    tags = defaultTags();
+    tagsHint.hidden = !tags.length;
+    tagsHint.textContent = tags.length ? "적용할 태그 " + tags.map(({ value }) => value.name).join(", ") : "";
     const optionList = options.map(({ value }) => chooseWork(value.id, value.name));
     const prompt = chooseWork("", "업무 선택");
     prompt.disabled = true;
@@ -126,7 +131,14 @@ export function mountQuickEntry(
         startSeq: addingWork ? 1 : nextSequence(date, select.value),
         entries: lines.map((line) => ({ id: crypto.randomUUID(), text: line })),
         ...(addingWork
-          ? { category: { name: workName, color: color.value, order: nextOrder() } }
+          ? {
+              category: {
+                name: workName,
+                color: color.value,
+                order: nextOrder(),
+                tags: tags.map(({ target }) => target),
+              },
+            }
           : { target: option.target }),
       };
     }

@@ -28,6 +28,9 @@ const code = "01234567";
 const manifest = "a".repeat(64);
 const itemKey = "b".repeat(64);
 const categoryKey = "c".repeat(64);
+const categoryBKey = hash(["category", ["category-b"]]);
+const tagBKey = hash(["tag", ["tag-b"]]);
+const categoryBTagKey = hash(["category_tag", ["category-b", "tag-b"]]);
 const categoryFixture = {
   id: "category-a",
   name: "프로젝트",
@@ -206,6 +209,7 @@ async function fixture(
     accountAdmin = true,
     importantItems = false,
     dateTransfer = false,
+    categoryName = categoryFixture.name,
   } = {},
 ) {
   const sent = [];
@@ -494,7 +498,7 @@ async function fixture(
                         ...oldKanbanRows,
                         {
                           table: "category",
-                          key: "f".repeat(64),
+                          key: categoryBKey,
                           value: { id: "category-b", name: "운영", color: "c2", sort_order: 1 },
                         },
                         {
@@ -519,10 +523,10 @@ async function fixture(
                           key: "0".repeat(64),
                           value: { date: otherFixtureDate, kind: "leave", label: null },
                         },
-                        { table: "tag", key: "3".repeat(64), value: { id: "tag-b", name: "분기[점검]" } },
+                        { table: "tag", key: tagBKey, value: { id: "tag-b", name: "분기[점검]" } },
                         {
                           table: "category_tag",
-                          key: "4".repeat(64),
+                          key: categoryBTagKey,
                           value: { category_id: "category-b", tag_id: "tag-b" },
                         },
                       ]
@@ -538,7 +542,7 @@ async function fixture(
                 {
                   table: "category",
                   key: categoryKey,
-                  value: categoryFixture,
+                  value: { ...categoryFixture, name: categoryName },
                 },
                 { table: "entry_item", key: itemKey, value: entryFixture },
                 ...(importantItems
@@ -631,7 +635,10 @@ async function fixture(
             }
             for (const change of changes) {
               const current = entryWrites.get(change.key);
-              const rev = current?.rev ?? (change.key === categoryKey ? 0 : null);
+              const seeded =
+                change.key === categoryKey ||
+                (weeklyLayout && [categoryBKey, tagBKey, categoryBTagKey].includes(change.key));
+              const rev = current?.rev ?? (seeded ? 0 : null);
               if (change.baseRev !== rev) return Response.json({ applied: false });
             }
             const records = changes.map(({ table, key, value, baseRev }) => {
@@ -2395,6 +2402,56 @@ test("category appearance uses the same record revision and preserves desktop me
   });
 });
 
+test("category tags can be removed and restored with the existing relationship revision", async (t) => {
+  const categoryName = "프로  젝트";
+  const { request } = await fixture(t, { weeklyLayout: true, categoryName });
+  const challenge = await request("/api/auth/code", { payload: { email, agreed: true, version } });
+  const owner = cookies(
+    await request("/api/auth/verify", { payload: { code }, cookies: cookies(challenge) }),
+  );
+  const prefix = `/api/spaces/${spaceId}`;
+  const read = async (path) => (await (await request(prefix + path, { cookies: owner })).json()).records;
+  const initial = [
+    ...(await read("/records?manifest=" + manifest)),
+    ...(await read(`/records?manifest=${manifest}&table=entry_item&key=${itemKey}`)),
+  ];
+  const snapshot = new Map(initial.map((row) => [row.key, row]));
+  const linkKey = hash(["category_tag", ["category-a", "tag-b"]]);
+  const make = (on, link = snapshot.get(linkKey)?.edit ?? null) => ({
+    edit: snapshot.get(categoryKey).target,
+    name: categoryName,
+    color: categoryFixture.color,
+    editedAt: new Date().toISOString(),
+    opId: randomUUID(),
+    tags: [{ tag: snapshot.get(tagBKey).target, link, on }],
+  });
+  const save = (payload) => request(prefix + "/category", { cookies: owner, payload });
+  const sync = async () => {
+    for (const row of await read("/changes?after=0")) snapshot.set(row.key, row);
+  };
+  assert.equal((await save(make(true, snapshot.get(categoryBTagKey).edit))).status, 400);
+  const add = make(true);
+  assert.equal((await save(add)).status, 200);
+  await sync();
+  assert.deepEqual(snapshot.get(linkKey).value, { category_id: "category-a", tag_id: "tag-b" });
+  assert.equal((await save(make(false))).status, 200);
+  await sync();
+  assert.equal(snapshot.get(linkKey).value, null);
+  assert.ok(snapshot.get(linkKey).edit);
+  assert.equal((await save(make(true, null))).status, 409);
+  const restore = make(true);
+  assert.equal((await save(restore)).status, 200);
+  assert.equal((await save(restore)).status, 200);
+  await sync();
+  assert.equal(snapshot.get(linkKey).value.tag_id, "tag-b");
+  assert.deepEqual(snapshot.get(categoryKey).value, {
+    id: "category-a",
+    name: categoryName,
+    color: "c1",
+    sort_order: 0,
+  });
+});
+
 test(
   "Chromium remembers tag filters and edits shared category appearance",
   { skip: !process.env.WJB_TEST_CHROMIUM },
@@ -2447,5 +2504,37 @@ test(
     assert.equal(await updated.getAttribute("data-work-color"), "c7");
     await page.reload();
     await updated.waitFor();
+
+    await tagControl.locator("summary").tap();
+    await tagControl.getByRole("checkbox", { name: "분기[점검]", exact: true }).check();
+    await updated.waitFor({ state: "hidden" });
+    const editCategory = async () => {
+      await page.getByRole("button", { name: "업무 설정", exact: true }).tap();
+      await settings.getByLabel("편집할 업무").selectOption("category-a");
+      return settings.getByRole("checkbox", { name: "분기[점검]", exact: true });
+    };
+    const saveCategory = settings.getByRole("button", { name: "저장", exact: true });
+    const checkbox = await editCategory();
+    assert.equal(await checkbox.isChecked(), false);
+    await checkbox.check();
+    await saveCategory.tap();
+    await updated.waitFor();
+    assert.equal(await (await editCategory()).isChecked(), true);
+    await checkbox.uncheck();
+    await saveCategory.tap();
+    await updated.waitFor({ state: "hidden" });
+    await (await editCategory()).check();
+    await saveCategory.tap();
+    await updated.waitFor();
+
+    await page.getByRole("button", { name: "기록 추가", exact: true }).tap();
+    const add = page.getByRole("dialog", { name: "기록 추가", exact: true });
+    await add.getByLabel("업무", { exact: true }).selectOption({ label: "새 업무 만들기" });
+    await add.getByText("적용할 태그 분기[점검]", { exact: true }).waitFor();
+    await add.getByLabel("새 업무 이름").fill("태그가 연결된 업무");
+    await add.getByLabel("본문").fill("필터에서 추가한 기록");
+    await add.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
+    await table.getByRole("rowheader", { name: "태그가 연결된 업무", exact: true }).waitFor();
   },
 );

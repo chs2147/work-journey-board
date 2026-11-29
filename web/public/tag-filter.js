@@ -86,6 +86,7 @@ export function mountTagFilter(details, changed) {
       updateControls();
     },
     matches: (categoryId) => matchesTagFilter(assigned.get(categoryId) ?? [], selected),
+    includesTag: (id) => id !== NO_TAG && selected.includes(id),
     get active() {
       return Boolean(selected.length);
     },

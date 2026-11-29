@@ -55,6 +55,7 @@ await Promise.all(
     ["summary-data.mjs", ".vercel/generated/summary-data.js", "browser", "esm"],
     ["../src/domain/important.ts", ".vercel/generated/important-data.js", "browser", "esm"],
     ["../src/domain/tags.ts", ".vercel/generated/tag-data.js", "browser", "esm"],
+    ["../poc/v2-sync/hash-core.mjs", ".vercel/generated/sync-key.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
     ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
   ].map(async ([entry, path, platform, format]) => {

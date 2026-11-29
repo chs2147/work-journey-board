@@ -132,6 +132,7 @@ function quickEntryDialog() {
         <input id="quick-entry-work-name" maxlength="40" autocomplete="off">
         <label for="quick-entry-color">업무 색상</label>
         <select id="quick-entry-color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
+        <p id="quick-entry-tags" class="record-meta" hidden></p>
       </div>
       <label for="quick-entry-text">본문</label>
       <textarea id="quick-entry-text" rows="5" required aria-describedby="quick-entry-hint"></textarea>
@@ -176,6 +177,11 @@ function categoryDialog() {
         <input id="category-name" maxlength="40" required>
         <label for="category-color">업무 색상</label>
         <select id="category-color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
+        <fieldset class="category-tags">
+          <legend>업무 태그</legend>
+          <div class="tag-filter-options"></div>
+          <p id="category-tags-empty" class="record-meta" hidden>이 공간에 등록된 태그가 없습니다.</p>
+        </fieldset>
       </fieldset>
       <p class="status" role="status"></p>
       <div class="actions">
