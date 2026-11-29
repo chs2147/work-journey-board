@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { chromium } from "@playwright/test";
 import ExcelJS from "exceljs";
+import { hash } from "../poc/v2-sync/hash-core.mjs";
 import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
 import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
 import { createDevUpstream } from "./upstream.mjs";
@@ -28,7 +29,17 @@ const manifest = "a".repeat(64);
 const itemKey = "b".repeat(64);
 const categoryKey = "c".repeat(64);
 const sectionKey = "d".repeat(64);
-const summaryKey = "e".repeat(64);
+const summaryWeek = "2026-W01";
+const summaryRecordKey = (weekId) => hash(["weekly_summary", [weekId]]);
+const summaryKey = summaryRecordKey(summaryWeek);
+const oldSummary = {
+  week_id: summaryWeek,
+  edited_text: "보관된 요약",
+  edited_basis_hash: "a".repeat(64),
+  ai_text: "보관된 AI 초안",
+  ai_basis_hash: "c".repeat(64),
+  ai_saved_at: "2026-01-01T00:00:00.000Z",
+};
 const noteKey = "5".repeat(64);
 const folderKey = "6".repeat(64);
 const documentKey = "7".repeat(64);
@@ -59,9 +70,16 @@ const libraryRows = [
       doc: JSON.stringify({
         v: 1,
         boxes: [
-          { kind: "image", x: 0, y: 70, caption: "검토 화면 캡처", asset: imageId },
-          { kind: "text", x: 0, y: 20, bg: "yellow", content: pmDoc("주간 검토 메모") },
-          { kind: "link", x: 0, y: 140, title: "검토 문서", url: "https://example.invalid/notes" },
+          { id: "image-box", kind: "image", x: 0, y: 70, caption: "검토 화면 캡처", asset: imageId },
+          { id: "text-box", kind: "text", x: 0, y: 20, bg: "yellow", content: pmDoc("주간 검토 메모") },
+          {
+            id: "link-box",
+            kind: "link",
+            x: 0,
+            y: 140,
+            title: "검토 문서",
+            url: "https://example.invalid/notes",
+          },
         ],
       }),
     },
@@ -157,6 +175,8 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
   const sent = [];
   let row = { ...entryFixture, text: "데스크탑 최신 기록" };
   let seq = 1;
+  let entrySeq = seq;
+  const summaryChanges = new Map();
   const operations = new Map();
   const devices = [];
   const revoked = [];
@@ -287,7 +307,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
                   {
                     table: "weekly_summary",
                     key: summaryKey,
-                    value: { week_id: "2026-W01", edited_text: "보관된 요약" },
+                    value: oldSummary,
                   },
                   ...(weeklyLayout
                     ? [
@@ -349,10 +369,12 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
           if (url.pathname.endsWith("/pull")) {
             const after = Number(body.params.after);
             return Response.json({
-              changes:
-                after < seq
-                  ? [{ table: "entry_item", key: itemKey, value: row, rev: seq, seq: String(seq) }]
-                  : [],
+              changes: [
+                { table: "entry_item", key: itemKey, value: row, rev: entrySeq, seq: String(entrySeq) },
+                ...summaryChanges.values(),
+              ]
+                .filter((change) => Number(change.seq) > after)
+                .sort((a, b) => Number(a.seq) - Number(b.seq)),
               more: false,
               next: String(seq),
             });
@@ -364,12 +386,34 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
               assert.deepEqual(operations.get(opId), kanbanMove);
               return Response.json({ applied: true, replayed: true });
             }
-            if (kanbanMove.baseRev !== seq) return Response.json({ applied: false });
+            if (kanbanMove.baseRev !== entrySeq) return Response.json({ applied: false });
             assert.equal(kanbanMove.to, "done");
             operations.set(opId, kanbanMove);
             row = { ...row, flagged: 0, flag_done_at: new Date().toISOString(), kanban_section_id: null };
-            seq++;
+            entrySeq = ++seq;
             return Response.json({ applied: true });
+          }
+          const summaryChange = changes[0];
+          if (summaryChange.table === "weekly_summary") {
+            const { key, value, baseRev } = summaryChange;
+            assert.equal(key, summaryRecordKey(value.week_id));
+            if (key === summaryKey) {
+              assert.equal(value.ai_basis_hash, oldSummary.ai_basis_hash);
+              assert.equal(value.ai_saved_at, oldSummary.ai_saved_at);
+            }
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.changes, changes);
+              return Response.json({ ...replay.receipt, replayed: true });
+            }
+            const latest = summaryChanges.get(key);
+            const rev = latest?.rev ?? (key === summaryKey ? 0 : null);
+            if (rev !== baseRev) return Response.json({ applied: false });
+            const saved = { table: "weekly_summary", key, value, rev: (rev ?? 0) + 1, seq: String(++seq) };
+            summaryChanges.set(key, saved);
+            const receipt = { applied: true, records: [saved] };
+            operations.set(opId, { changes, receipt });
+            return Response.json(receipt);
           }
           if (operations.has(opId)) {
             assert.deepEqual(operations.get(opId), changes);
@@ -379,12 +423,12 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
           const change = changes[0];
           assert.equal(change.key, itemKey);
           assert.equal(change.table, "entry_item");
-          if (change.baseRev !== seq) return Response.json({ applied: false, conflicts: [] });
+          if (change.baseRev !== entrySeq) return Response.json({ applied: false, conflicts: [] });
           assert.equal(change.value.unknown_field, "보존 대상");
           assert.equal(change.value.kanban_section_id, row.kanban_section_id);
           operations.set(opId, changes);
           row = change.value;
-          seq++;
+          entrySeq = ++seq;
           return Response.json({ applied: true });
         }
         default:
@@ -409,7 +453,17 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
     },
     changeFromDesktop: (text) => {
       row = { ...row, text };
-      seq++;
+      entrySeq = ++seq;
+    },
+    summaryFromDesktop: (edited) => {
+      const previous = summaryChanges.get(summaryKey);
+      summaryChanges.set(summaryKey, {
+        table: "weekly_summary",
+        key: summaryKey,
+        value: { ...(previous?.value ?? oldSummary), edited_text: edited },
+        rev: (previous?.rev ?? 0) + 1,
+        seq: String(++seq),
+      });
     },
     request: (path, { payload, cookies, requestOrigin = origin } = {}) => {
       const headers = cookies ? { cookie: cookies } : {};
@@ -720,6 +774,67 @@ test("library views project authorized text and links without folder paths or do
   assert.equal((await request(imagePath, { cookies: owner })).status, 404);
 });
 
+test("weekly summary writes use the desktop key and preserve AI fields across create, retry and conflict", async (t) => {
+  const { request, summaryFromDesktop } = await fixture(t, { weeklyLayout: true });
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const api = `/api/spaces/${spaceId}`;
+  const snapshot = await (
+    await request(api + `/records?view=summary&manifest=${manifest}&table=entry_item&key=${itemKey}`, {
+      cookies: owner,
+    })
+  ).json();
+  const base = snapshot.records.find(({ key }) => key === summaryKey);
+  assert.equal(base.rev, 0);
+  assert.equal(base.value.edited_basis_hash, oldSummary.edited_basis_hash);
+  const send = (payload, account = owner, path = api) =>
+    request(path + "/summary", { payload, cookies: account });
+  const payload = {
+    opId: randomUUID(),
+    weekId: summaryWeek,
+    edit: base.edit,
+    ai: oldSummary.ai_text,
+    text: "웹에서 저장한 주간 요약",
+    basis: "b".repeat(64),
+    editedAt: new Date().toISOString(),
+  };
+  assert.equal((await send(payload, null)).status, 401);
+  assert.equal((await send(payload, other)).status, 400);
+  assert.equal((await send(payload, owner, `/api/spaces/${emptySpaceId}`)).status, 400);
+  assert.equal((await send({ ...payload, ai: "바꾼 AI 요약" })).status, 400);
+  assert.equal((await send({ ...payload, weekId: "2026-W54", edit: null, ai: null })).status, 400);
+  assert.equal((await send({ ...payload, weekId: "2026-W02" })).status, 400);
+  const saved = await (await send(payload)).json();
+  assert.equal(saved.record.value.edited_text, payload.text);
+  assert.equal(saved.record.value.ai_text, oldSummary.ai_text);
+  assert.equal(saved.record.rev, 1);
+  assert.equal((await (await send(payload)).json()).record.rev, 1);
+  summaryFromDesktop("데스크탑에서 바꾼 수정본");
+  const stale = await send({ ...payload, opId: randomUUID(), edit: saved.record.edit });
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), { error: "SUMMARY_CONFLICT" });
+  const changes = await (await request(api + "/changes?view=summary&after=0", { cookies: owner })).json();
+  const latest = changes.records.find(({ key }) => key === summaryKey);
+  assert.equal(latest.value.edited_text, "데스크탑에서 바꾼 수정본");
+  const removed = await (
+    await send({ ...payload, opId: randomUUID(), edit: latest.edit, text: null, basis: null })
+  ).json();
+  assert.equal(removed.record.value.edited_text, null);
+  assert.equal(removed.record.value.ai_text, oldSummary.ai_text);
+  const restored = await (await send({ ...payload, opId: randomUUID(), edit: removed.record.edit })).json();
+  assert.equal(restored.record.value.edited_text, payload.text);
+  const newWeek = "2026-W02";
+  const created = await (
+    await send({ ...payload, opId: randomUUID(), weekId: newWeek, edit: null, ai: null })
+  ).json();
+  assert.equal(created.record.key, summaryRecordKey(newWeek));
+  assert.equal(created.record.rev, 1);
+});
+
 test("Postgres reserves one refresh and cannot revive a deleted session", async (t) => {
   const { sql, store } = await fixture(t);
   const id = randomUUID();
@@ -755,7 +870,7 @@ test(
     skip: !process.env.WJB_TEST_CHROMIUM,
   },
   async (t) => {
-    const { origin, changeFromDesktop } = await fixture(t, { weeklyLayout: true });
+    const { origin, changeFromDesktop, summaryFromDesktop } = await fixture(t, { weeklyLayout: true });
     const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
     t.after(() => browser.close());
     const context = await browser.newContext({
@@ -1080,7 +1195,7 @@ test(
     await other.getByRole("button", { name: "Markdown 다운로드" }).tap();
     const exportFile = await downloaded;
     assert.match(exportFile.suggestedFilename(), /^\d{4}-W\d{2}-summary\.md$/);
-    assert.match(await readFile(await exportFile.path(), "utf8"), /프로젝트 · 모바일에서 바꾼 기록/);
+    assert.match(await readFile(await exportFile.path(), "utf8"), /■ 프로젝트[\s\S]*모바일에서 바꾼 기록/);
     await other.getByRole("link", { name: "내보내기", exact: true }).tap();
     const downloadButton = other.getByRole("button", { name: "다운로드", exact: true });
     await downloadButton.waitFor();
@@ -1143,6 +1258,43 @@ test(
     await other.goto(`${origin}/app/${spaceId}/summary?date=2025-12-29`);
     await summary.getByText("수정본", { exact: true }).waitFor();
     await summary.getByText("보관된 요약", { exact: true }).waitFor();
+    await summary.getByText("수정본을 만든 뒤 주간 기록이 변경됐습니다.").waitFor();
+    await summary.getByRole("button", { name: "자동 집계와 비교" }).tap();
+    await summary.getByRole("heading", { name: "현재 자동 집계" }).waitFor();
+    await summary.getByText(/주간 검토 메모/).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
+      const columns = await summary
+        .locator(".summary-comparison")
+        .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+      assert.equal(columns, width === 1280 ? 2 : 1);
+    }
+    await other.setViewportSize({ width: 320, height: 844 });
+    await summary.getByRole("button", { name: "기록 변경 확인" }).tap();
+    await summary.getByRole("status").filter({ hasText: "수정본을 저장했습니다." }).waitFor();
+    await summary.getByRole("button", { name: "수정본 편집" }).tap();
+    const editSummary = summary.getByRole("textbox", { name: "수정본" });
+    await editSummary.fill("브라우저에서 자동 저장한 요약");
+    await summary.getByRole("status").filter({ hasText: "수정본을 저장했습니다." }).waitFor();
+    await summary.getByRole("button", { name: "편집 닫기" }).tap();
+    await other.reload();
+    await summary.getByText("브라우저에서 자동 저장한 요약", { exact: true }).waitFor();
+    await summary.getByRole("button", { name: "수정본 편집" }).tap();
+    summaryFromDesktop("다른 기기에서 저장한 요약");
+    await editSummary.fill("충돌해도 보존할 요약");
+    await summary.getByRole("status").filter({ hasText: "입력한 내용은 유지했습니다" }).waitFor();
+    assert.equal(await editSummary.inputValue(), "충돌해도 보존할 요약");
+    await summary.getByRole("button", { name: "서버 수정본 확인" }).tap();
+    await summary.getByText("다른 기기에서 저장한 요약", { exact: true }).waitFor();
+    other.once("dialog", (dialog) => dialog.accept());
+    await summary.getByRole("button", { name: "내 수정본으로 다시 저장" }).tap();
+    await summary.getByText("충돌해도 보존할 요약", { exact: true }).waitFor();
+    other.once("dialog", (dialog) => dialog.accept());
+    await summary.getByRole("button", { name: "수정본 삭제" }).tap();
+    await summary.getByText("보관된 AI 초안", { exact: true }).waitFor();
+    await summary.getByRole("button", { name: "삭제 되돌리기" }).tap();
+    await summary.getByText("충돌해도 보존할 요약", { exact: true }).waitFor();
     let interrupted = false;
     const imageRoute = "**/note-image/**";
     await other.route(imageRoute, async (route) => {

@@ -22,6 +22,7 @@ const runtimeFiles = [
   "public/materials.js",
   "public/kanban.js",
   "public/journal-export.js",
+  "public/weekly-summary.js",
 ];
 
 function copy(source, destination) {
@@ -32,17 +33,28 @@ function copy(source, destination) {
 
 rmSync(output, { recursive: true, force: true });
 const worker = ".vercel/generated/export-worker.js";
-await build({
-  entryPoints: [fileURLToPath(new URL("./export-worker.mjs", import.meta.url))],
+const buildOptions = {
   nodePaths: [fileURLToPath(new URL("./node_modules/", import.meta.url))],
   bundle: true,
-  format: "iife",
-  platform: "browser",
   target: ["es2022"],
   minify: true,
-  outfile: fileURLToPath(new URL(worker, import.meta.url)),
-});
-copy(worker, "web/" + worker);
+};
+await Promise.all(
+  [
+    ["export-worker.mjs", worker, "browser", "iife"],
+    ["summary-data.mjs", ".vercel/generated/summary-data.js", "browser", "esm"],
+    ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
+  ].map(async ([entry, path, platform, format]) => {
+    await build({
+      ...buildOptions,
+      entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
+      format,
+      platform,
+      outfile: fileURLToPath(new URL(path, import.meta.url)),
+    });
+    copy(path, "web/" + path);
+  }),
+);
 const excel = ".vercel/generated/export-excel.js";
 copyFileSync(
   new URL("./node_modules/exceljs/dist/exceljs.min.js", import.meta.url),
@@ -55,6 +67,7 @@ for (const file of ["tokens.css", "category-colors.json", "fonts/GowunDodum-Regu
   copy("../src/shared/" + file, "src/shared/" + file);
 copy("../public/licenses/GowunDodum-OFL-1.1.txt", "public/licenses/GowunDodum-OFL-1.1.txt");
 copy("../poc/v2-cloud/cloud-environment.mjs", "poc/v2-cloud/cloud-environment.mjs");
+copy("../poc/v2-sync/hash-core.mjs", "poc/v2-sync/hash-core.mjs");
 cpSync(new URL("./node_modules/postgres/", import.meta.url), new URL("web/node_modules/postgres/", bundle), {
   recursive: true,
 });

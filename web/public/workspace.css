@@ -942,9 +942,70 @@ body {
   overflow-wrap: anywhere;
 }
 
-.summary-sheet > .summary-text {
+.summary-body > .summary-text {
   margin: 0;
   padding: var(--sp-5);
+}
+
+.summary-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.summary-controls button,
+.summary-controls label {
+  min-height: 44px;
+}
+
+.summary-controls label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.summary-controls input[type="checkbox"] {
+  margin: 0;
+}
+
+.summary-controls button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+
+.summary-editor,
+.summary-feedback:not(:empty),
+.summary-conflict {
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.summary-editor textarea {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--sp-3);
+  font: inherit;
+  font-size: max(16px, var(--fs-md));
+  resize: vertical;
+}
+
+.summary-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+
+.summary-comparison section,
+.summary-conflict {
+  min-width: 0;
+  padding: var(--sp-4);
+  background: var(--surface-sub);
 }
 
 .summary-work {
@@ -1302,7 +1363,8 @@ body {
     padding-bottom: max(var(--sp-2), env(safe-area-inset-bottom));
   }
 
-  .export-actions {
+  .export-actions,
+  .summary-sheet > .summary-actions {
     position: sticky;
     z-index: 1;
     bottom: calc(60px + env(safe-area-inset-bottom));

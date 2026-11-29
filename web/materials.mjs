@@ -103,16 +103,3 @@ export function projectLibraryRecord(table, value) {
   }
   return { item_id: value.item_id, category_id: value.category_id };
 }
-
-export function projectWeekMemo(value) {
-  const boxes = weekBoxes(value.doc) ?? [];
-  const memo = boxes
-    .map((box) => {
-      if (box.kind === "image") return box.caption.trim() ? `- (이미지) ${box.caption.trim()}` : "";
-      if (box.kind === "link") return [box.title, box.url].filter(Boolean).join(" — ");
-      return box.body ?? "";
-    })
-    .filter((body) => body.trim())
-    .join("\n\n");
-  return { week_id: value.week_id, memo };
-}

@@ -15,7 +15,9 @@ const view = journal.dataset.view;
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || view === "search" || view === "cabinet";
 const selectionParam = view === "cabinet" ? "material" : "record";
-const projected = ["notes", "cabinet", "export"].includes(view);
+const projected = ["notes", "cabinet", "export", "summary"].includes(view);
+const mountWeeklySummary =
+  view === "summary" ? (await import("/assets/weekly-summary.js")).mountWeeklySummary : null;
 const base = "/api/spaces/" + id;
 const pick = (name) => document.getElementById(name);
 const status = pick("journal-status");
@@ -81,6 +83,8 @@ let kanbanScope = null;
 let kanbanPreferences = openKanbanPreferences(kanbanScope);
 let spaceRequest = 0;
 let exportForm;
+let summaryPanel;
+let loadJob;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -184,6 +188,9 @@ function reset() {
   generation++;
   exportForm?.cancel();
   exportForm = undefined;
+  summaryPanel?.reset();
+  summaryPanel = undefined;
+  loadJob = undefined;
   keys.clear();
   active = null;
   complete = false;
@@ -240,7 +247,7 @@ function apply(snapshot, rows) {
   if (snapshot.records === keys) snapshot.records = new Map(keys);
   for (const row of rows) {
     const key = row.table + ":" + row.key;
-    if (row.value === null) snapshot.records.delete(key);
+    if (row.value === null && !row.edit) snapshot.records.delete(key);
     else snapshot.records.set(key, row);
   }
 }
@@ -258,7 +265,16 @@ async function sync(steps, snapshot) {
   } while (more);
 }
 
-async function load(full = false) {
+function load(full = false) {
+  if (loadJob) return loadJob;
+  const job = loadSnapshot(full).finally(() => {
+    if (loadJob === job) loadJob = undefined;
+  });
+  loadJob = job;
+  return job;
+}
+
+async function loadSnapshot(full) {
   if (loading || draft || moving) return;
   loading = true;
   refresh.disabled = true;
@@ -291,6 +307,13 @@ async function load(full = false) {
     }
     if (view !== "more") await sync(started, snapshot);
     if (started !== generation) return;
+    if (view === "summary" && keys !== snapshot.records) {
+      for (const [key, row] of keys) {
+        if (row.table !== "weekly_summary") continue;
+        const received = snapshot.records.get(key);
+        if (row.rev > (received?.rev ?? -1)) snapshot.records.set(key, row);
+      }
+    }
     const recordsChanged = keys !== snapshot.records;
     keys = snapshot.records;
     cursor = snapshot.cursor;
@@ -307,6 +330,7 @@ async function load(full = false) {
     dirty = false;
     status.textContent = "";
     setSyncState("동기화됨", "ready");
+    return true;
   } catch (error) {
     if (started === generation) {
       content.setAttribute("aria-busy", "false");
@@ -842,6 +866,27 @@ function render() {
     exportForm.updateCategories(categories);
     return;
   }
+  if (view === "summary") {
+    const week = days();
+    pick("period-range").textContent =
+      `${week[0].slice(0, 4)}. ${shortDate(week[0])} – ${shortDate(week[6])}`;
+    summaryPanel ??= mountWeeklySummary(content, {
+      request,
+      recover,
+      reload: async () => {
+        await loadJob;
+        return load(true);
+      },
+      applyRecord: (row) => {
+        const key = row.table + ":" + row.key;
+        if ((keys.get(key)?.rev ?? -1) > row.rev) return;
+        keys = new Map(keys).set(key, row);
+        render();
+      },
+    });
+    summaryPanel.update(selectedDate(), [...keys.values()], active.schema === 20);
+    return;
+  }
   const items = records("entry_item")
     .filter(({ value }) => typeof value.date === "string")
     .sort(itemSort);
@@ -883,7 +928,6 @@ function render() {
   }
 
   const weekly = items.filter(({ value }) => inWeek(value.date));
-  if (view === "summary") return renderSummary(weekly, categories);
   const memos = new Map(records("day_memo").map(({ value }) => [value.date, value.text]));
   const groups = groupByWork(weekly, categories);
   if (view === "week" && journal.dataset.layout === "wide") renderWeekGrid(week, groups, memos);
@@ -910,56 +954,6 @@ function renderMore() {
     list.append(item);
   }
   content.append(list);
-}
-
-function summary(items, categories) {
-  const id = weekId();
-  const saved = records("weekly_summary").find(({ value }) => value.week_id === id)?.value;
-  const original = saved?.edited_text || saved?.ai_text;
-  const source = items
-    .map(
-      ({ value }) =>
-        "- " + [value.date, categories.get(value.category_id)?.name, value.text].filter(Boolean).join(" · "),
-    )
-    .join("\n");
-  return {
-    label: id + " 주간 요약",
-    original,
-    kind: saved?.edited_text ? "수정본" : saved?.ai_text ? "AI 요약" : "기록에서 모은 요약",
-    notes: original || source || "이번 주에 표시할 기록이 없습니다.",
-  };
-}
-
-function renderSummary(items, categories) {
-  const data = summary(items, categories);
-  const sheet = element("article", "", "summary-sheet");
-  sheet.setAttribute("aria-label", "주간 요약 본문");
-  const heading = element("header", "", "summary-heading");
-  heading.append(element("h2", data.label));
-  if (data.original || items.length) heading.append(element("p", data.kind, "record-meta"));
-  sheet.append(heading);
-  if (data.original || !items.length) sheet.append(element("p", data.notes, "summary-text"));
-  else {
-    for (const { category, dates } of groupByWork(items, categories)) {
-      const group = element("section", "", "summary-work work-stripe");
-      group.dataset.workColor = category.color;
-      group.append(element("h3", category.name));
-      const list = element("ul", "", "record-list");
-      for (const [date, records] of dates) {
-        for (const item of records) {
-          const entry = element("li", "", "summary-entry");
-          if (item.value.depth > 0) entry.classList.add("sub-record");
-          const time = element("time", shortDate(date), "record-meta");
-          time.dateTime = date;
-          entry.append(time, element("span", item.value.text ?? "", "summary-text"));
-          list.append(entry);
-        }
-      }
-      group.append(list);
-      sheet.append(group);
-    }
-  }
-  content.append(sheet);
 }
 
 function moveControls(item, destinations) {
@@ -1113,7 +1107,12 @@ function syncDraftControls() {
 }
 
 function canLeaveRecord() {
-  return !moving && !textInput.disabled && (!changed() || confirm("저장하지 않은 편집을 버릴까요?"));
+  return (
+    (summaryPanel?.canLeave() ?? true) &&
+    !moving &&
+    !textInput.disabled &&
+    (!changed() || confirm("저장하지 않은 편집을 버릴까요?"))
+  );
 }
 
 function discardPanelSelection() {
@@ -1349,26 +1348,18 @@ if (sectionPeriodDialog) {
     status.textContent = persisted ? "섹션 기간을 적용했습니다." : "현재 탭에서 섹션 기간을 적용했습니다.";
   });
 }
-function currentSummary() {
-  const categories = new Map(records("category").map(({ value }) => [value.id, value]));
-  const week = days();
-  return summary(
-    records("entry_item")
-      .filter(({ value }) => typeof value.date === "string" && value.date >= week[0] && value.date <= week[6])
-      .sort(itemSort),
-    categories,
-  );
-}
 pick("journal-copy")?.addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(currentSummary().notes);
+    if (!summaryPanel) return;
+    await navigator.clipboard.writeText(summaryPanel.current().notes);
     status.textContent = "요약을 복사했습니다.";
   } catch {
     status.textContent = "요약을 복사하지 못했습니다. 본문을 선택해 복사할 수 있습니다.";
   }
 });
 pick("journal-download")?.addEventListener("click", () => {
-  const data = currentSummary();
+  if (!summaryPanel) return;
+  const data = summaryPanel.current();
   const url = URL.createObjectURL(
     new Blob(["# " + data.label + "\n\n" + data.notes + "\n"], { type: "text/markdown;charset=utf-8" }),
   );

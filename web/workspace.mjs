@@ -1,7 +1,9 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { WebError } from "./upstream.mjs";
-import { isLibraryView, libraryHas, noteImage, projectLibraryRecord, projectWeekMemo } from "./materials.mjs";
+import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
+import { isSummaryWeek, weekMemoText } from "./.vercel/generated/note-text.mjs";
+import { hash } from "../poc/v2-sync/hash-core.mjs";
 
 const recordKey = /^[a-f0-9]{64}$/;
 const sequence = /^(0|[1-9][0-9]{0,17})$/;
@@ -32,14 +34,17 @@ const allowed = new Map([
     ],
   ],
 ]);
-const exportFields = new Map([
+const reportFields = new Map([
   ...["category", "entry_item", "day_memo", "weekly_summary"].map((table) => [table, allowed.get(table)]),
   ["category_period", ["category_id", "start_date", "end_date"]],
   ["day_mark", ["date", "kind", "label"]],
   ["week_note", null],
   ["app_meta", null],
 ]);
-const isProjection = (view) => view === "export" || isLibraryView(view);
+const isReport = (view) => view === "export" || view === "summary";
+const isProjection = (view) => isReport(view) || isLibraryView(view);
+const summaryPurpose = "/weekly-summary";
+const maxSummary = 20_000;
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|export|more";
@@ -84,19 +89,22 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
-    const exporting = view === "export";
-    const fields = (exporting ? exportFields : allowed).get(record.table);
+    const report = isReport(view);
+    const fields = (report ? reportFields : allowed).get(record.table);
     const settings = record.table === "app_meta";
     if (
-      exporting
-        ? !exportFields.has(record.table)
-        : view
-          ? !libraryHas(view, record.table)
-          : !fields && !settings
+      report ? !reportFields.has(record.table) : view ? !libraryHas(view, record.table) : !fields && !settings
     )
       return null;
     const result = { key: record.key, table: record.table, value: null };
-    if (record.value === null) return result;
+    const revisionKnown = Number.isSafeInteger(rev) && rev >= 0;
+    if (record.value === null) {
+      if (view === "summary" && record.table === "weekly_summary" && revisionKnown) {
+        result.rev = rev;
+        result.edit = seal(session, id, { key: record.key, rev }, summaryPurpose);
+      }
+      return result;
+    }
     if (!record.value || typeof record.value !== "object" || Array.isArray(record.value))
       throw invalidUpstream();
     if (record.table === "note_asset") {
@@ -114,7 +122,7 @@ export function createWorkspaceAccess(upstream, secret) {
       } catch {
         prefs = null;
       }
-      if (exporting) {
+      if (report) {
         const holiday = prefs?.holiday;
         result.value = {
           includeMemo: prefs?.summary?.includeMemo !== false,
@@ -142,8 +150,8 @@ export function createWorkspaceAccess(upstream, secret) {
       return result;
     }
     if (view && !fields) {
-      result.value = exporting
-        ? projectWeekMemo(record.value)
+      result.value = report
+        ? { week_id: record.value.week_id, memo: weekMemoText(record.value.doc) }
         : projectLibraryRecord(record.table, record.value);
       return result;
     }
@@ -152,7 +160,24 @@ export function createWorkspaceAccess(upstream, secret) {
         .filter((field) => Object.hasOwn(record.value, field))
         .map((field) => [field, record.value[field]]),
     );
-    if (!exporting && record.table === "entry_item" && Number.isSafeInteger(rev) && rev >= 0) {
+    if (view === "summary" && record.table === "weekly_summary" && revisionKnown) {
+      const { ai_text, ai_basis_hash, ai_saved_at, edited_basis_hash } = record.value;
+      result.value.edited_basis_hash = edited_basis_hash ?? null;
+      result.rev = rev;
+      result.edit = seal(
+        session,
+        id,
+        {
+          key: record.key,
+          rev,
+          aiHash: hash([ai_text ?? null]),
+          aiBasis: ai_basis_hash ?? null,
+          aiSavedAt: ai_saved_at ?? null,
+        },
+        summaryPurpose,
+      );
+    }
+    if (!report && record.table === "entry_item" && revisionKnown) {
       result.edit = seal(session, id, { key: record.key, value: record.value, rev });
     }
     return result;
@@ -167,6 +192,49 @@ export function createWorkspaceAccess(upstream, secret) {
   }
 
   return {
+    async saveSummary(session, id, payload) {
+      const { opId, weekId, edit, ai, text, basis, editedAt } = payload;
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !isSummaryWeek(weekId) ||
+        (text !== null && (typeof text !== "string" || text.length > maxSummary)) ||
+        (text === null ? basis !== null : typeof basis !== "string" || !recordKey.test(basis)) ||
+        (ai !== null && (typeof ai !== "string" || ai.length > maxSummary)) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt
+      )
+        throw invalid();
+      const recordId = hash(["weekly_summary", [weekId]]);
+      const base = edit === null ? null : open(session, id, edit, summaryPurpose);
+      if (
+        (base && base.key !== recordId) ||
+        (base?.aiHash ? base.aiHash !== hash([ai]) : ai !== null) ||
+        (text === null && !base?.aiHash)
+      )
+        throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const change = {
+        key: recordId,
+        table: "weekly_summary",
+        baseRev: base?.rev ?? null,
+        value: {
+          week_id: weekId,
+          ai_text: ai,
+          ai_basis_hash: base?.aiBasis ?? null,
+          ai_saved_at: base?.aiSavedAt ?? null,
+          edited_text: text,
+          edited_basis_hash: basis,
+          edited_at: text === null ? null : editedAt,
+        },
+      };
+      const result = await upstream.pushChanges(session, id, opId, [change]);
+      if (result.applied === false) throw new WebError("SUMMARY_CONFLICT", 409);
+      const rev = result.records?.[0]?.rev;
+      if (result.applied !== true || !Number.isSafeInteger(rev) || rev < 1) throw invalidUpstream();
+      return { record: project(change, session, id, rev, "summary") };
+    },
     async noteImage(session, id, token, signal) {
       let asset;
       try {

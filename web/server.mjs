@@ -30,6 +30,7 @@ const assets = new Map(
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
     ["/assets/kanban.js", ["text/javascript; charset=utf-8", "./public/kanban.js"]],
     ["/assets/journal-export.js", ["text/javascript; charset=utf-8", "./public/journal-export.js"]],
+    ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -50,6 +51,7 @@ assets.set("/assets/workspace-palette.css", {
 const exportAssets = new Map([
   ["/assets/export-worker.js", "./.vercel/generated/export-worker.js"],
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
+  ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],
 ]);
 
 function cookie(prefix, value = "", age = 0) {
@@ -135,7 +137,9 @@ export function createWebHandler({
   workspaceKey = randomBytes(32),
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
-  const workspaceApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move)$`);
+  const workspaceApi = new RegExp(
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move|summary)$`,
+  );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
   const originsByHost = new Map();
@@ -370,9 +374,14 @@ export function createWebHandler({
           request.headers["sec-fetch-site"] === "cross-site"
         )
           throw new WebError("ORIGIN_REQUIRED", 403);
-        if (space && ["text", "move"].includes(space[2])) {
-          const payload = await readJson(request, 30000);
-          const action = space[2] === "text" ? workspaces.saveEntry : workspaces.moveCard;
+        const write = {
+          text: workspaces.saveEntry,
+          move: workspaces.moveCard,
+          summary: workspaces.saveSummary,
+        };
+        if (space && Object.hasOwn(write, space[2])) {
+          const payload = await readJson(request, space[2] === "summary" ? 250000 : 30000);
+          const action = write[space[2]];
           const result = await withSession(key, (session) => action(session, space[1], payload));
           return json(res, 200, result);
         }
