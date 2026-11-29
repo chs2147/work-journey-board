@@ -40,6 +40,7 @@ const assets = new Map(
     ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
     ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
     ["/assets/tag-filter.js", ["text/javascript; charset=utf-8", "./public/tag-filter.js"]],
+    ["/assets/tag-management.js", ["text/javascript; charset=utf-8", "./public/tag-management.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
@@ -152,7 +153,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|text|state|move|transfer|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|tags|text|state|move|transfer|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -436,6 +437,7 @@ export function createWebHandler({
         const write = {
           entries: workspaces.createEntries,
           category: workspaces.saveCategory,
+          tags: workspaces.manageTag,
           text: workspaces.saveEntry,
           state: workspaces.setEntryState,
           transfer: workspaces.transferEntry,
@@ -485,6 +487,7 @@ export function createConfiguredWebHandler(env) {
     projectRef: env.WJB_SUPABASE_DEV_PROJECT_REF,
     publicKey: env.WJB_SUPABASE_DEV_PUBLISHABLE_KEY,
     entryTransferEnabled: env.WJB_WEB_ENTRY_TRANSFER_ENABLED === "1",
+    tagManagementEnabled: env.WJB_WEB_TAG_MANAGEMENT_ENABLED === "1",
     fetch,
   });
   const sql = connectWebDatabase(env.WJB_WEB_DATABASE_URL, {

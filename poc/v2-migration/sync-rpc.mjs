@@ -14,6 +14,7 @@ const errors = new Set([
   "SYNC_ASSET_CONFLICT",
   "SYNC_CURSOR_AHEAD",
   "SYNC_LIMIT",
+  "SYNC_TAG_CONFLICT",
   // G 운영 준비(96): 기록 한도·안전선·정지 — 보낸 것은 서버에 들어가지 않고 이 기기 대기열에 남는다
   "QUOTA_ACCOUNT_RECORDS",
   "QUOTA_ACCOUNT_IMAGES",
@@ -47,6 +48,32 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "tagManage"])) {
+      const tag = p.tagManage;
+      if (
+        !tag ||
+        typeof p.opId !== "string" ||
+        !uuid.test(p.opId) ||
+        typeof tag.head !== "string" ||
+        !/^(0|[1-9][0-9]{0,17})$/.test(tag.head)
+      )
+        return false;
+      const base = ["action", "head"];
+      const hasName = typeof tag.name === "string" && tag.name.length >= 1 && tag.name.length <= 20;
+      const hasKey = typeof tag.key === "string" && sha.test(tag.key);
+      switch (tag.action) {
+        case "create":
+          return hasName && keys(tag, [...base, "name"]);
+        case "rename":
+          return hasKey && hasName && keys(tag, [...base, "key", "name"]);
+        case "move":
+          return hasKey && ["up", "down"].includes(tag.direction) && keys(tag, [...base, "key", "direction"]);
+        case "delete":
+          return hasKey && keys(tag, [...base, "key"]);
+        default:
+          return false;
+      }
+    }
     if (keys(p, ["workspaceId", "opId", "entryTransfer"])) {
       const transfer = p.entryTransfer;
       return (
@@ -142,6 +169,12 @@ export function createWorkspaceSyncRPC({ projectRef, serviceRoleKey, fetchTransp
         try {
           const v = JSON.parse((await readLimited(response, 4096)).toString("utf8"));
           if (v.code === "P0001" && errors.has(v.message)) code = v.message;
+          if (
+            v.code === "23505" &&
+            typeof v.message === "string" &&
+            v.message.includes('"wjb_sync_tag_name"')
+          )
+            code = "SYNC_TAG_NAME_EXISTS";
         } catch {
           /* 알 수 없는 응답은 아래 고정 오류 */
         }

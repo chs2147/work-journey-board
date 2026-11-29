@@ -9,6 +9,8 @@ import {
   isIcon,
   NAME_MAX,
   normalizeCategoryName,
+  normalizeTagName,
+  TAG_NAME_MAX,
   workspaceLook,
 } from "./.vercel/generated/workspace-look.mjs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
@@ -142,7 +144,11 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
-    if (view === "settings") return projectAppearance(record, session, id, rev);
+    if (view === "settings") {
+      if (upstream.tagManagementEnabled && ["tag", "category_tag"].includes(record.table))
+        return project(record, session, id, rev, null);
+      return projectAppearance(record, session, id, rev);
+    }
     const report = isReport(view);
     const fields =
       view && !report && record.table === "entry_item"
@@ -387,6 +393,8 @@ export function createWorkspaceAccess(upstream, secret) {
       if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
       const result = { ...info, name: space.name, color: space.color, icon: space.icon };
       if (upstream.entryTransferEnabled && info.schema === 20) result.canTransferEntries = true;
+      if (upstream.tagManagementEnabled && view === "settings" && info.schema === 20)
+        result.canManageTags = true;
       if (view === "kanban") {
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))
@@ -444,7 +452,7 @@ export function createWorkspaceAccess(upstream, secret) {
       return {
         records: page.changes.map((row) => project(row, session, id, row.rev, view)).filter(Boolean),
         next: page.next,
-        ...(upstream.entryTransferEnabled
+        ...(upstream.entryTransferEnabled || upstream.tagManagementEnabled
           ? { head: page.head !== undefined && BigInt(page.head) > BigInt(page.next) ? page.head : page.next }
           : {}),
         more: page.more,
@@ -585,6 +593,35 @@ export function createWorkspaceAccess(upstream, secret) {
       const revision = result.records?.find(({ key }) => key === base.key)?.rev;
       if (result.applied !== true || !Number.isSafeInteger(revision) || revision <= base.rev)
         throw invalidUpstream();
+      return { saved: true };
+    },
+    async manageTag(session, id, payload) {
+      if (!upstream.tagManagementEnabled) throw new WebError("TAG_MANAGEMENT_UNAVAILABLE", 503);
+      const { opId, action, head, key, direction } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        typeof head !== "string" ||
+        !sequence.test(head) ||
+        !["create", "rename", "move", "delete"].includes(action) ||
+        (action !== "create" && (typeof key !== "string" || !recordKey.test(key)))
+      )
+        throw invalid();
+      const command = { action, head, ...(action === "create" ? {} : { key }) };
+      if (action === "create" || action === "rename") {
+        const name = typeof payload.name === "string" ? normalizeTagName(payload.name) : "";
+        if (!name || name.length > TAG_NAME_MAX || /\p{Cc}/u.test(name)) throw invalid();
+        command.name = name;
+      }
+      if (action === "move") {
+        if (!["up", "down"].includes(direction)) throw invalid();
+        command.direction = direction;
+      }
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const outcome = await upstream.manageTag(session, id, opId, command);
+      if (outcome.applied === false)
+        throw new WebError(outcome.reason === "name" ? "TAG_NAME_EXISTS" : "TAG_CONFLICT", 409);
+      if (outcome.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async createEntries(session, id, payload) {

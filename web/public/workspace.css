@@ -1515,7 +1515,8 @@ body {
   margin: 0 0 var(--sp-3);
 }
 
-.delete-panel .delete-action {
+.delete-panel .delete-action,
+.tag-management .delete-action {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -1530,6 +1531,51 @@ body {
 
 .delete-action svg {
   flex: none;
+}
+
+.tag-management {
+  margin-top: var(--sp-6);
+  padding-block: var(--sp-4);
+  border-top: 1px solid var(--line-strong);
+}
+
+.tag-management-heading,
+.tag-management-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.tag-management-heading h2 {
+  margin: 0;
+}
+
+.tag-management-list {
+  display: grid;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-management-list li {
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.tag-management-list small {
+  display: block;
+  margin-top: var(--sp-1);
+  color: var(--text-2);
+}
+
+.tag-management .actions {
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .delete-form {

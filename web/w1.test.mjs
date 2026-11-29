@@ -31,6 +31,7 @@ const categoryKey = "c".repeat(64);
 const categoryBKey = hash(["category", ["category-b"]]);
 const tagBKey = hash(["tag", ["tag-b"]]);
 const categoryBTagKey = hash(["category_tag", ["category-b", "tag-b"]]);
+const seededTag = { id: "tag-b", name: "분기[점검]", sort_order: 1 };
 const categoryFixture = {
   id: "category-a",
   name: "프로젝트",
@@ -209,6 +210,7 @@ async function fixture(
     accountAdmin = true,
     importantItems = false,
     dateTransfer = false,
+    tagManagement = false,
     categoryName = categoryFixture.name,
   } = {},
 ) {
@@ -342,6 +344,7 @@ async function fixture(
     publicKey: "sb_publishable_test",
     now: () => clock,
     entryTransferEnabled: dateTransfer,
+    tagManagementEnabled: tagManagement,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -523,7 +526,7 @@ async function fixture(
                           key: "0".repeat(64),
                           value: { date: otherFixtureDate, kind: "leave", label: null },
                         },
-                        { table: "tag", key: tagBKey, value: { id: "tag-b", name: "분기[점검]" } },
+                        { table: "tag", key: tagBKey, value: seededTag },
                         {
                           table: "category_tag",
                           key: categoryBTagKey,
@@ -593,7 +596,51 @@ async function fixture(
               next: String(seq),
             });
           }
-          const { opId, changes, kanbanMove, entryTransfer } = body.params;
+          const { opId, changes, kanbanMove, entryTransfer, tagManage } = body.params;
+          if (tagManage) {
+            assert.ok(tagManagement && weeklyLayout);
+            if (operations.has(opId)) {
+              assert.deepEqual(operations.get(opId), tagManage);
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (tagManage.head !== String(seq)) return Response.json({ applied: false });
+            const state = new Map([[tagBKey, { value: seededTag, rev: 0 }]]);
+            for (const [key, row] of entryWrites) if (row.table === "tag") state.set(key, row);
+            const current = [...state].filter(([, row]) => row.value);
+            const { action, key, name, direction } = tagManage;
+            const duplicate =
+              name &&
+              current.some(
+                ([recordKey, row]) =>
+                  recordKey !== key && row.value.name.toLowerCase() === name.toLowerCase(),
+              );
+            if (duplicate) return Response.json({ applied: false, reason: "name" });
+            const write = (key, value, table = "tag") => {
+              const rev = (entryWrites.get(key)?.rev ?? 0) + 1;
+              entryWrites.set(key, { table, key, value, rev, seq: String(++seq) });
+            };
+            if (action === "create") {
+              const id = randomUUID();
+              const order = Math.max(0, ...current.map(([, row]) => row.value.sort_order)) + 1;
+              write(hash(["tag", [id]]), { id, name, sort_order: order });
+            } else {
+              const entry = state.get(key)?.value;
+              if (!entry) return Response.json({ applied: false });
+              if (action === "rename") write(key, { ...entry, name });
+              else if (action === "delete") {
+                write(key, null);
+                if (key === tagBKey) write(categoryBTagKey, null, "category_tag");
+              } else {
+                current.sort((a, b) => a[1].value.sort_order - b[1].value.sort_order);
+                const index = current.findIndex(([candidate]) => candidate === key);
+                const [other, row] = current[index + (direction === "up" ? -1 : 1)];
+                write(key, { ...entry, sort_order: row.value.sort_order });
+                write(other, { ...row.value, sort_order: entry.sort_order });
+              }
+            }
+            operations.set(opId, tagManage);
+            return Response.json({ applied: true });
+          }
           if (entryTransfer) {
             assert.ok(dateTransfer);
             const original = operations.get(opId);
@@ -2536,5 +2583,65 @@ test(
     await add.getByRole("button", { name: "서버에 저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     await table.getByRole("rowheader", { name: "태그가 연결된 업무", exact: true }).waitFor();
+  },
+);
+
+test(
+  "Chromium manages workspace tags and refreshes conflicting revisions",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, changeFromDesktop } = await fixture(t, { weeklyLayout: true, tagManagement: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + `/app/${spaceId}/settings`);
+    const panel = page.getByRole("region", { name: "태그 관리", exact: true });
+    const rows = panel.locator("#tag-management-list li");
+    await panel.getByText("연결 업무 1개", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "태그 추가", exact: true }).tap();
+    const dialog = page.locator("#tag-management-dialog");
+    const name = dialog.getByLabel("태그 이름");
+    const save = dialog.getByRole("button", { name: "저장", exact: true });
+    await name.fill("#분기[점검]");
+    await save.tap();
+    await dialog.getByText(/이미 있는 태그입니다/).waitFor();
+    await name.fill("#신규 업무 태그");
+    await save.tap();
+    await panel.getByText("신규 업무 태그", { exact: true }).waitFor();
+
+    await panel.getByRole("button", { name: "신규 업무 태그 이름 변경", exact: true }).tap();
+    await name.fill("장기 일정");
+    changeFromDesktop("갱신된 기록");
+    await save.tap();
+    await dialog.getByText(/다른 기기에서 태그가 바뀌었습니다/).waitFor();
+    await dialog.getByRole("button", { name: "최신 태그 불러오기" }).tap();
+    await dialog.getByText(/최신 태그를 불러왔습니다/).waitFor();
+    assert.equal(await name.inputValue(), "장기 일정");
+    await save.tap();
+    await panel.getByText("장기 일정", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "장기 일정 위로", exact: true }).tap();
+    await rows.first().getByText("장기 일정", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "분기[점검] 삭제", exact: true }).tap();
+    await dialog.getByText(/연결된 업무 1개/).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await dialog.getByRole("button", { name: "태그 삭제", exact: true }).tap();
+    await panel.getByText("태그를 삭제했습니다.", { exact: true }).waitFor();
+    assert.deepEqual(await rows.locator("strong").allTextContents(), ["장기 일정"]);
+    await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
+    await page.locator("#journal-tag-filter summary").tap();
+    assert.equal(await page.getByRole("checkbox", { name: "분기[점검]", exact: true }).count(), 0);
+    await page.getByRole("checkbox", { name: "태그 없음", exact: true }).check();
+    const table = page.getByRole("table", { name: "업무와 요일별 주간 기록" });
+    await table.getByRole("rowheader", { name: "운영", exact: true }).waitFor();
   },
 );

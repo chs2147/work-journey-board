@@ -14,6 +14,7 @@ import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
 import { mountTagFilter } from "/assets/tag-filter.js";
+import { mountTagManagement } from "/assets/tag-management.js";
 import { hash } from "/assets/sync-key.js";
 import { groupImportant, importantBadge } from "/assets/important-data.js";
 import {
@@ -94,7 +95,7 @@ const sessionEvents = typeof BroadcastChannel === "function" ? new BroadcastChan
 let keys = new Map();
 let active = null;
 let cursor = "0";
-let transferHead;
+let syncHead;
 let loading = false;
 let draft = null;
 let generation = 0;
@@ -113,6 +114,7 @@ let summaryPanel;
 let loadJob;
 let focusedMemo;
 let workspaceSettings;
+let tagManagement;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -226,6 +228,8 @@ function reset() {
   focusedMemo = undefined;
   workspaceSettings?.reset();
   workspaceSettings = undefined;
+  tagManagement?.reset();
+  tagManagement = undefined;
   quickEntry?.reset();
   entryTransfer?.reset();
   categorySettings?.reset();
@@ -240,7 +244,7 @@ function reset() {
   entryStateAttempt = undefined;
   refresh.disabled = false;
   cursor = "0";
-  transferHead = undefined;
+  syncHead = undefined;
   closeEditor();
   closePanel();
   spaceRequest++;
@@ -304,7 +308,7 @@ async function sync(steps, snapshot) {
     if (steps !== generation) return;
     apply(snapshot, page.records);
     snapshot.cursor = page.next;
-    snapshot.transferHead = page.head;
+    snapshot.syncHead = page.head;
     more = page.more;
   } while (more);
 }
@@ -333,7 +337,11 @@ async function loadSnapshot(full) {
   try {
     if (fromBeginning) {
       nextHeader = await request(
-        view === "kanban" ? "/header?view=kanban" : tagDetails ? "/header?view=board" : "/header",
+        ["kanban", "settings"].includes(view)
+          ? "/header?view=" + view
+          : tagDetails
+            ? "/header?view=board"
+            : "/header",
       );
       if (started !== generation) return;
       let next;
@@ -363,7 +371,7 @@ async function loadSnapshot(full) {
     const recordsChanged = keys !== snapshot.records;
     keys = snapshot.records;
     cursor = snapshot.cursor;
-    transferHead = snapshot.transferHead;
+    syncHead = snapshot.syncHead;
     active = nextHeader;
     if (view === "kanban" && kanbanScope !== (active.kanbanPreferenceScope ?? null)) {
       kanbanScope = active.kanbanPreferenceScope ?? null;
@@ -446,7 +454,7 @@ categoryButton?.addEventListener("click", () => {
 
 function transferSource(key) {
   const item = keys.get("entry_item:" + key);
-  if (!item || !editable(item) || !active.canTransferEntries || transferHead === undefined) return null;
+  if (!item || !editable(item) || !active.canTransferEntries || syncHead === undefined) return null;
   const { value } = item;
   let count = 1;
   if (value.depth === 0) {
@@ -459,7 +467,7 @@ function transferSource(key) {
   return {
     key,
     count,
-    head: transferHead,
+    head: syncHead,
     edit: item.edit,
     date: value.date,
     text: value.text,
@@ -1240,6 +1248,25 @@ function render() {
       edit: row?.edit ?? null,
       writable: active.schema === 20 && (!row || Boolean(row.edit)),
     });
+    if (active.canManageTags && syncHead !== undefined) {
+      tagManagement ??= mountTagManagement(pick("tag-management"), {
+        send: (payload) => request("/tags", payload),
+        reload: reloadWorkspace,
+        recover,
+      });
+      const counts = new Map();
+      for (const { value } of records("category_tag"))
+        counts.set(value.tag_id, (counts.get(value.tag_id) ?? 0) + 1);
+      tagManagement.update(
+        tagRows().map(({ key, value }) => ({
+          key,
+          name: value.name,
+          order: value.sort_order,
+          links: counts.get(value.id) ?? 0,
+        })),
+        syncHead,
+      );
+    }
     return;
   }
   const items = records("entry_item")
@@ -1547,7 +1574,7 @@ function renderRecordPanel(categories, query) {
     edit.type = "button";
     edit.addEventListener("click", () => openEditor(item, category.name));
     actions.append(edit, ...recordStateButtons(item));
-    if (entryTransfer && active.canTransferEntries && transferHead !== undefined) {
+    if (entryTransfer && active.canTransferEntries && syncHead !== undefined) {
       for (const [mode, label] of [
         ["move", "다른 날짜로 옮기기"],
         ["copy", "날짜 지정 복제"],

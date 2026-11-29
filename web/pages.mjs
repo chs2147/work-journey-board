@@ -46,6 +46,9 @@ function layout(title, content, { script = false, workspace = false, entry = fal
 </html>`;
 }
 
+const trashIcon =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>';
+
 function deletePanel(account = false) {
   const heading = account ? "계정 삭제" : "온라인 공간 삭제";
   const action = account ? "계정 삭제" : "서버에서 지우기";
@@ -53,11 +56,9 @@ function deletePanel(account = false) {
     ? "계정의 모든 온라인 공간과 기록, 첨부 이미지, 로그인 정보가 삭제됩니다. 요청이 접수되면 모든 기기의 온라인 접근 권한이 회수됩니다."
     : "이 온라인 공간의 기록과 첨부 이미지가 서버에서 삭제되며, 데스크탑의 온라인 공간 목록에서도 사라집니다.";
   const label = account ? "이메일 주소" : "온라인 공간 이름";
-  const trash =
-    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>';
   return `<section class="delete-panel" aria-labelledby="delete-heading" hidden>
     <h2 id="delete-heading">${heading}</h2>
-    <button class="delete-action" type="button" aria-controls="delete-form" aria-expanded="false">${trash}${action}</button>
+    <button class="delete-action" type="button" aria-controls="delete-form" aria-expanded="false">${trashIcon}${action}</button>
     <form id="delete-form" class="delete-form" hidden>
       <p>${warning} 삭제 후 복구할 수 없습니다.</p>
       <p>데스크탑에 내려받은 사본은 해당 기기에서 관리합니다.</p>
@@ -65,7 +66,7 @@ function deletePanel(account = false) {
       <input id="delete-confirmation" type="text" ${account ? 'inputmode="email"' : ""} autocomplete="off" autocapitalize="off" spellcheck="false" required>
       <div class="actions">
         <button class="quiet" type="button" id="delete-cancel">취소</button>
-        <button class="delete-action" type="submit" disabled>${trash}${action}</button>
+        <button class="delete-action" type="submit" disabled>${trashIcon}${action}</button>
       </div>
       <p class="status" role="status"></p>
     </form>
@@ -193,6 +194,33 @@ function categoryDialog() {
   </dialog>`;
 }
 
+function tagManagement() {
+  return `<section id="tag-management" class="tag-management" aria-labelledby="tag-management-title" hidden>
+    <template id="tag-trash-icon">${trashIcon}</template>
+    <div class="tag-management-heading">
+      <h2 id="tag-management-title">태그 관리</h2>
+      <button type="button" class="quiet" id="tag-create">태그 추가</button>
+    </div>
+    <p class="status" id="tag-management-status" role="status"></p>
+    <ul class="tag-management-list" id="tag-management-list"></ul>
+    <button type="button" class="quiet" id="tag-retry" hidden>같은 요청 다시 시도</button>
+    <dialog id="tag-management-dialog" class="record-dialog" aria-labelledby="tag-dialog-title">
+      <header class="record-panel-header"><h2 id="tag-dialog-title"></h2></header>
+      <form class="record-editor">
+        <p id="tag-confirm-delete" hidden></p>
+        <label for="tag-name">태그 이름</label>
+        <input id="tag-name" type="text" maxlength="20" autocomplete="off">
+        <p class="status" role="status"></p>
+        <div class="actions">
+          <button type="submit" class="primary">저장</button>
+          <button type="button" class="quiet" id="tag-reload" hidden>최신 태그 불러오기</button>
+          <button type="button" class="quiet" id="tag-cancel">취소</button>
+        </div>
+      </form>
+    </dialog>
+  </section>`;
+}
+
 export function pageFor(path, version, workspace) {
   if (workspace) {
     const [, id, view] = workspace;
@@ -273,6 +301,7 @@ export function pageFor(path, version, workspace) {
             </div>
             <p id="appearance-status" class="status" role="status"></p>
           </form>
+          ${tagManagement()}
           ${deletePanel()}
         </template>`
             : ""

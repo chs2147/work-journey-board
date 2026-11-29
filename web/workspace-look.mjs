@@ -32,3 +32,4 @@ export const workspaceSprite =
   ).join("") +
   "</svg>";
 export { normalizeCategoryName } from "../src/domain/categories.ts";
+export { normalizeTagName, TAG_NAME_MAX } from "../src/domain/tags.ts";

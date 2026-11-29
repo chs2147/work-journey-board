@@ -41,6 +41,17 @@ test("sync params: shapes and limits checked before any request", () => {
   assert.equal(checkSyncParams("push", { ...kanban, changes: [change] }), false);
   assert.equal(checkSyncParams("push", transfer), true);
   assert.equal(checkSyncParams("push", { ...transfer, changes: [change] }), false);
+  for (const tagManage of [
+    { action: "create", head: "0", name: "신규" },
+    { action: "rename", head: "1", key: change.key, name: "변경" },
+    { action: "move", head: "2", key: change.key, direction: "down" },
+    { action: "delete", head: "3", key: change.key },
+  ]) {
+    const payload = { workspaceId: WS, opId: OP, tagManage };
+    assert.equal(checkSyncParams("push", payload), true);
+    assert.equal(checkSyncParams("push", { ...payload, tagManage: { ...tagManage, head: 1 } }), false);
+    assert.equal(checkSyncParams("push", { ...payload, tagManage: { ...tagManage, owner: DEV } }), false);
+  }
   for (const invalid of [
     { head: 8 },
     { head: "08" },
@@ -134,6 +145,11 @@ test("sync sends verified principal (never from the body) and maps server codes"
   }
   const odd = fake(500, { message: "secret detail" });
   await assert.rejects(make(odd.t).call("push", p, principal, DEV), (e) => e.code === "SYNC_UNAVAILABLE");
+  const duplicateTag = fake(409, { code: "23505", message: 'duplicate key violates "wjb_sync_tag_name"' });
+  await assert.rejects(
+    make(duplicateTag.t).call("push", p, principal, DEV),
+    (e) => e.code === "SYNC_TAG_NAME_EXISTS" && e.status === 409,
+  );
   await assert.rejects(
     make(ok.t).call("push", p, { ...principal, role: "anon" }, DEV),
     (e) => e.code === "INVALID_RPC",
