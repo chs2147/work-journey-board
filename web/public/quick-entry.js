@@ -1,0 +1,178 @@
+/* global document, crypto, confirm, addEventListener, removeEventListener */
+
+const newWork = "__new__";
+const chooseWork = (value, label) => {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = label;
+  return option;
+};
+
+function warn(event) {
+  event.preventDefault();
+  event.returnValue = "";
+}
+
+export function mountQuickEntry(
+  dialog,
+  { send, optionsFor, nextSequence, nextOrder, reload, saved, recover },
+) {
+  const form = dialog.querySelector("form");
+  const dateLabel = form.querySelector("#quick-entry-date");
+  const select = form.querySelector("#quick-entry-work");
+  const fields = form.querySelector(".quick-entry-new-work");
+  const name = form.querySelector("#quick-entry-work-name");
+  const color = form.querySelector("#quick-entry-color");
+  const text = form.querySelector("textarea");
+  const status = form.querySelector('[role="status"]');
+  const submit = form.querySelector('[type="submit"]');
+  const refresh = form.querySelector("#quick-entry-refresh");
+  const cancel = form.querySelector("#quick-entry-cancel");
+  let options = [];
+  let date;
+  let payload;
+  let busy = false;
+  let stale = false;
+  let composing = false;
+
+  function render() {
+    fields.hidden = select.value !== newWork;
+    name.required = !fields.hidden;
+    for (const control of [select, name, color, text]) control.disabled = busy || Boolean(payload);
+    submit.disabled = busy || stale;
+    submit.textContent = payload && !busy ? "같은 요청 다시 시도" : "서버에 저장";
+    refresh.hidden = !stale;
+    refresh.disabled = busy;
+    cancel.disabled = busy;
+  }
+
+  function populate(preferred) {
+    options = optionsFor(date);
+    const optionList = options.map(({ value }) => chooseWork(value.id, value.name));
+    const prompt = chooseWork("", "업무 선택");
+    prompt.disabled = true;
+    select.replaceChildren(prompt, ...optionList, chooseWork(newWork, "새 업무 만들기"));
+    select.value =
+      options.some(({ value }) => value.id === preferred) || preferred === newWork
+        ? preferred
+        : options.length === 0
+          ? newWork
+          : "";
+    render();
+  }
+
+  function reset() {
+    if (dialog.open) dialog.close();
+    form.reset();
+    payload = undefined;
+    busy = stale = composing = false;
+    removeEventListener("beforeunload", warn);
+  }
+
+  function dismiss() {
+    if (busy) return;
+    if ((text.value.trim() || name.value.trim()) && !confirm("입력한 내용을 닫을까요?")) return;
+    reset();
+  }
+
+  cancel.addEventListener("click", dismiss);
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dismiss();
+  });
+  form.addEventListener("input", () => {
+    if (text.value || name.value) addEventListener("beforeunload", warn);
+    else removeEventListener("beforeunload", warn);
+  });
+  select.addEventListener("change", render);
+  text.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  text.addEventListener("compositionend", () => {
+    composing = false;
+  });
+  refresh.addEventListener("click", async () => {
+    busy = true;
+    render();
+    if (await reload()) {
+      stale = false;
+      populate(select.value);
+      status.textContent = "업무 목록을 갱신했습니다. 대상과 본문을 확인해 주세요.";
+    } else status.textContent = "업무 목록을 확인하지 못했습니다. 연결을 확인해 주세요.";
+    busy = false;
+    render();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (busy || stale || composing) return;
+    if (!payload) {
+      const lines = text.value
+        .split(/\r?\n/)
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (!lines.length || lines.length > 20 || lines.some((line) => [...line].length > 2000)) {
+        status.textContent = "1~20개 항목을 입력해 주세요. 한 줄에 최대 2000자까지 입력할 수 있습니다.";
+        text.focus();
+        return;
+      }
+      const addingWork = select.value === newWork;
+      const option = options.find(({ value }) => value.id === select.value);
+      const workName = name.value.trim();
+      if (addingWork ? !workName : !option) return;
+      payload = {
+        opId: crypto.randomUUID(),
+        editedAt: new Date().toISOString(),
+        date,
+        startSeq: addingWork ? 1 : nextSequence(date, select.value),
+        entries: lines.map((line) => ({ id: crypto.randomUUID(), text: line })),
+        ...(addingWork
+          ? { category: { name: workName, color: color.value, order: nextOrder() } }
+          : { target: option.target }),
+      };
+    }
+    busy = true;
+    render();
+    status.textContent = "서버에 저장하는 중입니다.";
+    try {
+      const sent = payload;
+      const result = await send(sent);
+      if (payload !== sent) return;
+      if (!Array.isArray(result.keys) || result.keys.length !== sent.entries.length) throw new Error();
+      reset();
+      await saved(sent.date, result.keys);
+    } catch (error) {
+      if (!dialog.open) return;
+      if (error.status === 401 || error.status === 404) return recover(error);
+      if ([400, 403, 409].includes(error.status)) payload = undefined;
+      stale = ["ENTRY_TARGET_CHANGED", "SPACE_CHANGED"].includes(error.message);
+      status.textContent = stale
+        ? "다른 기기에서 업무가 바뀌었습니다. 업무를 다시 불러와 주세요."
+        : error.message === "READ_ONLY"
+          ? "이 공간은 현재 기록을 읽기만 할 수 있습니다."
+          : error.message === "SPACE_LIMIT"
+            ? "서버 저장 한도에 도달했습니다."
+            : error.status === 400
+              ? "업무 이름과 본문을 확인해 주세요."
+              : "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.";
+    } finally {
+      busy = false;
+      render();
+    }
+  });
+
+  return {
+    open(day, preferred) {
+      if (dialog.open) return;
+      form.reset();
+      date = day;
+      dateLabel.textContent = day;
+      status.textContent = "";
+      populate(preferred);
+      dialog.showModal();
+      if (select.value === newWork) name.focus();
+      else if (select.value) text.focus();
+      else select.focus();
+    },
+    reset,
+  };
+}

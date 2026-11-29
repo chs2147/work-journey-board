@@ -36,6 +36,7 @@ const assets = new Map(
     ["/assets/space-display.js", ["text/javascript; charset=utf-8", "./public/space-display.js"]],
     ["/assets/workspace-settings.js", ["text/javascript; charset=utf-8", "./public/workspace-settings.js"]],
     ["/assets/delete-confirm.js", ["text/javascript; charset=utf-8", "./public/delete-confirm.js"]],
+    ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
@@ -145,7 +146,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|text|move|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -427,6 +428,7 @@ export function createWebHandler({
         )
           throw new WebError("ORIGIN_REQUIRED", 403);
         const write = {
+          entries: workspaces.createEntries,
           text: workspaces.saveEntry,
           move: workspaces.moveCard,
           summary: workspaces.saveSummary,
@@ -434,7 +436,7 @@ export function createWebHandler({
           delete: deleteSpace,
         };
         if (space && Object.hasOwn(write, space[2])) {
-          const limit = { summary: 250000, appearance: 400000, delete: jsonLimit };
+          const limit = { entries: 300000, summary: 250000, appearance: 400000, delete: jsonLimit };
           const payload = await readJson(request, limit[space[2]] ?? 30000);
           const action = write[space[2]];
           const result = await withSession(key, (session) => action(session, space[1], payload));

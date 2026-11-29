@@ -69,7 +69,10 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     });
     if (result.status === 404) throw new WebError("SPACE_NOT_FOUND", 404);
     if (result.value?.error === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
-    if (params.kanbanMove || ["weekly_summary", "app_meta"].includes(params.changes?.[0]?.table)) {
+    if (
+      params.kanbanMove ||
+      ["weekly_summary", "app_meta", "category"].includes(params.changes?.[0]?.table)
+    ) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
         throw new WebError("SPACE_LIMIT", 409);
       if (result.value?.error === "SYNC_INVALID_CHANGE") throw new WebError("SPACE_CHANGED", 409);

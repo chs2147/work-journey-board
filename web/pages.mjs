@@ -117,6 +117,32 @@ function appearanceFields(legend) {
             </fieldset>`;
 }
 
+function quickEntryDialog() {
+  return `<dialog id="quick-entry" class="record-dialog" aria-labelledby="quick-entry-title">
+    <header class="record-panel-header"><h2 id="quick-entry-title">기록 추가</h2></header>
+    <form class="record-editor">
+      <p id="quick-entry-date" class="record-meta"></p>
+      <label for="quick-entry-work">업무</label>
+      <select id="quick-entry-work" required></select>
+      <div class="quick-entry-new-work" hidden>
+        <label for="quick-entry-work-name">새 업무 이름</label>
+        <input id="quick-entry-work-name" maxlength="40" autocomplete="off">
+        <label for="quick-entry-color">업무 색상</label>
+        <select id="quick-entry-color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
+      </div>
+      <label for="quick-entry-text">본문</label>
+      <textarea id="quick-entry-text" rows="5" required aria-describedby="quick-entry-hint"></textarea>
+      <p id="quick-entry-hint" class="record-meta">여러 줄을 입력하면 줄마다 본 항목을 추가합니다. 한 번에 최대 20개까지 저장할 수 있습니다.</p>
+      <p class="status" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary">서버에 저장</button>
+        <button type="button" class="quiet" id="quick-entry-refresh" hidden>업무 다시 불러오기</button>
+        <button type="button" class="quiet" id="quick-entry-cancel">취소</button>
+      </div>
+    </form>
+  </dialog>`;
+}
+
 export function pageFor(path, version, workspace) {
   if (workspace) {
     const [, id, view] = workspace;
@@ -164,6 +190,7 @@ export function pageFor(path, version, workspace) {
           }
           ${view === "kanban" ? '<label for="board-period">표시 기간</label><select id="board-period"><option value="week">선택한 주</option><option value="all">전체 기간</option></select>' : ""}
           ${view === "summary" ? '<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy">요약 복사</button><button type="button" class="quiet" id="journal-download">Markdown 다운로드</button></div>' : ""}
+          ${["day", "week"].includes(view) ? '<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>' : ""}
           </div>
         </div>
         <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
@@ -217,6 +244,7 @@ export function pageFor(path, version, workspace) {
         </div>
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
+        ${["day", "week"].includes(view) ? quickEntryDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>
           <div class="space-picker-body">

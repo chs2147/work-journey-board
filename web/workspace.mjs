@@ -13,6 +13,7 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const startTimePattern = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
 const allowed = new Map([
   ["category", ["id", "name", "color", "sort_order"]],
+  ["category_period", ["category_id", "start_date", "end_date"]],
   ["tag", ["id", "name"]],
   ["category_tag", ["category_id", "tag_id"]],
   ["kanban_section", ["id", "name", "color", "sort_order"]],
@@ -52,6 +53,8 @@ const isReport = (view) => view === "export" || view === "summary";
 const isProjection = (view) => isReport(view) || isLibraryView(view) || view === "settings";
 const summaryPurpose = "/weekly-summary";
 const appearancePurpose = "/appearance";
+const entryCategoryPurpose = "/entry-category";
+const maxEntryBatch = 20;
 const settingsKey = hash(["app_meta", ["settings"]]);
 const appearanceTokenLimit = 370_000;
 const maxSummary = 20_000;
@@ -222,6 +225,8 @@ export function createWorkspaceAccess(upstream, secret) {
     if (!view && record.table === "entry_item" && revisionKnown) {
       result.edit = seal(session, id, { key: record.key, value: record.value, rev });
     }
+    if (!view && record.table === "category" && revisionKnown)
+      result.target = seal(session, id, { key: record.key, value: record.value, rev }, entryCategoryPurpose);
     return result;
   }
 
@@ -403,6 +408,115 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
+    },
+    async createEntries(session, id, payload) {
+      const { opId, date, startSeq, entries, target, category, editedAt } = payload;
+      const time = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !validDueDate(date) ||
+        !Number.isSafeInteger(startSeq) ||
+        startSeq < 1 ||
+        startSeq > Number.MAX_SAFE_INTEGER - maxEntryBatch ||
+        !Number.isFinite(time) ||
+        new Date(time).toISOString() !== editedAt ||
+        !Array.isArray(entries) ||
+        !entries.length ||
+        entries.length > maxEntryBatch ||
+        entries.some((entry) => {
+          if (
+            !entry ||
+            typeof entry.id !== "string" ||
+            !uuid.test(entry.id) ||
+            typeof entry.text !== "string"
+          )
+            return true;
+          const text = entry.text.trim();
+          return !text || [...text].length > 2000 || /[\r\n\0]/.test(text);
+        }) ||
+        new Set(entries.map((entry) => entry.id)).size !== entries.length ||
+        (target === undefined) === (category === undefined)
+      )
+        throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+
+      let categoryId;
+      const changes = [];
+      const create = (table, value) => ({
+        key: hash([table, [value.id]]),
+        table,
+        baseRev: null,
+        value,
+      });
+      if (category !== undefined) {
+        const name = typeof category?.name === "string" ? category.name.trim() : "";
+        if (
+          !name ||
+          [...name].length > 40 ||
+          /[\r\n\0]/.test(name) ||
+          !isColor(category.color) ||
+          !Number.isSafeInteger(category.order) ||
+          category.order < 1 ||
+          startSeq !== 1
+        )
+          throw invalid();
+        categoryId = opId;
+        const day = new Date(date + "T00:00:00Z");
+        day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+        const startDate = day.toISOString().slice(0, 10);
+        changes.push(
+          create("category", {
+            id: categoryId,
+            name,
+            color: category.color,
+            sort_order: category.order,
+            nudge_snoozed_until: null,
+            created_at: editedAt,
+            updated_at: editedAt,
+          }),
+        );
+        changes.push(
+          create("category_period", {
+            id: opId,
+            category_id: categoryId,
+            start_date: startDate,
+            end_date: null,
+          }),
+        );
+      } else {
+        const base = open(session, id, target, entryCategoryPurpose);
+        categoryId = base.value.id;
+        // Guard the category against concurrent changes or removal in the same atomic push.
+        changes.push({ key: base.key, table: "category", baseRev: base.rev, value: base.value });
+      }
+      const rows = entries.map(({ id: entryId, text }, index) =>
+        create("entry_item", {
+          id: entryId,
+          date,
+          category_id: categoryId,
+          seq: startSeq + index,
+          depth: 0,
+          text: text.trim(),
+          flagged: 0,
+          flag_done_at: null,
+          completion_was_flagged: 1,
+          recurrence_id: null,
+          start_time: null,
+          due_date: null,
+          kanban_section_id: null,
+          import_id: null,
+          created_at: editedAt,
+          updated_at: editedAt,
+        }),
+      );
+      const result = await upstream.pushChanges(session, id, opId, [...changes, ...rows]);
+      if (result.applied === false) throw new WebError("ENTRY_TARGET_CHANGED", 409);
+      if (result.applied !== true) throw invalidUpstream();
+      const revisions = new Map((result.records ?? []).map(({ key, rev }) => [key, rev]));
+      if (rows.some(({ key }) => !(Number.isSafeInteger(revisions.get(key)) && revisions.get(key) > 0)))
+        throw invalidUpstream();
+      return { keys: rows.map(({ key }) => key) };
     },
     async saveEntry(session, id, payload) {
       const { opId, text, startTime, dueDate, edit, editedAt } = payload;

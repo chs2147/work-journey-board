@@ -196,6 +196,8 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
   let seq = 1;
   let entrySeq = seq;
   const summaryChanges = new Map();
+  const entryWrites = new Map();
+  let loseEntryReply = false;
   let settingsChange;
   const creations = new Map();
   const deletedSpaces = new Set();
@@ -530,6 +532,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
               changes: [
                 { table: "entry_item", key: itemKey, value: row, rev: entrySeq, seq: String(entrySeq) },
                 ...summaryChanges.values(),
+                ...entryWrites.values(),
                 ...(settingsChange ? [settingsChange] : []),
               ]
                 .filter((change) => Number(change.seq) > after)
@@ -539,6 +542,35 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
             });
           }
           const { opId, changes, kanbanMove } = body.params;
+          if (changes?.[0].table === "category") {
+            const previous = operations.get(opId);
+            if (previous) {
+              assert.deepEqual(changes, previous.changes);
+              return Response.json({ ...previous.receipt, replayed: true });
+            }
+            for (const change of changes) {
+              const current = entryWrites.get(change.key);
+              const rev = current?.rev ?? (change.key === categoryKey ? 0 : null);
+              if (change.baseRev !== rev) return Response.json({ applied: false });
+            }
+            const records = changes.map(({ table, key, value, baseRev }) => {
+              if (table === "entry_item") {
+                assert.equal(value.depth, 0);
+                assert.equal(value.flagged, 0);
+                assert.equal(value.start_time, null);
+              }
+              const change = { table, key, value, rev: (baseRev ?? 0) + 1, seq: String(++seq) };
+              entryWrites.set(key, change);
+              return { key, rev: change.rev };
+            });
+            const receipt = { applied: true, records };
+            operations.set(opId, { changes, receipt });
+            if (loseEntryReply) {
+              loseEntryReply = false;
+              return Response.json({}, { status: 503 });
+            }
+            return Response.json(receipt);
+          }
           if (kanbanMove) {
             assert.equal(kanbanMove.key, itemKey);
             if (operations.has(opId)) {
@@ -622,6 +654,9 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
     revoked,
     store,
     lifecycleCalls,
+    loseNextEntryReply: () => {
+      loseEntryReply = true;
+    },
     loseNextCreationReply: () => {
       loseCreationResponse = true;
     },
@@ -1066,6 +1101,75 @@ test("only the owner can confirm removal of a space or their own account", async
   assert.equal((await request("/api/spaces", { cookies: otherBrowser })).status, 401);
   assert.equal((await request("/api/account", { cookies: owner })).status, 200);
   assert.equal(lifecycleCalls.length, 3);
+});
+
+test("record additions are scoped, atomic and replayed after a lost reply", async (t) => {
+  const { request, loseNextEntryReply } = await fixture(t);
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const prefix = `/api/spaces/${spaceId}`;
+  const snapshot = await (await request(prefix + "/records?manifest=" + manifest, { cookies: owner })).json();
+  const target = snapshot.records.find(({ table }) => table === "category").target;
+  const editedAt = "2026-01-02T09:00:00.000Z";
+  const payload = {
+    target,
+    editedAt,
+    date: "2026-01-02",
+    startSeq: 2,
+    opId: randomUUID(),
+    entries: [" 첫 항목 ", "둘째 항목"].map((text) => ({ id: randomUUID(), text })),
+  };
+  assert.equal((await request(prefix + "/entries", { payload, cookies: other })).status, 404);
+  assert.equal(
+    (await request(prefix + "/entries", { payload: { ...payload, date: "2026-02-30" }, cookies: owner }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await request(prefix + "/entries", { payload: { ...payload, target: target.slice(1) }, cookies: owner }))
+      .status,
+    400,
+  );
+  loseNextEntryReply();
+  assert.equal((await request(prefix + "/entries", { payload, cookies: owner })).status, 503);
+  const result = await (await request(prefix + "/entries", { payload, cookies: owner })).json();
+  assert.deepEqual(
+    result.keys,
+    payload.entries.map(({ id }) => hash(["entry_item", [id]])),
+  );
+  assert.equal(
+    (await request(prefix + "/entries", { payload: { ...payload, opId: randomUUID() }, cookies: owner }))
+      .status,
+    409,
+  );
+  const fresh = {
+    date: "2026-01-02",
+    editedAt,
+    startSeq: 1,
+    opId: randomUUID(),
+    category: { name: "겨울 운영", color: "c7", order: 2 },
+    entries: [{ id: randomUUID(), text: "새 업무 첫 기록" }],
+  };
+  assert.equal((await request(prefix + "/entries", { payload: fresh, cookies: owner })).status, 200);
+  const pull = await (await request(prefix + "/changes?after=0", { cookies: owner })).json();
+  const added = pull.records.filter(({ key }) => result.keys.includes(key));
+  assert.deepEqual(
+    added.map(({ value }) => [value.text, value.seq]),
+    [
+      ["첫 항목", 2],
+      ["둘째 항목", 3],
+    ],
+  );
+  assert.ok(added.every(({ value, edit }) => value.category_id === "category-a" && typeof edit === "string"));
+  assert.equal(
+    pull.records.find(({ table, value }) => table === "category_period" && value.category_id === fresh.opId)
+      .value.start_date,
+    "2025-12-29",
+  );
 });
 
 test("empty online spaces use desktop publication and can safely retry a lost reply", async (t) => {
@@ -1917,5 +2021,55 @@ test(
     await other.waitForURL("**/login?notice=account-removed");
     await other.getByRole("status").filter({ hasText: "계정 삭제 요청이 접수되었습니다." }).waitFor();
     await page.waitForURL("**/login");
+  },
+);
+
+test(
+  "Chromium adds records from a wide weekly cell and a narrow daily board",
+  {
+    skip: !process.env.WJB_TEST_CHROMIUM,
+  },
+  async (t) => {
+    const { origin, loseNextEntryReply } = await fixture(t, { weeklyLayout: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
+    const dialog = page.getByRole("dialog", { name: "기록 추가", exact: true });
+    await page.getByRole("button", { name: `프로젝트 ${fixtureDate} 기록 추가`, exact: true }).tap();
+    assert.equal(await dialog.getByLabel("업무", { exact: true }).inputValue(), "category-a");
+    const textbox = dialog.getByLabel("본문");
+    await textbox.fill("웹에서 첫 기록\n웹에서 둘째 기록\n");
+    await textbox.dispatchEvent("compositionstart");
+    await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    assert.equal(await dialog.isVisible(), true);
+    await textbox.dispatchEvent("compositionend");
+    loseNextEntryReply();
+    await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await dialog.getByText(/저장 결과를 확인하지 못했습니다/).waitFor();
+    assert.equal(await textbox.isEnabled(), false);
+    await dialog.getByRole("button", { name: "같은 요청 다시 시도", exact: true }).tap();
+    await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "웹에서 첫 기록", exact: false }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: "웹에서 둘째 기록", exact: false }).count(), 1);
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(origin + `/app/${spaceId}/day?date=${fixtureDate}`);
+    await page.getByRole("button", { name: "기록 추가", exact: true }).tap();
+    await dialog.getByLabel("업무", { exact: true }).selectOption({ label: "새 업무 만들기" });
+    await dialog.getByLabel("새 업무 이름").fill("모바일 새 업무");
+    await dialog.getByLabel("업무 색상").selectOption("c7");
+    await textbox.fill("모바일 첫 항목");
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "모바일 새 업무", exact: true }).waitFor();
   },
 );

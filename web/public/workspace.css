@@ -1117,6 +1117,29 @@ body {
   gap: var(--sp-3);
 }
 
+.cell-add-entry {
+  display: block;
+  min-width: 44px;
+  margin-block: var(--sp-2);
+}
+
+#quick-entry .record-editor,
+.quick-entry-new-work {
+  gap: var(--sp-3);
+}
+
+.quick-entry-new-work {
+  display: grid;
+}
+
+#quick-entry :is(p, .actions) {
+  margin: 0;
+}
+
+#quick-entry .actions {
+  flex-wrap: wrap;
+}
+
 .record-panel-actions:empty {
   display: none;
 }

@@ -10,6 +10,7 @@ import {
 import { mountJournalExport } from "/assets/journal-export.js";
 import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
+import { mountQuickEntry } from "/assets/quick-entry.js";
 import {
   enableCardReordering,
   openKanbanPreferences,
@@ -51,6 +52,8 @@ const textInput = pick("record-text");
 const startTimeInput = pick("record-start-time");
 const dueDateInput = pick("record-due-date");
 const timingButtons = [...editor.querySelectorAll("[data-clear-field]")];
+const entryDialog = pick("quick-entry");
+const addEntryButton = pick("journal-add-entry");
 const refresh = pick("journal-refresh");
 const syncIndicator = pick("journal-sync");
 const destinationsByRecord = new Map();
@@ -209,6 +212,7 @@ function reset() {
   focusedMemo = undefined;
   workspaceSettings?.reset();
   workspaceSettings = undefined;
+  quickEntry?.reset();
   keys.clear();
   active = null;
   complete = false;
@@ -366,6 +370,67 @@ async function loadSnapshot(full) {
 function records(table) {
   return [...keys.values()].filter((row) => row.table === table);
 }
+function entryCategories(date) {
+  const day = new Date(date + "T00:00:00Z").getUTCDay();
+  const monday = shift(date, -((day + 6) % 7));
+  const sunday = shift(monday, 6);
+  const inWeek = new Map();
+  for (const { value } of records("category_period")) {
+    if (inWeek.get(value.category_id)) continue;
+    inWeek.set(
+      value.category_id,
+      value.start_date <= sunday && (value.end_date === null || value.end_date >= monday),
+    );
+  }
+  return records("category")
+    .filter(({ value, target }) => target && inWeek.get(value.id) !== false)
+    .sort(
+      (a, b) => a.value.sort_order - b.value.sort_order || a.value.name.localeCompare(b.value.name, "ko"),
+    );
+}
+
+const quickEntry =
+  entryDialog &&
+  mountQuickEntry(entryDialog, {
+    send: (payload) => request("/entries", payload),
+    optionsFor: entryCategories,
+    nextSequence: (date, id) =>
+      records("entry_item").reduce(
+        (sequence, { value }) =>
+          value.date === date && value.category_id === id ? Math.max(sequence, value.seq + 1) : sequence,
+        1,
+      ),
+    nextOrder: () =>
+      records("category").reduce((order, { value }) => Math.max(order, value.sort_order + 1), 1),
+    reload: reloadWorkspace,
+    recover,
+    saved: async (date, keys) => {
+      await loadJob;
+      dateInput.value = date;
+      updateAddress();
+      dirty = true;
+      if (await load()) {
+        viewRecord(keys.at(-1));
+        status.textContent = keys.length + "개 기록을 저장했습니다.";
+      }
+    },
+  });
+
+function beginEntry(date, work) {
+  if (active?.schema !== 20 || !canLeaveRecord()) return;
+  discardPanelSelection();
+  quickEntry.open(date, work);
+}
+
+addEntryButton?.addEventListener("click", () => beginEntry(selectedDate()));
+
+function cellAddButton(category, date) {
+  const button = element("button", "+", "quiet cell-add-entry");
+  button.type = "button";
+  button.setAttribute("aria-label", `${category.name} ${date} 기록 추가`);
+  button.addEventListener("click", () => beginEntry(date, category.id));
+  return button;
+}
 function currentSpaceLook() {
   return records("app_meta")[0]?.value.look ?? active;
 }
@@ -456,6 +521,7 @@ function kanbanCard(item, category, destinations, canReorder) {
 function workCategory(categories, id) {
   const category = categories.get(id);
   return {
+    id,
     name: category?.name || "업무 미지정",
     color: category?.color ?? "",
     order: category?.sort_order ?? Infinity,
@@ -549,6 +615,7 @@ function renderWeekGrid(week, groups, memos) {
     cell.append(weekDayButton(date, index));
     head.append(cell);
   }
+  const writable = new Set(active.schema === 20 ? entryCategories(week[0]).map(({ value }) => value.id) : []);
   const body = table.createTBody();
   for (const { category, dates } of groups) {
     const row = body.insertRow();
@@ -561,6 +628,7 @@ function renderWeekGrid(week, groups, memos) {
       const cell = row.insertCell();
       cell.className = weekDayClass(date, index);
       for (const item of dates.get(date) ?? []) cell.append(recordControl(item));
+      if (writable.has(category.id)) cell.append(cellAddButton(category, date));
     }
   }
   if (week.some((date) => memos.get(date))) {
@@ -937,6 +1005,7 @@ function showSectionPeriod(key, title) {
 function render() {
   if (!complete || !active) return;
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
+  if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
   content.className = `journal-${view}`;
   for (const link of journal.querySelectorAll("[data-view-link]")) {
     const target = new URL(link.href);
