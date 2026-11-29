@@ -192,7 +192,13 @@ if (!["127.0.0.1", "localhost"].includes(databaseUrl.hostname) || databaseUrl.pa
 
 async function fixture(
   t,
-  { publicEntry = false, weeklyLayout = false, accountAdmin = true, importantItems = false } = {},
+  {
+    publicEntry = false,
+    weeklyLayout = false,
+    accountAdmin = true,
+    importantItems = false,
+    dateTransfer = false,
+  } = {},
 ) {
   const sent = [];
   let row = { ...entryFixture, text: "데스크탑 최신 기록" };
@@ -202,6 +208,7 @@ async function fixture(
   const entryWrites = new Map();
   let loseEntryReply = false;
   let loseStatusReply = false;
+  let loseTransferReply = false;
   let settingsChange;
   const creations = new Map();
   const deletedSpaces = new Set();
@@ -322,6 +329,7 @@ async function fixture(
     projectRef,
     publicKey: "sb_publishable_test",
     now: () => clock,
+    entryTransferEnabled: dateTransfer,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -573,7 +581,40 @@ async function fixture(
               next: String(seq),
             });
           }
-          const { opId, changes, kanbanMove } = body.params;
+          const { opId, changes, kanbanMove, entryTransfer } = body.params;
+          if (entryTransfer) {
+            assert.ok(dateTransfer);
+            const original = operations.get(opId);
+            if (original) {
+              assert.deepEqual(entryTransfer, original.entryTransfer);
+              return Response.json({ ...original.receipt, replayed: true });
+            }
+            assert.equal(entryTransfer.key, itemKey);
+            if (entryTransfer.head !== String(seq) || entryTransfer.baseRev !== entrySeq)
+              return Response.json({ applied: false });
+            let key = itemKey;
+            if (entryTransfer.mode === "copy") {
+              const id = randomUUID();
+              key = hash(["entry_item", [id]]);
+              entryWrites.set(key, {
+                table: "entry_item",
+                key,
+                rev: 1,
+                seq: String(++seq),
+                value: { ...row, id, date: entryTransfer.date },
+              });
+            } else {
+              row = { ...row, date: entryTransfer.date };
+              entrySeq = ++seq;
+            }
+            const receipt = { applied: true, transfer: { key, count: 1 } };
+            operations.set(opId, { entryTransfer, receipt });
+            if (loseTransferReply) {
+              loseTransferReply = false;
+              return Response.json({}, { status: 503 });
+            }
+            return Response.json(receipt);
+          }
           if (changes?.[0].table === "category") {
             const previous = operations.get(opId);
             if (previous) {
@@ -709,6 +750,9 @@ async function fixture(
     },
     loseNextStatusReply: () => {
       loseStatusReply = true;
+    },
+    loseNextTransferReply: () => {
+      loseTransferReply = true;
     },
     loseNextCreationReply: () => {
       loseCreationResponse = true;
@@ -2232,5 +2276,65 @@ test(
     await detail.getByRole("button", { name: "닫기", exact: true }).tap();
     await page.getByRole("button", { name: "진행 중 · 2", exact: true }).tap();
     await page.getByRole("button", { name: /데스크탑 최신 기록/ }).waitFor();
+  },
+);
+
+test(
+  "Chromium transfers a record with conflict recovery and an idempotent copy",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, changeFromDesktop, loseNextTransferReply } = await fixture(t, { dateTransfer: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + `/app/${spaceId}/day?date=${fixtureDate}`);
+    await page.getByRole("button", { name: /데스크탑 최신 기록/ }).tap();
+    const detail = page.getByRole("dialog", { name: "기록 상세" });
+    await detail.getByRole("button", { name: "다른 날짜로 옮기기", exact: true }).tap();
+    const transfer = page.locator("#entry-transfer");
+    const date = transfer.getByLabel("대상 날짜");
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+      assert.equal(await date.isVisible(), true);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await date.fill(fixtureDate);
+    await transfer.getByRole("button", { name: "옮기기", exact: true }).tap();
+    await transfer.getByText("다른 날짜를 선택해 주세요.").waitFor();
+    await date.fill(otherFixtureDate);
+    changeFromDesktop("다른 기기의 최신 기록");
+    await transfer.getByRole("button", { name: "옮기기", exact: true }).tap();
+    await transfer.getByText(/공간의 기록이 바뀌었습니다/).waitFor();
+    await transfer.getByRole("button", { name: "최신 기록 불러오기" }).tap();
+    await transfer.getByText(/다른 기기의 최신 기록/).waitFor();
+    assert.equal(await date.inputValue(), otherFixtureDate);
+    await transfer.getByRole("button", { name: "옮기기", exact: true }).tap();
+    await page.waitForURL(`**/day?date=${otherFixtureDate}&record=${itemKey}`);
+    await detail.getByText("다른 기기의 최신 기록", { exact: true }).waitFor();
+    await detail.getByRole("button", { name: "날짜 지정 복제", exact: true }).tap();
+    assert.equal(await date.inputValue(), otherFixtureDate);
+    loseNextTransferReply();
+    await transfer.getByRole("button", { name: "복제하기", exact: true }).tap();
+    await transfer.getByText(/같은 요청으로 다시 시도할 수 있습니다/).waitFor();
+    assert.equal(await date.isEnabled(), false);
+    await transfer.getByRole("button", { name: "같은 요청 다시 시도", exact: true }).tap();
+    await page.waitForURL((url) => url.searchParams.get("record") !== itemKey);
+    await detail.getByText("다른 기기의 최신 기록", { exact: true }).waitFor();
+    const records = await (await page.request.get(origin + `/api/spaces/${spaceId}/changes?after=0`)).json();
+    const transferred = records.records.filter(({ value }) => value.text === "다른 기기의 최신 기록");
+    assert.equal(transferred.length, 2);
+    assert.equal(
+      transferred.every(({ value }) => value.date === otherFixtureDate),
+      true,
+    );
+    assert.notEqual(transferred[0].value.id, transferred[1].value.id);
   },
 );

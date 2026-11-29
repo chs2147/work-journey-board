@@ -25,6 +25,11 @@ const make = (t) =>
   });
 const change = { table: "entry_item", key: "a".repeat(64), baseRev: 0, value: { text: "가상" } };
 const kanban = { workspaceId: WS, opId: OP, kanbanMove: { key: change.key, baseRev: 0, to: "done" } };
+const transfer = {
+  workspaceId: WS,
+  opId: OP,
+  entryTransfer: { key: change.key, baseRev: 0, head: "8", date: "2026-01-09", mode: "copy" },
+};
 
 test("sync params: shapes and limits checked before any request", () => {
   assert.equal(checkSyncParams("pull", { workspaceId: WS, after: "0", limit: 1000 }), true);
@@ -34,6 +39,19 @@ test("sync params: shapes and limits checked before any request", () => {
   assert.equal(checkSyncParams("push", { workspaceId: WS, opId: OP, changes: [change] }), true);
   assert.equal(checkSyncParams("push", kanban), true);
   assert.equal(checkSyncParams("push", { ...kanban, changes: [change] }), false);
+  assert.equal(checkSyncParams("push", transfer), true);
+  assert.equal(checkSyncParams("push", { ...transfer, changes: [change] }), false);
+  for (const invalid of [
+    { head: 8 },
+    { head: "08" },
+    { date: "2026/01/09" },
+    { mode: "update" },
+    { key: "a" },
+  ])
+    assert.equal(
+      checkSyncParams("push", { ...transfer, entryTransfer: { ...transfer.entryTransfer, ...invalid } }),
+      false,
+    );
   for (const invalid of [
     { key: "short" },
     { baseRev: -1 },

@@ -12,7 +12,13 @@ export class WebError extends Error {
   }
 }
 
-export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now }) {
+export function createDevUpstream({
+  projectRef,
+  publicKey,
+  fetch,
+  now = Date.now,
+  entryTransferEnabled = false,
+}) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
     !/^sb_publishable_[\w-]+$/.test(publicKey ?? "")
@@ -71,6 +77,7 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     if (result.value?.error === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
     if (
       params.kanbanMove ||
+      params.entryTransfer ||
       ["weekly_summary", "app_meta", "category", "entry_item"].includes(params.changes?.[0]?.table)
     ) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
@@ -95,6 +102,7 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     return gatewayValue(result);
   }
   return {
+    entryTransferEnabled,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -232,6 +240,8 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
       workspaceCall(session, "/sync/push", { workspaceId, opId, changes }),
     moveCard: (session, workspaceId, opId, key, baseRev, to) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, kanbanMove: { key, baseRev, to } }),
+    transferEntry: (session, workspaceId, opId, entryTransfer) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, entryTransfer }),
     async logout(access) {
       await request("/auth/v1/logout?scope=local", { access });
     },

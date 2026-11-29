@@ -37,6 +37,7 @@ const assets = new Map(
     ["/assets/workspace-settings.js", ["text/javascript; charset=utf-8", "./public/workspace-settings.js"]],
     ["/assets/delete-confirm.js", ["text/javascript; charset=utf-8", "./public/delete-confirm.js"]],
     ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
+    ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
@@ -147,7 +148,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|text|state|move|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|text|state|move|transfer|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -432,6 +433,7 @@ export function createWebHandler({
           entries: workspaces.createEntries,
           text: workspaces.saveEntry,
           state: workspaces.setEntryState,
+          transfer: workspaces.transferEntry,
           move: workspaces.moveCard,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
@@ -471,6 +473,7 @@ export function createConfiguredWebHandler(env) {
   const upstream = createDevUpstream({
     projectRef: env.WJB_SUPABASE_DEV_PROJECT_REF,
     publicKey: env.WJB_SUPABASE_DEV_PUBLISHABLE_KEY,
+    entryTransferEnabled: env.WJB_WEB_ENTRY_TRANSFER_ENABLED === "1",
     fetch,
   });
   const sql = connectWebDatabase(env.WJB_WEB_DATABASE_URL, {

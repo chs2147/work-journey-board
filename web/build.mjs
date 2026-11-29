@@ -28,6 +28,7 @@ const runtimeFiles = [
   "public/workspace-settings.js",
   "public/delete-confirm.js",
   "public/quick-entry.js",
+  "public/entry-transfer.js",
   "create-space.mjs",
   "public/new-space.js",
 ];

@@ -47,6 +47,23 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "entryTransfer"])) {
+      const transfer = p.entryTransfer;
+      return (
+        typeof p.opId === "string" &&
+        uuid.test(p.opId) &&
+        keys(transfer, ["key", "baseRev", "head", "date", "mode"]) &&
+        typeof transfer.key === "string" &&
+        sha.test(transfer.key) &&
+        Number.isSafeInteger(transfer.baseRev) &&
+        transfer.baseRev >= 0 &&
+        typeof transfer.head === "string" &&
+        /^(0|[1-9][0-9]{0,17})$/.test(transfer.head) &&
+        typeof transfer.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(transfer.date) &&
+        ["move", "copy"].includes(transfer.mode)
+      );
+    }
     if (keys(p, ["workspaceId", "opId", "kanbanMove"])) {
       const move = p.kanbanMove;
       return (

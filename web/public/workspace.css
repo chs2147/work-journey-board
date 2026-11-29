@@ -1159,12 +1159,16 @@ body {
   display: grid;
 }
 
-#quick-entry :is(p, .actions) {
+:is(#quick-entry, #entry-transfer) :is(p, .actions) {
   margin: 0;
 }
 
-#quick-entry .actions {
+:is(#quick-entry, #entry-transfer) .actions {
   flex-wrap: wrap;
+}
+
+#entry-transfer-source {
+  overflow-wrap: anywhere;
 }
 
 .record-panel-actions:empty {

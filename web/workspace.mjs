@@ -339,6 +339,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const space = spaces.find((s) => s.id === id);
       if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
       const result = { ...info, name: space.name, color: space.color, icon: space.icon };
+      if (upstream.entryTransferEnabled && info.schema === 20) result.canTransferEntries = true;
       if (kanban) {
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))
@@ -383,6 +384,7 @@ export function createWorkspaceAccess(upstream, secret) {
         !Array.isArray(page.changes) ||
         typeof page.more !== "boolean" ||
         !sequence.test(page.next) ||
+        (page.head !== undefined && (typeof page.head !== "string" || !sequence.test(page.head))) ||
         BigInt(page.next) < BigInt(after) ||
         (page.more && page.next === after)
       )
@@ -390,6 +392,9 @@ export function createWorkspaceAccess(upstream, secret) {
       return {
         records: page.changes.map((row) => project(row, session, id, row.rev, view)).filter(Boolean),
         next: page.next,
+        ...(upstream.entryTransferEnabled
+          ? { head: page.head !== undefined && BigInt(page.head) > BigInt(page.next) ? page.head : page.next }
+          : {}),
         more: page.more,
       };
     },
@@ -409,6 +414,47 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
+    },
+    async transferEntry(session, id, payload) {
+      if (!upstream.entryTransferEnabled) throw new WebError("TRANSFER_UNAVAILABLE", 503);
+      const { opId, edit, date, mode, head } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !["move", "copy"].includes(mode) ||
+        typeof head !== "string" ||
+        !sequence.test(head) ||
+        !validDueDate(date)
+      )
+        throw invalid();
+      const base = open(session, id, edit);
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      if (typeof base.value?.text !== "string" || (mode === "move" && date === base.value.date))
+        throw invalid();
+      const result = await upstream.transferEntry(session, id, opId, {
+        key: base.key,
+        baseRev: base.rev,
+        head,
+        date,
+        mode,
+      });
+      if (result.applied === false) {
+        if (result.reason === "category") throw new WebError("TRANSFER_CATEGORY", 409);
+        if (result.reason === "note-limit") throw new WebError("TRANSFER_NOTE_LIMIT", 409);
+        if (result.reason === "order") throw new WebError("TRANSFER_ORDER", 409);
+        throw new WebError("ENTRY_CONFLICT", 409);
+      }
+      const transfer = result.transfer;
+      if (
+        result.applied !== true ||
+        !recordKey.test(transfer?.key) ||
+        !Number.isInteger(transfer.count) ||
+        transfer.count < 1 ||
+        transfer.count > 500 ||
+        (mode === "move" && transfer.key !== base.key)
+      )
+        throw invalidUpstream();
+      return { key: transfer.key, count: transfer.count };
     },
     async setEntryState(session, id, payload) {
       const { opId, action, edit, editedAt } = payload;

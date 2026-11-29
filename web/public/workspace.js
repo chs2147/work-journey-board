@@ -11,6 +11,7 @@ import { mountJournalExport } from "/assets/journal-export.js";
 import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
+import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { groupImportant, importantBadge } from "/assets/important-data.js";
 import {
   enableCardReordering,
@@ -54,6 +55,7 @@ const startTimeInput = pick("record-start-time");
 const dueDateInput = pick("record-due-date");
 const timingButtons = [...editor.querySelectorAll("[data-clear-field]")];
 const entryDialog = pick("quick-entry");
+const transferDialog = pick("entry-transfer");
 const importantCount = pick("important-count");
 const pendingImportant = pick("important-pending");
 const doneImportant = pick("important-done");
@@ -86,6 +88,7 @@ const sessionEvents = typeof BroadcastChannel === "function" ? new BroadcastChan
 let keys = new Map();
 let active = null;
 let cursor = "0";
+let transferHead;
 let loading = false;
 let draft = null;
 let generation = 0;
@@ -218,6 +221,7 @@ function reset() {
   workspaceSettings?.reset();
   workspaceSettings = undefined;
   quickEntry?.reset();
+  entryTransfer?.reset();
   keys.clear();
   active = null;
   complete = false;
@@ -227,6 +231,7 @@ function reset() {
   entryStateAttempt = undefined;
   refresh.disabled = false;
   cursor = "0";
+  transferHead = undefined;
   closeEditor();
   closePanel();
   spaceRequest++;
@@ -290,6 +295,7 @@ async function sync(steps, snapshot) {
     if (steps !== generation) return;
     apply(snapshot, page.records);
     snapshot.cursor = page.next;
+    snapshot.transferHead = page.head;
     more = page.more;
   } while (more);
 }
@@ -346,6 +352,7 @@ async function loadSnapshot(full) {
     const recordsChanged = keys !== snapshot.records;
     keys = snapshot.records;
     cursor = snapshot.cursor;
+    transferHead = snapshot.transferHead;
     active = nextHeader;
     if (view === "kanban" && kanbanScope !== (active.kanbanPreferenceScope ?? null)) {
       kanbanScope = active.kanbanPreferenceScope ?? null;
@@ -376,6 +383,42 @@ async function loadSnapshot(full) {
 function records(table) {
   return [...keys.values()].filter((row) => row.table === table);
 }
+
+function transferSource(key) {
+  const item = keys.get("entry_item:" + key);
+  if (!item || !editable(item) || !active.canTransferEntries || transferHead === undefined) return null;
+  const { value } = item;
+  let count = 1;
+  if (value.depth === 0) {
+    const cell = records("entry_item")
+      .filter((row) => row.value.category_id === value.category_id && row.value.date === value.date)
+      .sort(itemSort);
+    for (let index = cell.indexOf(item) + 1; cell[index]?.value.depth === 1; index++) count++;
+  }
+  const category = records("category").find((row) => row.value.id === value.category_id)?.value.name;
+  return {
+    key,
+    count,
+    head: transferHead,
+    edit: item.edit,
+    date: value.date,
+    text: value.text,
+    category: category ?? "업무 미지정",
+  };
+}
+
+const entryTransfer =
+  transferDialog &&
+  mountEntryTransfer(transferDialog, {
+    sourceFor: transferSource,
+    send: (payload) => request("/transfer", payload),
+    reload: reloadWorkspace,
+    recover,
+    targetUrl: (date, key) => `/app/${id}/day?date=${date}&record=${key}`,
+  });
+transferDialog?.addEventListener("close", () => {
+  if (!transferDialog.open) render();
+});
 function entryCategories(date) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   const monday = shift(date, -((day + 6) % 7));
@@ -1292,6 +1335,7 @@ function moveControls(item, destinations) {
 }
 
 function showPanel() {
+  if (transferDialog?.open) return;
   const modal = journal.dataset.layout === "single";
   if (dialog.open && dialog.matches(":modal") !== modal) {
     const focused = dialog.contains(document.activeElement) ? document.activeElement : null;
@@ -1397,6 +1441,7 @@ async function saveRecordState(item, action) {
 }
 
 function renderRecordPanel(categories, query) {
+  if (transferDialog?.open) return;
   if (draft || changingStatus) {
     showPanel();
     return;
@@ -1420,6 +1465,19 @@ function renderRecordPanel(categories, query) {
     edit.type = "button";
     edit.addEventListener("click", () => openEditor(item, category.name));
     actions.append(edit, ...recordStateButtons(item));
+    if (entryTransfer && active.canTransferEntries && transferHead !== undefined) {
+      for (const [mode, label] of [
+        ["move", "다른 날짜로 옮기기"],
+        ["copy", "날짜 지정 복제"],
+      ]) {
+        const button = element("button", label, "quiet");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          if (!changingStatus && !draft && !loading) entryTransfer.open(item.key, mode);
+        });
+        actions.append(button);
+      }
+    }
     const destinations = destinationsByRecord.get(item.key);
     if (destinations?.length) actions.append(moveControls(item, destinations));
   }

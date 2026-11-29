@@ -146,6 +146,24 @@ function quickEntryDialog() {
   </dialog>`;
 }
 
+function entryTransferDialog() {
+  return `<dialog id="entry-transfer" class="record-dialog" aria-labelledby="entry-transfer-title">
+    <header class="record-panel-header"><h2 id="entry-transfer-title"></h2></header>
+    <form class="record-editor">
+      <p id="entry-transfer-source" class="record-meta"></p>
+      <p id="entry-transfer-scope"></p>
+      <label for="entry-transfer-date">대상 날짜</label>
+      <input type="date" id="entry-transfer-date" min="0100-01-01" max="9999-12-31" required>
+      <p class="status" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary"></button>
+        <button type="button" class="quiet" id="entry-transfer-refresh" hidden>최신 기록 불러오기</button>
+        <button type="button" class="quiet" id="entry-transfer-cancel">취소</button>
+      </div>
+    </form>
+  </dialog>`;
+}
+
 export function pageFor(path, version, workspace) {
   if (workspace) {
     const [, id, view] = workspace;
@@ -250,6 +268,7 @@ export function pageFor(path, version, workspace) {
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
         ${["day", "week"].includes(view) ? quickEntryDialog() : ""}
+        ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>
           <div class="space-picker-body">
