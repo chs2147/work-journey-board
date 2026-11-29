@@ -1,5 +1,4 @@
 const teaser = "https://chs2147.github.io/work-journey-board/";
-const repository = "https://github.com/chs2147/work-journey-board";
 
 function layout(title, content, { script = false, workspace = false, entry = false } = {}) {
   return `<!doctype html>
@@ -81,6 +80,17 @@ const viewIcons = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
 };
 
+function appearanceFields(legend) {
+  return `<fieldset>
+              <legend class="visually-hidden">${legend}</legend>
+              <label class="workspace-appearance-field">워크스페이스 이름<input name="name" type="text" required maxlength="${NAME_MAX}"></label>
+              <div class="workspace-appearance-fields">
+                <label class="workspace-appearance-field">색상<select name="color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+                <label class="workspace-appearance-field">아이콘<select name="icon">${iconOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+              </div>
+            </fieldset>`;
+}
+
 export function pageFor(path, version, workspace) {
   if (workspace) {
     const [, id, view] = workspace;
@@ -141,14 +151,7 @@ export function pageFor(path, version, workspace) {
               <span id="appearance-mark"></span>
               <div><h2>공간 외형</h2><p id="appearance-preview"></p></div>
             </div>
-            <fieldset>
-              <legend class="visually-hidden">공간 외형 설정</legend>
-              <label class="workspace-appearance-field">워크스페이스 이름<input name="name" type="text" required maxlength="${NAME_MAX}"></label>
-              <div class="workspace-appearance-fields">
-                <label class="workspace-appearance-field">색상<select name="color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
-                <label class="workspace-appearance-field">아이콘<select name="icon">${iconOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
-              </div>
-            </fieldset>
+            ${appearanceFields("공간 외형 설정")}
             <div class="actions">
               <button type="submit" class="primary">저장</button>
               <button type="button" class="quiet" id="appearance-reload">서버 설정 불러오기</button>
@@ -193,6 +196,7 @@ export function pageFor(path, version, workspace) {
             <p id="space-picker-status" role="status" class="status"></p>
             <ul id="space-picker-list" class="space-list"></ul>
             <a class="journal-tool-link" href="/spaces">온라인 워크스페이스</a>
+            <a class="journal-tool-link" href="/spaces/new">새 온라인 공간</a>
             <a class="journal-tool-link" href="/app/${id}/settings">공간 설정</a>
             <a class="journal-tool-link" href="/settings/account">계정 설정</a>
           </div>
@@ -265,6 +269,7 @@ export function pageFor(path, version, workspace) {
           <p id="account-email"></p>
         </div>
         <div class="actions">
+          <a href="/spaces/new" class="journal-tool-link">새 온라인 공간</a>
           <a href="/settings/account" class="journal-tool-link">계정 설정</a>
           <button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>목록 순서</button>
           <button id="logout" class="quiet" type="button">로그아웃</button>
@@ -274,13 +279,39 @@ export function pageFor(path, version, workspace) {
       <ul id="space-list" class="space-list"></ul>
       <div id="empty-spaces" hidden>
         <h2>온라인 공간이 없습니다</h2>
-        <p>같은 DEV 계정으로 데스크탑 앱에서 온라인 공간을 만든 뒤 이곳에서 확인할 수 있습니다.</p>
-        <a href="${repository}/releases/latest">데스크탑 앱 받기</a>
+        <p>새 온라인 공간을 만들거나 데스크탑에서 만든 온라인 공간을 열 수 있습니다.</p>
       </div>
       <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
       <noscript>공간을 확인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
       { script: true, entry: true },
+    );
+
+  if (path === "/spaces/new")
+    return layout(
+      "새 온라인 워크스페이스",
+      `
+    <main class="spaces card new-space" id="new-space">
+      <div class="space-heading">
+        <h1>새 온라인 워크스페이스</h1>
+        <a class="journal-tool-link" href="/spaces">공간 목록</a>
+      </div>
+      <form class="workspace-appearance">
+        <div class="workspace-appearance-heading">
+          <span id="creation-mark"></span>
+          <div><h2>공간 미리 보기</h2><p id="creation-preview">워크스페이스</p></div>
+        </div>
+        ${appearanceFields("새 공간 기본 설정")}
+        <div class="actions">
+          <button type="submit" class="primary" disabled>공간 만들기</button>
+          <a class="journal-tool-link" href="/settings/account">계정 사용량</a>
+        </div>
+        <progress id="creation-progress" aria-label="공간 생성 진행 중" hidden></progress>
+        <p id="creation-status" class="status" role="status"></p>
+      </form>
+      <script type="module" src="/assets/new-space.js"></script>
+    </main>`,
+      { entry: true },
     );
 
   if (path === "/settings/account")

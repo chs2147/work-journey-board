@@ -12,6 +12,11 @@
 /src/*
 !/src/domain/
 !/src/export/
+!/src/data/
+!/src/preview/
+/src/preview/*
+!/src/preview/migrationEngine.ts
+!/src/preview/migrationSession.ts
 !/src/ui/
 /src/ui/*
 !/src/ui/common/
@@ -24,6 +29,7 @@
 !/src/shared/strings.ts
 !/src/shared/platformText.ts
 !/src/shared/os.ts
+!/src/shared/sectionIcons.ts
 !/src/shared/tokens.css
 !/src/shared/category-colors.json
 !/src/shared/fonts/

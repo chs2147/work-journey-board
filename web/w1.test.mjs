@@ -197,6 +197,87 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
   let entrySeq = seq;
   const summaryChanges = new Map();
   let settingsChange;
+  const creations = new Map();
+  let loseCreationResponse = false;
+  let spaceQuota = false;
+  const published = (user) =>
+    [...creations.values()].filter((job) => job.owner === user.id && job.state === "connected");
+
+  function createInGateway(user, jobId, action, body) {
+    assert.equal(body.deviceId, deviceByAccount.get(user.id));
+    const { params } = body;
+    const job = creations.get(jobId);
+    if (job && job.owner !== user.id)
+      return Response.json({ error: "MIGRATION_ACCESS_DENIED" }, { status: 403 });
+    if (action === "upload_status") {
+      if (!job) return Response.json({ error: "MIGRATION_UPLOAD_NOT_FOUND" }, { status: 409 });
+      return Response.json({
+        started: job.state !== "uploading",
+        state: job.state,
+        manifestHash: manifest,
+        workspaceId: job.header.workspaceId,
+        sourceManifestHash: job.header.sourceManifestHash,
+      });
+    }
+    if (action === "upload_begin") {
+      assert.equal(params.header.sourceSchema, 20);
+      assert.equal(params.header.profile, "workspace-db20-map-poc-1");
+      assert.deepEqual(params.header.assets, []);
+      if (!job)
+        creations.set(jobId, { owner: user.id, header: params.header, pages: new Map(), state: "uploading" });
+      else assert.deepEqual(job.header, params.header);
+      return Response.json({ uploadId: jobId, received: [...creations.get(jobId).pages.keys()] });
+    }
+    assert.ok(job);
+    if (action === "upload_page") {
+      assert.ok(params.records.every(({ table }) => table === "app_meta"));
+      job.pages.set(params.index, params.records);
+      return Response.json({ stored: true });
+    }
+    if (action === "start_upload") {
+      if (spaceQuota) return Response.json({ error: "QUOTA_ACCOUNT_SPACES" }, { status: 409 });
+      assert.equal(job.pages.size, 1);
+      const settings = job.pages.get(0).find((row) => row.value.key === "settings");
+      job.look = JSON.parse(settings.value.value).workspace;
+      job.state = "staging";
+      return Response.json({
+        state: job.state,
+        manifestHash: manifest,
+        workspaceId: job.header.workspaceId,
+        sourceManifestHash: job.header.sourceManifestHash,
+      });
+    }
+    assert.equal(params.manifestHash, manifest);
+    const receipt = {
+      status: "poc-verified",
+      workspaceId: job.header.workspaceId,
+      publicationId: params.operationId,
+      manifestHash: manifest,
+    };
+    if (action === "publication") {
+      if (job.state === "connected") {
+        assert.equal(params.operationId, job.operationId);
+        return Response.json({ state: "connected", receipt });
+      }
+      return Response.json({ state: "absent", serverFence: "1" });
+    }
+    if (action === "prepare_publish") {
+      assert.equal(params.expectedFence, "1");
+      job.operationId = params.operationId;
+      job.token = randomUUID();
+      return Response.json({ operationId: job.operationId, token: job.token, fence: "2" });
+    }
+    assert.equal(action, "publish");
+    assert.equal(params.operationId, job.operationId);
+    assert.equal(params.token, job.token);
+    assert.equal(params.fence, "2");
+    job.state = "connected";
+    if (loseCreationResponse) {
+      loseCreationResponse = false;
+      return Response.json({ error: "MIGRATION_UNAVAILABLE" }, { status: 503 });
+    }
+    return Response.json(receipt);
+  }
   const operations = new Map();
   const devices = [];
   const revoked = [];
@@ -239,6 +320,10 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
       assert.equal(options.headers.origin, undefined);
       const body = options.body ? JSON.parse(options.body) : undefined;
       const user = tokensByAccess.get(options.headers.authorization);
+      const migration = url.pathname.match(
+        /^\/functions\/v1\/wjb-gateway\/v2\/migrations\/([a-f0-9-]+)\/([a-z_]+)$/,
+      );
+      if (migration) return createInGateway(user, migration[1], migration[2], body);
       switch (url.pathname) {
         case "/auth/v1/otp":
           assert.deepEqual(body, { email: body.email, create_user: false });
@@ -279,8 +364,9 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
           assert.deepEqual(body, { deviceId: deviceByAccount.get(user.id), params: {} });
           if (!allowed) return Response.json({ error: "ACCESS_REVOKED" }, { status: 403 });
           return Response.json({
-            workspaces:
-              user.email === email
+            workspaces: [
+              ...published(user).map((job) => ({ workspaceId: job.header.workspaceId, workspace: job.look })),
+              ...(user.email === email
                 ? [
                     {
                       workspaceId: spaceId,
@@ -295,7 +381,8 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
                       ? [{ workspaceId: emptySpaceId, workspace: { name: "빈 검증 공간", color: "c7" } }]
                       : []),
                   ]
-                : [],
+                : []),
+            ],
           });
         case `/functions/v1/wjb-gateway/v2/workspaces/${spaceId}/assets/${imageObject}/content`:
         case `/functions/v1/wjb-gateway/v2/workspaces/${spaceId}/assets/${maxImageObject}/content`:
@@ -310,6 +397,19 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
         case "/functions/v1/wjb-gateway/v2/read/records":
         case "/functions/v1/wjb-gateway/v2/sync/pull":
         case "/functions/v1/wjb-gateway/v2/sync/push": {
+          const created = published(user).find((job) => job.header.workspaceId === body.params.workspaceId);
+          if (created) {
+            assert.equal(body.deviceId, deviceByAccount.get(user.id));
+            if (url.pathname.endsWith("/header"))
+              return Response.json({
+                workspaceId: body.params.workspaceId,
+                manifestHash: manifest,
+                header: { sourceSchema: 20 },
+              });
+            if (url.pathname.endsWith("/records"))
+              return Response.json({ records: [...created.pages.values()].flat(), more: false });
+            if (url.pathname.endsWith("/pull")) return Response.json({ changes: [], more: false, next: "0" });
+          }
           if (weeklyLayout && body.params.workspaceId === emptySpaceId && user.email === email) {
             assert.equal(body.deviceId, deviceByAccount.get(user.id));
             if (url.pathname.endsWith("/header"))
@@ -502,6 +602,12 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
     devices,
     revoked,
     store,
+    loseNextCreationReply: () => {
+      loseCreationResponse = true;
+    },
+    setSpaceQuota: (value) => {
+      spaceQuota = value;
+    },
     expireAccess: () => {
       clock += 35000;
     },
@@ -880,6 +986,49 @@ test("account settings only expose the signed-in account's usage and limits", as
   assert.equal(secondUsage.usage.suspended, true);
 });
 
+test("empty online spaces use desktop publication and can safely retry a lost reply", async (t) => {
+  const { request, loseNextCreationReply, setSpaceQuota } = await fixture(t);
+  const path = "/api/spaces/create";
+  const payload = {
+    name: "새 회사",
+    color: "c7",
+    icon: "calendar",
+    requestId: randomUUID(),
+    createdAt: Date.now(),
+  };
+  assert.equal((await request("/spaces/new")).headers.get("location"), "/login");
+  assert.equal((await request(path, { payload })).status, 401);
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const create = (body, requestOrigin) => request(path, { payload: body, cookies: owner, requestOrigin });
+  assert.equal((await create(payload, "https://foreign.invalid")).status, 403);
+  assert.equal((await create({ ...payload, icon: "unknown" })).status, 400);
+  assert.equal((await request("/spaces/new", { cookies: owner })).status, 200);
+  setSpaceQuota(true);
+  const quota = await create(payload);
+  assert.equal(quota.status, 409);
+  assert.deepEqual(await quota.json(), { error: "SPACE_LIMIT" });
+  setSpaceQuota(false);
+  loseNextCreationReply();
+  assert.equal((await create(payload)).status, 503);
+  const saved = await create(payload);
+  assert.equal(saved.status, 201);
+  const space = await saved.json();
+  assert.deepEqual(space, { id: space.id, name: payload.name, color: payload.color, icon: payload.icon });
+  const listed = (await (await request("/api/spaces", { cookies: owner })).json()).spaces;
+  assert.equal(listed.filter(({ name }) => name === payload.name).length, 1);
+  assert.ok(listed.some(({ id }) => id === space.id));
+  const ownerHeader = await request(`/api/spaces/${space.id}/header`, { cookies: owner });
+  assert.equal(ownerHeader.status, 200);
+  assert.equal((await request(`/api/spaces/${space.id}/header`, { cookies: other })).status, 404);
+  const different = await create({ ...payload, name: "중복 이름" });
+  assert.deepEqual(await different.json(), { error: "SPACE_REQUEST_CHANGED" });
+});
+
 test("workspace appearance preserves settings and protects the desktop revision", async (t) => {
   const { request } = await fixture(t, { publicEntry: true });
   assert.equal((await request(`/app/${spaceId}/settings`)).headers.get("location"), "/login");
@@ -1025,7 +1174,9 @@ test(
     skip: !process.env.WJB_TEST_CHROMIUM,
   },
   async (t) => {
-    const { origin, changeFromDesktop, summaryFromDesktop } = await fixture(t, { weeklyLayout: true });
+    const { origin, changeFromDesktop, summaryFromDesktop, loseNextCreationReply } = await fixture(t, {
+      weeklyLayout: true,
+    });
     const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
     t.after(() => browser.close());
     const context = await browser.newContext({
@@ -1609,7 +1760,31 @@ test(
     const pickerRows = spacesPicker.locator(".space-list li");
     await pickerRows.first().getByRole("link", { name: "빈 검증 공간", exact: true }).waitFor();
     assert.equal(await pickerRows.last().locator(".web-space-mark").getAttribute("data-icon"), "folder");
-    await other.getByRole("button", { name: "닫기", exact: true }).tap();
+    await spacesPicker.getByRole("link", { name: "새 온라인 공간", exact: true }).tap();
+    await other.waitForURL("**/spaces/new");
+    const creationName = other.getByRole("textbox", { name: "워크스페이스 이름" });
+    await creationName.fill("모바일 새 공간");
+    await other.getByRole("combobox", { name: "색상" }).selectOption("c7");
+    await other.getByRole("combobox", { name: "아이콘" }).selectOption("calendar");
+    for (const width of [320, 390, 768, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await other.setViewportSize({ width: 320, height: 844 });
+    assert.equal(await other.locator("#creation-mark").getAttribute("data-icon"), "calendar");
+    loseNextCreationReply();
+    await other.getByRole("button", { name: "공간 만들기", exact: true }).tap();
+    await other.getByText(/공간 생성 결과를 확인하지 못했습니다/).waitFor();
+    await other.reload();
+    await other.getByText(/시작한 공간 생성 요청을 이어갈 수 있습니다/).waitFor();
+    assert.equal(await creationName.inputValue(), "모바일 새 공간");
+    await other.getByRole("button", { name: "다시 시도", exact: true }).tap();
+    await other.waitForURL("**/day");
+    await other.locator("#journal-name").filter({ hasText: "모바일 새 공간" }).waitFor();
+    await other.getByText("이 날의 기록이 없습니다.", { exact: true }).waitFor();
+    assert.equal(await other.locator("#journal-space-mark").getAttribute("data-icon"), "calendar");
+    const onlineList = await (await other.request.get(origin + "/api/spaces")).json();
+    assert.equal(onlineList.spaces.filter(({ name }) => name === "모바일 새 공간").length, 1);
     await page.getByRole("button", { name: "로그아웃", exact: true }).tap();
     await page.waitForURL("**/login");
     await other.waitForURL("**/login");

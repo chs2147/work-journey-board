@@ -1311,6 +1311,17 @@ body {
   gap: var(--sp-2);
 }
 
+.new-space .workspace-appearance {
+  margin-top: var(--sp-5);
+}
+
+.new-space progress:not([hidden]) {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-4);
+  accent-color: var(--accent);
+}
+
 .account-settings #account-email {
   overflow-wrap: anywhere;
 }

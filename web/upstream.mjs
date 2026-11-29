@@ -78,6 +78,30 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     return gatewayValue(result);
   }
   return {
+    async spaceCreation({ access, deviceId }, jobId, action, params) {
+      const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
+        access,
+        body: { deviceId, params },
+      });
+      const code = result.value?.error;
+      if (result.status === 409) {
+        if (code === "MIGRATION_UPLOAD_NOT_FOUND" && action === "upload_status")
+          throw new WebError("SPACE_CREATION_NOT_STARTED", 409);
+        if (
+          ["QUOTA_ACCOUNT_SPACES", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT", "MIGRATION_LIMIT"].includes(code)
+        )
+          throw new WebError("SPACE_LIMIT", 409);
+        if (
+          ["MIGRATION_PUBLISH_BUSY", "MIGRATION_PUBLISH_FENCED", "MIGRATION_UPLOAD_NOT_FOUND"].includes(code)
+        )
+          throw new WebError("SPACE_CREATION_PENDING", 409);
+        if (["MIGRATION_IDEMPOTENCY_MISMATCH", "MIGRATION_OPERATION_CHANGED"].includes(code))
+          throw new WebError("SPACE_REQUEST_CHANGED", 409);
+        if (code === "MIGRATION_CANCELED") throw new WebError("SPACE_CREATION_CLOSED", 409);
+        if (code === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
+      }
+      return gatewayValue(result);
+    },
     async send(email) {
       // The provider can return different delivery statuses for registered addresses.
       await request("/auth/v1/otp", { body: { email, create_user: false } });

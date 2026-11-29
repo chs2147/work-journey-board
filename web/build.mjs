@@ -3,6 +3,7 @@ import { copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { buildEmptySpace } from "./empty-space-build.mjs";
 
 const output = new URL("./.vercel/output/", import.meta.url);
 const bundle = new URL("functions/web.func/", output);
@@ -25,6 +26,8 @@ const runtimeFiles = [
   "public/weekly-summary.js",
   "public/space-display.js",
   "public/workspace-settings.js",
+  "create-space.mjs",
+  "public/new-space.js",
 ];
 
 function copy(source, destination) {
@@ -71,6 +74,9 @@ await Promise.all(
   }),
 );
 const excel = ".vercel/generated/export-excel.js";
+const emptySpace = ".vercel/generated/empty-space.cjs";
+await buildEmptySpace(new URL(emptySpace, import.meta.url), buildOptions);
+copy(emptySpace, "web/" + emptySpace);
 copyFileSync(
   new URL("./node_modules/exceljs/dist/exceljs.min.js", import.meta.url),
   new URL(excel, import.meta.url),

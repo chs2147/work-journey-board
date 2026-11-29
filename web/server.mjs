@@ -11,6 +11,7 @@ import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
 import { pageFor } from "./pages.mjs";
 import { createWorkspaceAccess, workspaceIdPattern, workspaceViews } from "./workspace.mjs";
 import { workspaceSprite } from "./.vercel/generated/workspace-look.mjs";
+import { createSpace } from "./create-space.mjs";
 
 const termsVersion = "web-dev-2026-11-27";
 const challengeAge = 60 * 60;
@@ -34,6 +35,7 @@ const assets = new Map(
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
     ["/assets/space-display.js", ["text/javascript; charset=utf-8", "./public/space-display.js"]],
     ["/assets/workspace-settings.js", ["text/javascript; charset=utf-8", "./public/workspace-settings.js"]],
+    ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -365,12 +367,12 @@ export function createWebHandler({
           path.startsWith("/app/") ||
           path === "/settings" ||
           path.startsWith("/settings/");
-        const account = path === "/settings/account";
-        if (path === "/" || path === "/spaces" || path === "/login" || webPage) {
+        const protectedEntry = path === "/settings/account" || path === "/spaces/new";
+        if (path === "/" || path === "/spaces" || path === "/login" || webPage || protectedEntry) {
           const active = activeSession(key && (await store.getSession(key)));
-          if (path === "/" || (webPage && !view && !account))
+          if (path === "/" || (webPage && !view && !protectedEntry))
             return redirect(res, active ? "/spaces" : "/login");
-          if ((view || account) && !active) return redirect(res, "/login");
+          if ((view || protectedEntry) && !active) return redirect(res, "/login");
           if (path === "/spaces" && !active) return redirect(res, "/login");
           if (path === "/login" && active) return redirect(res, "/spaces");
         }
@@ -400,6 +402,11 @@ export function createWebHandler({
           const action = write[space[2]];
           const result = await withSession(key, (session) => action(session, space[1], payload));
           return json(res, 200, result);
+        }
+        if (path === "/api/spaces/create") {
+          const payload = await readJson(request, 4096);
+          const result = await withSession(key, (session) => createSpace(upstream, session, payload, now));
+          return json(res, 201, result);
         }
         if (path === "/api/auth/code" || path === "/api/auth/verify") {
           const session = key && (await store.getSession(key));
