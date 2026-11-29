@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "product": "Work Journey Board",
-  "catalogVersion": "1.55.1",
-  "asOfDate": "2026-11-27",
-  "baseRelease": "1.55.1",
-  "sourceCommit": "cbc686d",
+  "catalogVersion": "1.55.2",
+  "asOfDate": "2026-11-29",
+  "baseRelease": "1.55.2",
+  "sourceCommit": "cc1f906",
   "appSchemaVersion": 20,
   "versionDefinition": "최초 제공 = 비RC 출시 이력에서 기능 제공이 확인된 최초 버전(0.x 개발판 포함); RC는 preview로 별도 기록",
   "verificationScope": "문서·출시 이력·현행 소스 위치 대조. 기능별 실기 전수 검증을 뜻하지 않음.",
@@ -12993,13 +12993,20 @@
           "type": "changed",
           "description": "온라인 공간 첫 동기화 동안 `서버와 동기화 중…` 가운데 카드형 전체 화면 안내, 공간 열기·이 PC로 돌아가기·로그아웃·종료 때 입력 잠금·초점 복원.",
           "source": "docs/release-notes/v1.51.0.md"
+        },
+        {
+          "version": "1.55.2",
+          "type": "changed",
+          "description": "온라인 공간에서 바꾼 테마·완료 축하·Universe 보기 설정이 이 PC 설정에 남음(다시 켜도 유지).",
+          "source": "docs/release-notes/v1.55.2.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.50.0.md",
         "docs/v2-design/98-g1-unified-app.md",
         "docs/release-notes/v1.51.0.md",
-        "docs/improve-v24-spec.md"
+        "docs/improve-v24-spec.md",
+        "docs/release-notes/v1.55.2.md"
       ],
       "implementation": [
         "src/ui/preview/UnifiedChrome.tsx",
@@ -13009,7 +13016,7 @@
       "verification": "단위·E2E(브라우저 가상 서버)·Rust 시험. 운영 서버 실서버 점검 15/15(103). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "G-9 첫 온라인 정식판(1.50.0).",
-      "lastChanged": "1.51.0",
+      "lastChanged": "1.55.2",
       "schemaRequirement": "DB v20"
     },
     {
@@ -13470,11 +13477,18 @@
           "type": "added",
           "description": "새로 설치하면 첫 보드 뒤 환영 카드, 쓰던 일지로 업데이트한 사용자가 둘러보기를 본 적 없으면 ? 단추 소개를 각각 한 번 띄운다. 진행 기록은 이 PC config.json coaching(기기별).",
           "source": "docs/release-notes/v1.53.0.md"
+        },
+        {
+          "version": "1.55.2",
+          "type": "changed",
+          "description": "온라인 공간을 연 채로도 처음 1회 안내를 본 기록·투어 진행을 이 PC 설정에 저장(실행마다 다시 뜨던 문제 수정), 설정을 못 읽은 실행에서는 기록을 덮어쓰지 않음.",
+          "source": "docs/release-notes/v1.55.2.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.53.0.md",
-        "docs/coaching-spec.md"
+        "docs/coaching-spec.md",
+        "docs/release-notes/v1.55.2.md"
       ],
       "implementation": [
         "src/ui/coaching/coachingStore.ts",
@@ -13484,7 +13498,7 @@
       "reviewStatus": "미검토",
       "reviewNote": "기능 둘러보기(1.53.0 Open Beta, coaching-spec).",
       "kind": "제품 기능",
-      "lastChanged": "1.53.0",
+      "lastChanged": "1.55.2",
       "schemaRequirement": "DB v20(일지 변경 없음, 이 PC 설정 coaching)"
     },
     {
