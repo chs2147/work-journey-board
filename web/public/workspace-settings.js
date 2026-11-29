@@ -1,12 +1,13 @@
 /* global document, crypto, confirm, addEventListener, removeEventListener */
 import { displaySpaceMark } from "/assets/space-display.js";
+import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 
 function warn(event) {
   event.preventDefault();
   event.returnValue = "";
 }
 
-export function mountWorkspaceSettings(container, { request, applyRecord, reload, recover }) {
+export function mountWorkspaceSettings(container, { request, applyRecord, reload, recover, onDeleted }) {
   container.append(document.getElementById("workspace-settings-template").content.cloneNode(true));
   const form = container.querySelector("form");
   const fields = form.querySelector("fieldset");
@@ -18,6 +19,11 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   const preview = form.querySelector("#appearance-preview");
   const status = form.querySelector("#appearance-status");
   const save = form.querySelector('button[type="submit"]');
+  const deletion = mountDeleteConfirmation(container.querySelector(".delete-panel"), {
+    send: (payload) => request("/delete", payload),
+    complete: onDeleted,
+    recover,
+  });
   let base;
   let latest;
   let pending;
@@ -115,6 +121,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   return {
     update(next) {
       latest = next;
+      deletion.update(next.look.name);
       if (!base || (!saving && !dirty())) adopt(next);
       else render();
       if (!next.writable && !status.textContent)

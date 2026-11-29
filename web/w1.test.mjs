@@ -190,7 +190,7 @@ if (!["127.0.0.1", "localhost"].includes(databaseUrl.hostname) || databaseUrl.pa
   throw new Error("Use the disposable local wj_web_test database");
 }
 
-async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
+async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAdmin = true } = {}) {
   const sent = [];
   let row = { ...entryFixture, text: "데스크탑 최신 기록" };
   let seq = 1;
@@ -198,6 +198,8 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
   const summaryChanges = new Map();
   let settingsChange;
   const creations = new Map();
+  const deletedSpaces = new Set();
+  const lifecycleCalls = [];
   let loseCreationResponse = false;
   let spaceQuota = false;
   const published = (user) =>
@@ -347,10 +349,25 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
           return Response.json({
             used: { images: user.email === email ? 8 * 1024 : 0, spaces: 2, records: 640 },
             limits: { images: 10 * 1024, spaces: 2, records: null },
-            admin: user.email === email,
+            admin: accountAdmin && user.email === email,
             project: { images: 999, db: 999 },
             suspended: user.email === secondEmail,
           });
+        case "/functions/v1/wjb-gateway/v2/lifecycle/delete_space": {
+          assert.equal(body.deviceId, deviceByAccount.get(user.id));
+          const { workspaceId } = body.params;
+          assert.deepEqual(body.params, { workspaceId });
+          lifecycleCalls.push({ workspaceId });
+          deletedSpaces.add(workspaceId);
+          return Response.json({ workspaceId, state: "purging" });
+        }
+        case "/functions/v1/wjb-gateway/v2/lifecycle/delete_account":
+          assert.equal(body.deviceId, deviceByAccount.get(user.id));
+          assert.deepEqual(body.params, {});
+          lifecycleCalls.push({ accountId: user.id });
+          if (accountAdmin && user.email === email)
+            return Response.json({ error: "ACCOUNT_ADMIN_FIXED" }, { status: 403 });
+          return Response.json({ userId: user.id, state: "purging" });
         case "/functions/v1/wjb-gateway/v2/me":
           assert.equal(options.method, "GET");
           assert.match(options.headers.authorization, /^Bearer access-/);
@@ -382,7 +399,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
                       : []),
                   ]
                 : []),
-            ],
+            ].filter(({ workspaceId }) => !deletedSpaces.has(workspaceId)),
           });
         case `/functions/v1/wjb-gateway/v2/workspaces/${spaceId}/assets/${imageObject}/content`:
         case `/functions/v1/wjb-gateway/v2/workspaces/${spaceId}/assets/${maxImageObject}/content`:
@@ -397,6 +414,8 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
         case "/functions/v1/wjb-gateway/v2/read/records":
         case "/functions/v1/wjb-gateway/v2/sync/pull":
         case "/functions/v1/wjb-gateway/v2/sync/push": {
+          if (deletedSpaces.has(body.params.workspaceId))
+            return Response.json({ error: "READ_NOT_FOUND" }, { status: 404 });
           const created = published(user).find((job) => job.header.workspaceId === body.params.workspaceId);
           if (created) {
             assert.equal(body.deviceId, deviceByAccount.get(user.id));
@@ -602,6 +621,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
     devices,
     revoked,
     store,
+    lifecycleCalls,
     loseNextCreationReply: () => {
       loseCreationResponse = true;
     },
@@ -978,12 +998,74 @@ test("account settings only expose the signed-in account's usage and limits", as
       used: { images: 8192, spaces: 2, records: 640 },
       limits: { images: 10240, spaces: 2, records: null },
       suspended: false,
+      canDeleteAccount: false,
     },
   });
   const secondUsage = await (await request("/api/account?userId=" + accountId, { cookies: other })).json();
   assert.equal(secondUsage.email, secondEmail);
   assert.equal(secondUsage.usage.used.images, 0);
   assert.equal(secondUsage.usage.suspended, true);
+  assert.equal(secondUsage.usage.canDeleteAccount, true);
+});
+
+test("only the owner can confirm removal of a space or their own account", async (t) => {
+  const { request, lifecycleCalls } = await fixture(t);
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const deleteSpace = `/api/spaces/${spaceId}/delete`;
+  const deleteAccount = "/api/account/delete";
+  const confirmation = { confirmation: "검증 일지" };
+  assert.equal((await request(deleteSpace, { payload: confirmation })).status, 401);
+  assert.equal((await request(deleteAccount, { payload: { confirmation: email } })).status, 401);
+  assert.equal(
+    (
+      await request(deleteSpace, {
+        payload: confirmation,
+        cookies: owner,
+        requestOrigin: "https://elsewhere.invalid",
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await request(deleteSpace, { payload: confirmation, cookies: other })).status, 404);
+  assert.equal(
+    (await request(deleteSpace, { payload: { confirmation: "다른 이름" }, cookies: owner })).status,
+    400,
+  );
+  assert.equal(
+    (await request(deleteAccount, { payload: { confirmation: email, userId: accountId }, cookies: other }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await request(deleteAccount, { payload: { confirmation: email }, cookies: other })).status,
+    400,
+  );
+  assert.deepEqual(lifecycleCalls, []);
+
+  const removed = await request(deleteSpace, { payload: confirmation, cookies: owner });
+  assert.deepEqual(await removed.json(), { removed: true });
+  assert.deepEqual((await (await request("/api/spaces", { cookies: owner })).json()).spaces, []);
+  assert.equal((await request(`/api/spaces/${spaceId}/header`, { cookies: owner })).status, 404);
+
+  const refused = await request(deleteAccount, { payload: { confirmation: email }, cookies: owner });
+  assert.equal(refused.status, 403);
+  assert.deepEqual(await refused.json(), { error: "ACCOUNT_DELETE_FORBIDDEN" });
+  const otherBrowser = await login(secondEmail);
+  const deleted = await request(deleteAccount, {
+    payload: { confirmation: " " + secondEmail.toUpperCase() + " " },
+    cookies: otherBrowser,
+  });
+  assert.deepEqual(await deleted.json(), { removed: true });
+  assert.ok(deleted.headers.getSetCookie().some((header) => /^__Host-wjb_session=; Max-Age=0/.test(header)));
+  assert.equal((await request("/api/account", { cookies: other })).status, 401);
+  assert.equal((await request("/api/spaces", { cookies: otherBrowser })).status, 401);
+  assert.equal((await request("/api/account", { cookies: owner })).status, 200);
+  assert.equal(lifecycleCalls.length, 3);
 });
 
 test("empty online spaces use desktop publication and can safely retry a lost reply", async (t) => {
@@ -1169,7 +1251,7 @@ test("Postgres reserves one refresh and cannot revive a deleted session", async 
 });
 
 test(
-  "Chromium verifies responsive records, search, reports, materials and sign-out",
+  "Chromium verifies responsive records, search, reports, materials and account controls",
   {
     skip: !process.env.WJB_TEST_CHROMIUM,
   },
@@ -1210,6 +1292,7 @@ test(
     assert.equal(await imageMeter.evaluate((el) => el.value / el.max), 0.8);
     await other.getByText("2개 / 2개", { exact: true }).waitFor();
     await other.getByText("640 B · 한도 없음", { exact: true }).waitFor();
+    assert.equal(await other.getByRole("button", { name: "계정 삭제", exact: true }).count(), 0);
     for (const width of [320, 390, 768, 1280]) {
       await other.setViewportSize({ width, height: 844 });
       assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
@@ -1785,10 +1868,54 @@ test(
     assert.equal(await other.locator("#journal-space-mark").getAttribute("data-icon"), "calendar");
     const onlineList = await (await other.request.get(origin + "/api/spaces")).json();
     assert.equal(onlineList.spaces.filter(({ name }) => name === "모바일 새 공간").length, 1);
+    const newId = onlineList.spaces.find(({ name }) => name === "모바일 새 공간").id;
+    const sameSpace = await context.newPage();
+    await sameSpace.goto(origin + `/app/${newId}/day`);
+    await sameSpace.getByText("이 날의 기록이 없습니다.", { exact: true }).waitFor();
+    await other.goto(origin + `/app/${newId}/settings`);
+    const remove = other.locator(".delete-panel > button");
+    await remove.tap();
+    const confirmation = other.locator("#delete-confirmation");
+    const confirm = other.locator("#delete-form button[type=submit]");
+    assert.equal(await confirmation.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await confirm.isEnabled(), false);
+    await confirmation.fill("다른 공간");
+    assert.equal(await confirm.isEnabled(), false);
+    await other.getByRole("button", { name: "취소", exact: true }).tap();
+    assert.equal(await confirmation.isVisible(), false);
+    await remove.tap();
+    await confirmation.fill("모바일 새 공간");
+    for (const width of [320, 390, 768, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await other.setViewportSize({ width: 320, height: 844 });
+    await confirm.tap();
+    await other.waitForURL("**/spaces?notice=space-removed");
+    await sameSpace.waitForURL("**/spaces?notice=space-removed");
+    await sameSpace.close();
+    await other.getByRole("status").filter({ hasText: "온라인 공간을 삭제했습니다." }).waitFor();
+    assert.equal(await other.getByRole("link", { name: "모바일 새 공간", exact: true }).count(), 0);
     await page.getByRole("button", { name: "로그아웃", exact: true }).tap();
     await page.waitForURL("**/login");
     await other.waitForURL("**/login");
     await other.goBack();
     assert.notEqual(new URL(other.url()).pathname, "/spaces");
+    await other.goto(origin + "/login");
+    await other.getByLabel("이메일", { exact: true }).fill(secondEmail);
+    await other.getByRole("checkbox").check();
+    await other.getByRole("button", { name: "인증번호 받기" }).tap();
+    await other.getByLabel("인증번호", { exact: true }).fill(code);
+    await other.getByRole("button", { name: "로그인", exact: true }).tap();
+    await other.waitForURL("**/spaces");
+    await page.goto(origin + "/spaces");
+    await page.getByText(secondEmail, { exact: true }).waitFor();
+    await other.getByRole("link", { name: "계정 설정", exact: true }).tap();
+    await remove.tap();
+    await confirmation.fill(secondEmail);
+    await confirm.tap();
+    await other.waitForURL("**/login?notice=account-removed");
+    await other.getByRole("status").filter({ hasText: "계정 삭제 요청이 접수되었습니다." }).waitFor();
+    await page.waitForURL("**/login");
   },
 );

@@ -26,6 +26,7 @@ const runtimeFiles = [
   "public/weekly-summary.js",
   "public/space-display.js",
   "public/workspace-settings.js",
+  "public/delete-confirm.js",
   "create-space.mjs",
   "public/new-space.js",
 ];

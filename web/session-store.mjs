@@ -147,6 +147,9 @@ export function createSessionStore(sql, key) {
       `;
       return decode(id, row);
     },
+    async dropAccountSessions(accountId) {
+      await sql`delete from wj_web.session where account_id = ${accountId}`;
+    },
     async claimRefresh(raw, generation, lock) {
       const [row] = await sql`
         update wj_web.session set lock_owner = ${lock}, lock_until = now() + interval '75 seconds'

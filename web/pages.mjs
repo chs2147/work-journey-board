@@ -46,6 +46,32 @@ function layout(title, content, { script = false, workspace = false, entry = fal
 </html>`;
 }
 
+function deletePanel(account = false) {
+  const heading = account ? "계정 삭제" : "온라인 공간 삭제";
+  const action = account ? "계정 삭제" : "서버에서 지우기";
+  const warning = account
+    ? "계정의 모든 온라인 공간과 기록, 첨부 이미지, 로그인 정보가 삭제됩니다. 요청이 접수되면 모든 기기의 온라인 접근 권한이 회수됩니다."
+    : "이 온라인 공간의 기록과 첨부 이미지가 서버에서 삭제되며, 데스크탑의 온라인 공간 목록에서도 사라집니다.";
+  const label = account ? "이메일 주소" : "온라인 공간 이름";
+  const trash =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>';
+  return `<section class="delete-panel" aria-labelledby="delete-heading" hidden>
+    <h2 id="delete-heading">${heading}</h2>
+    <button class="delete-action" type="button" aria-controls="delete-form" aria-expanded="false">${trash}${action}</button>
+    <form id="delete-form" class="delete-form" hidden>
+      <p>${warning} 삭제 후 복구할 수 없습니다.</p>
+      <p>데스크탑에 내려받은 사본은 해당 기기에서 관리합니다.</p>
+      <label for="delete-confirmation">${label} <strong id="delete-target"></strong>${account ? "를" : "을"} 입력해 주세요.</label>
+      <input id="delete-confirmation" type="text" ${account ? 'inputmode="email"' : ""} autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <div class="actions">
+        <button class="quiet" type="button" id="delete-cancel">취소</button>
+        <button class="delete-action" type="submit" disabled>${trash}${action}</button>
+      </div>
+      <p class="status" role="status"></p>
+    </form>
+  </section>`;
+}
+
 const views = {
   day: "오늘",
   week: "주간",
@@ -158,6 +184,7 @@ export function pageFor(path, version, workspace) {
             </div>
             <p id="appearance-status" class="status" role="status"></p>
           </form>
+          ${deletePanel()}
         </template>`
             : ""
         }
@@ -333,6 +360,7 @@ export function pageFor(path, version, workspace) {
         <ul id="account-usage" class="account-usage"></ul>
         <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
       </section>
+      ${deletePanel(true)}
       <noscript>사용량을 확인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
       { script: true, entry: true },
@@ -348,7 +376,7 @@ export function pageFor(path, version, workspace) {
     <h2>계정과 이용 제한</h2>
     <p>인증번호는 본인만 사용하세요. 이용 권한이 중지되거나 회수되면 웹 접근도 제한될 수 있습니다. DEV 검증 중에는 운영 업무 자료를 입력하지 마세요.</p>
     <h2>계정 삭제와 문의</h2>
-    <p>계정 삭제는 기존 데스크탑 설정 절차를 따릅니다. 검증과 계정 관련 문의는 운영자에게 전달해 주세요.</p>`,
+    <p>웹과 데스크탑의 계정 설정에서 본인 계정 삭제를 요청할 수 있습니다. 삭제를 요청하면 계정의 온라인 공간, 기록, 첨부 이미지와 로그인 정보가 삭제됩니다. 검증과 계정 관련 문의는 운영자에게 전달해 주세요.</p>`,
     );
 
   if (path === "/privacy")
@@ -361,7 +389,7 @@ export function pageFor(path, version, workspace) {
     <h2>쿠키와 보유 기간</h2>
     <p>인증 요청 쿠키는 최대 60분, 로그인 쿠키는 최대 12시간 유지됩니다. 같은 브라우저 기기를 재사용하기 위한 식별 쿠키는 최대 365일 유지됩니다. 인증 토큰은 서버에서 암호화하여 보관합니다. DEV 동의 이력은 최대 365일 보관합니다.</p>
     <h2>서비스 제공과 이용자 권리</h2>
-    <p>Supabase의 DEV 인증 및 게이트웨이를 사용합니다. 호스트와 세션 저장소 운영 정보는 확정 후 반영합니다. 계정과 개인정보 관련 문의는 운영자에게 전달해 주세요.</p>`,
+    <p>Supabase의 DEV 인증 및 게이트웨이를 사용합니다. 호스트와 세션 저장소 운영 정보는 확정 후 반영합니다. 계정 삭제를 요청하면 로그인 접근 권한이 회수되고 서버에서 데이터 정리가 진행됩니다. 계정과 개인정보 관련 문의는 운영자에게 전달해 주세요.</p>`,
     );
 
   return null;

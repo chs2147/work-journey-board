@@ -1,5 +1,6 @@
-/* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout */
+/* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout, URLSearchParams */
 import { displaySpaceMark, orderSpaces, rememberSpaceOrder } from "/assets/space-display.js";
+import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 
 const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
@@ -11,6 +12,7 @@ const messages = {
   TRY_LATER: "요청이 많습니다. 잠시 뒤 다시 시도해 주세요.",
 };
 const fallback = "연결을 확인한 뒤 다시 시도해 주세요.";
+const notice = new URLSearchParams(location.search).get("notice");
 
 export async function api(path, payload) {
   const options = payload
@@ -36,6 +38,7 @@ if (emailForm) {
   const codeInput = document.querySelector("#code");
   const resend = document.querySelector("#resend-code");
   const status = document.querySelector("#login-status");
+  if (notice === "account-removed") status.textContent = "계정 삭제 요청이 접수되었습니다.";
   const description = document.querySelector("#login-description");
   const startDescription = description.textContent;
   let resendAfter = 0;
@@ -167,6 +170,17 @@ if (list || usageList) {
   const orderButton = document.querySelector("#edit-space-order");
   const sessionEvents =
     typeof BroadcastChannel === "function" ? new BroadcastChannel("wj-web-session") : null;
+  const deletion =
+    usageList &&
+    mountDeleteConfirmation(document.querySelector(".delete-panel"), {
+      account: true,
+      send: (payload) => api("/api/account/delete", payload),
+      complete: () => {
+        sessionEvents?.postMessage("logout");
+        returnToLogin("/login?notice=account-removed");
+      },
+      recover: () => returnToLogin(),
+    });
   let requestNumber = 0;
   let shown = [];
   let orderScope;
@@ -178,14 +192,15 @@ if (list || usageList) {
     if (empty) empty.hidden = true;
     if (suspended) suspended.hidden = true;
     if (orderButton) orderButton.hidden = true;
+    deletion?.update("");
     shown = [];
     orderScope = undefined;
     ordering = false;
   }
-  function returnToLogin() {
+  function returnToLogin(path = "/login") {
     requestNumber++;
     clearPage();
-    location.replace("/login");
+    location.replace(path);
   }
   function renderSpaces() {
     orderButton.hidden = shown.length < 2;
@@ -262,13 +277,14 @@ if (list || usageList) {
       if (usageList) {
         usageList.replaceChildren(...renderUsage(data.usage));
         suspended.hidden = !data.usage.suspended;
+        deletion.update(data.usage.canDeleteAccount ? data.email : "");
         status.textContent = "";
         return;
       }
       orderScope = data.orderScope;
       shown = orderSpaces(data.spaces, orderScope);
       renderSpaces();
-      status.textContent = "";
+      status.textContent = notice === "space-removed" ? "온라인 공간을 삭제했습니다." : "";
     } catch (error) {
       if (current !== requestNumber) return;
       if (error.status === 401 || error.status === 403) return returnToLogin();
@@ -296,6 +312,7 @@ if (list || usageList) {
   });
   sessionEvents?.addEventListener("message", (event) => {
     if (event.data === "logout") returnToLogin();
+    if (list && event.data?.type === "space-removed") loadPage();
   });
   addEventListener("pagehide", () => {
     requestNumber++;

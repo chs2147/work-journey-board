@@ -20,12 +20,12 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     throw Error("DEV_AUTH_CONFIGURATION_REQUIRED");
   }
   const origin = `https://${projectRef}.supabase.co`;
-  async function request(path, { body, access, method = "POST" } = {}) {
+  async function request(path, { body, access, method = "POST", timeoutMs = 8000 } = {}) {
     const response = await fetch(new URL(path, origin), {
       method,
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         apikey: publicKey,
         ...(access ? { authorization: `Bearer ${access}` } : {}),
@@ -75,6 +75,20 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
       if (result.value?.error === "SYNC_INVALID_CHANGE") throw new WebError("SPACE_CHANGED", 409);
     }
     if (result.status === 409) throw new WebError("SPACE_CHANGED", 409);
+    return gatewayValue(result);
+  }
+  async function lifecycle({ access, deviceId }, action, params) {
+    const result = await request(`${gateway}/lifecycle/${action}`, {
+      access,
+      body: { deviceId, params },
+      timeoutMs: 35000,
+    });
+    if (result.status === 404 && result.value?.error === "LIFE_NOT_FOUND")
+      throw new WebError("SPACE_NOT_FOUND", 404);
+    if (result.status === 403 && result.value?.error === "ACCOUNT_ADMIN_FIXED")
+      throw new WebError("ACCOUNT_DELETE_FORBIDDEN", 403);
+    if (result.status === 404 && result.value?.error === "ACCOUNT_NOT_FOUND")
+      throw new WebError("SIGN_IN_REQUIRED", 401);
     return gatewayValue(result);
   }
   return {
@@ -160,7 +174,18 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
         used: Object.fromEntries(metrics.map((key) => [key, data.used[key]])),
         limits: Object.fromEntries(metrics.map((key) => [key, data.limits[key]])),
         suspended: data.suspended,
+        canDeleteAccount: data.admin === false,
       };
+    },
+    async deleteSpace(session, workspaceId) {
+      const result = await lifecycle(session, "delete_space", { workspaceId });
+      if (result.workspaceId !== workspaceId || !["purging", "deleted"].includes(result.state))
+        throw new WebError("UNAVAILABLE", 503);
+    },
+    async deleteAccount(session) {
+      const result = await lifecycle(session, "delete_account", {});
+      if (result.userId !== session.accountId || result.state !== "purging")
+        throw new WebError("UNAVAILABLE", 503);
     },
     header: (session, workspaceId) => workspaceCall(session, "/read/header", { workspaceId }),
     records: (session, workspaceId, manifestHash, after) =>

@@ -35,6 +35,7 @@ const assets = new Map(
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
     ["/assets/space-display.js", ["text/javascript; charset=utf-8", "./public/space-display.js"]],
     ["/assets/workspace-settings.js", ["text/javascript; charset=utf-8", "./public/workspace-settings.js"]],
+    ["/assets/delete-confirm.js", ["text/javascript; charset=utf-8", "./public/delete-confirm.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
@@ -144,7 +145,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move|summary|appearance)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -203,7 +204,7 @@ export function createWebHandler({
     throw new WebError("SIGN_IN_REQUIRED", 401);
   }
 
-  async function withSession(key, run) {
+  async function withSession(key, run, { selfDelete = false } = {}) {
     const session = await sessionFor(key);
     let result;
     try {
@@ -215,9 +216,44 @@ export function createWebHandler({
       }
       throw error;
     }
-    const present = await loadSession(key);
-    if (present.value.accountId !== session.value.accountId) throw new WebError("SIGN_IN_REQUIRED", 401);
+    if (!selfDelete) {
+      const present = await loadSession(key);
+      if (present.value.accountId !== session.value.accountId) throw new WebError("SIGN_IN_REQUIRED", 401);
+    }
     return result;
+  }
+  function confirmDeletion(payload, expected, normalize = (value) => value.trim()) {
+    if (
+      Object.keys(payload).length !== 1 ||
+      typeof payload.confirmation !== "string" ||
+      normalize(payload.confirmation) !== normalize(expected)
+    )
+      throw new WebError("CONFIRMATION_REQUIRED", 400);
+  }
+
+  async function deleteSpace(session, id, payload) {
+    const space = (await upstream.list(session)).find((item) => item.id === id);
+    if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
+    confirmDeletion(payload, space.name);
+    await upstream.deleteSpace(session, id);
+    return { removed: true };
+  }
+
+  async function deleteAccount(request, res, key) {
+    const payload = await readJson(request);
+    // Auth cleanup can remove the session row before the gateway returns.
+    const accountId = await withSession(
+      key,
+      async (session) => {
+        confirmDeletion(payload, session.email, (value) => value.trim().toLowerCase());
+        await upstream.deleteAccount(session);
+        return session.accountId;
+      },
+      { selfDelete: true },
+    );
+    res.setHeader("set-cookie", [cookie("session"), cookie("challenge")]);
+    await store.dropAccountSessions(accountId);
+    return json(res, 200, { removed: true });
   }
 
   async function sendNoteImage(res, key, id, token) {
@@ -395,9 +431,10 @@ export function createWebHandler({
           move: workspaces.moveCard,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
+          delete: deleteSpace,
         };
         if (space && Object.hasOwn(write, space[2])) {
-          const limit = { summary: 250000, appearance: 400000 };
+          const limit = { summary: 250000, appearance: 400000, delete: jsonLimit };
           const payload = await readJson(request, limit[space[2]] ?? 30000);
           const action = write[space[2]];
           const result = await withSession(key, (session) => action(session, space[1], payload));
@@ -408,6 +445,7 @@ export function createWebHandler({
           const result = await withSession(key, (session) => createSpace(upstream, session, payload, now));
           return json(res, 201, result);
         }
+        if (path === "/api/account/delete") return await deleteAccount(request, res, key);
         if (path === "/api/auth/code" || path === "/api/auth/verify") {
           const session = key && (await store.getSession(key));
           if (activeSession(session)) throw new WebError("SIGN_OUT_FIRST", 409);

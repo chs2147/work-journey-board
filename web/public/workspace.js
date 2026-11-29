@@ -970,6 +970,11 @@ function render() {
       recover,
       reload: reloadWorkspace,
       applyRecord: applyWorkspaceRow,
+      onDeleted: () => {
+        sessionEvents?.postMessage({ type: "space-removed", id });
+        reset();
+        location.replace("/spaces?notice=space-removed");
+      },
     });
     const row = records("app_meta")[0];
     workspaceSettings.update({
@@ -1508,6 +1513,9 @@ sessionEvents?.addEventListener("message", (event) => {
   if (event.data === "logout") {
     reset();
     location.replace("/login");
+  } else if (event.data?.type === "space-removed" && event.data.id === id) {
+    reset();
+    location.replace("/spaces?notice=space-removed");
   }
 });
 addEventListener("pagehide", reset);
