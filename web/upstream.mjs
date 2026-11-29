@@ -127,6 +127,23 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
           color: /^c[1-8]$/.test(space.workspace?.color) ? space.workspace.color : "c1",
         }));
     },
+    async accountUsage(session) {
+      const data = await workspaceCall(session, "/account/usage", {});
+      const count = (value) => Number.isSafeInteger(value) && value >= 0;
+      const metrics = ["images", "spaces", "records"];
+      if (
+        !metrics.every(
+          (key) => count(data.used?.[key]) && (data.limits?.[key] === null || count(data.limits?.[key])),
+        ) ||
+        typeof data.suspended !== "boolean"
+      )
+        throw new WebError("UNAVAILABLE", 503);
+      return {
+        used: Object.fromEntries(metrics.map((key) => [key, data.used[key]])),
+        limits: Object.fromEntries(metrics.map((key) => [key, data.limits[key]])),
+        suspended: data.suspended,
+      };
+    },
     header: (session, workspaceId) => workspaceCall(session, "/read/header", { workspaceId }),
     records: (session, workspaceId, manifestHash, after) =>
       workspaceCall(session, "/read/records", { workspaceId, manifestHash, after, limit: 500 }),

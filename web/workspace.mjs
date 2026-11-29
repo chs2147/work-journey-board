@@ -41,6 +41,12 @@ const reportFields = new Map([
   ["week_note", null],
   ["app_meta", null],
 ]);
+const relatedFields = new Map([
+  ["note_entry_link", ["note_week_id", "box_id", "entry_id"]],
+  ["cabinet_link", ["item_id", "entry_id"]],
+  ["cabinet_item", ["id", "title", "kind"]],
+]);
+const libraryEntryFields = ["id", "date", "category_id", "text"];
 const isReport = (view) => view === "export" || view === "summary";
 const isProjection = (view) => isReport(view) || isLibraryView(view);
 const summaryPurpose = "/weekly-summary";
@@ -90,7 +96,11 @@ export function createWorkspaceAccess(upstream, secret) {
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
     const report = isReport(view);
-    const fields = (report ? reportFields : allowed).get(record.table);
+    const fields =
+      view && !report && record.table === "entry_item"
+        ? libraryEntryFields
+        : ((report ? reportFields : allowed).get(record.table) ??
+          (!view ? relatedFields.get(record.table) : null));
     const settings = record.table === "app_meta";
     if (
       report ? !reportFields.has(record.table) : view ? !libraryHas(view, record.table) : !fields && !settings
@@ -177,7 +187,7 @@ export function createWorkspaceAccess(upstream, secret) {
         summaryPurpose,
       );
     }
-    if (!report && record.table === "entry_item" && revisionKnown) {
+    if (!view && record.table === "entry_item" && revisionKnown) {
       result.edit = seal(session, id, { key: record.key, value: record.value, rev });
     }
     return result;

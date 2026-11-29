@@ -336,6 +336,13 @@ export function createWebHandler({
           }));
           return json(res, 200, result);
         }
+        if (path === "/api/account") {
+          const result = await withSession(key, async (session) => ({
+            email: session.email,
+            usage: await upstream.accountUsage(session),
+          }));
+          return json(res, 200, result);
+        }
         const image = path.match(noteImageApi);
         if (image) return await sendNoteImage(res, key, image[1], image[2]);
         if (space && ["header", "records", "changes"].includes(space[2])) {
@@ -353,10 +360,12 @@ export function createWebHandler({
           path.startsWith("/app/") ||
           path === "/settings" ||
           path.startsWith("/settings/");
+        const account = path === "/settings/account";
         if (path === "/" || path === "/spaces" || path === "/login" || webPage) {
           const active = activeSession(key && (await store.getSession(key)));
-          if (path === "/" || (webPage && !view)) return redirect(res, active ? "/spaces" : "/login");
-          if (view && !active) return redirect(res, "/login");
+          if (path === "/" || (webPage && !view && !account))
+            return redirect(res, active ? "/spaces" : "/login");
+          if ((view || account) && !active) return redirect(res, "/login");
           if (path === "/spaces" && !active) return redirect(res, "/login");
           if (path === "/login" && active) return redirect(res, "/spaces");
         }

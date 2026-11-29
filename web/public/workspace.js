@@ -1,5 +1,12 @@
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator */
-import { cabinetEntries, renderCabinet, renderMaterial, renderNotes } from "/assets/materials.js";
+import {
+  cabinetEntries,
+  noteAnchor,
+  renderCabinet,
+  renderMaterial,
+  renderNotes,
+  renderRelatedList,
+} from "/assets/materials.js";
 import { mountJournalExport } from "/assets/journal-export.js";
 import {
   enableCardReordering,
@@ -85,6 +92,7 @@ let spaceRequest = 0;
 let exportForm;
 let summaryPanel;
 let loadJob;
+let focusedMemo;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -103,6 +111,7 @@ function recordFromAddress() {
 function updateAddress(push = false) {
   const url = new URL(location.href);
   if (dateInput) url.searchParams.set("date", selectedDate());
+  if (view === "notes") url.hash = "";
   if (hasRecordPanel) {
     if (selectedRecordKey) url.searchParams.set(selectionParam, selectedRecordKey);
     else url.searchParams.delete(selectionParam);
@@ -191,6 +200,7 @@ function reset() {
   summaryPanel?.reset();
   summaryPanel = undefined;
   loadJob = undefined;
+  focusedMemo = undefined;
   keys.clear();
   active = null;
   complete = false;
@@ -361,6 +371,11 @@ function weekId() {
   const year = thursday.getUTCFullYear();
   const week = Math.floor((thursday - Date.UTC(year, 0, 1)) / 604800000) + 1;
   return year + "-W" + String(week).padStart(2, "0");
+}
+function mondayOfWeek(weekId) {
+  if (typeof weekId !== "string" || !/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(weekId)) return null;
+  const january4 = new Date(weekId.slice(0, 4) + "-01-04T00:00:00Z");
+  return shift(dateKey(january4), (Number(weekId.slice(6)) - 1) * 7 - ((january4.getUTCDay() + 6) % 7));
 }
 function itemSort(a, b) {
   return (
@@ -650,6 +665,35 @@ function updateWorkFilter(categories) {
   workFilter.value = categories.has(selected) ? selected : "";
 }
 
+function recordSource(item, categories) {
+  if (!item || typeof item.value.date !== "string") return null;
+  const { date, text, category_id } = item.value;
+  const params = new URLSearchParams({ date, record: item.key });
+  return {
+    title: text?.trim().slice(0, 120) || "업무 기록",
+    detail: [categories.get(category_id)?.name, date].filter(Boolean).join(" · "),
+    href: `/app/${id}/day?${params}`,
+  };
+}
+
+function entriesById() {
+  return new Map(records("entry_item").map((item) => [item.value.id, item]));
+}
+
+function memoRecords(week, categories) {
+  const links = new Map();
+  const connections = records("note_entry_link").filter(({ value }) => value.note_week_id === week);
+  if (!connections.length) return links;
+  const entries = entriesById();
+  for (const { value } of connections) {
+    const source = recordSource(entries.get(value.entry_id), categories);
+    if (!source) continue;
+    if (!links.has(value.box_id)) links.set(value.box_id, []);
+    links.get(value.box_id).push(source);
+  }
+  return links;
+}
+
 function showCabinet(categories) {
   const entries = cabinetEntries({
     notes: records("cabi_note").sort((a, b) =>
@@ -680,7 +724,15 @@ function showCabinet(categories) {
   if (!selected) return closePanel();
   const restoreFocus = preview.contains(document.activeElement);
   heading.textContent = "자료 상세";
-  preview.replaceChildren(renderMaterial(selected));
+  const connections =
+    selected.kind === "note"
+      ? []
+      : records("cabinet_link").filter(({ value }) => value.item_id === selected.value.id && value.entry_id);
+  const entriesByKey = connections.length ? entriesById() : new Map();
+  const related = connections
+    .map(({ value }) => recordSource(entriesByKey.get(value.entry_id), categories))
+    .filter(Boolean);
+  preview.replaceChildren(renderMaterial(selected, related));
   preview.hidden = false;
   showPanel();
   if (restoreFocus) heading.focus();
@@ -917,7 +969,18 @@ function render() {
         .filter(({ value }) => value.weekId === week)
         .map(({ value }) => [value.id, `${base}/note-image/${value.token}`]),
     );
-    content.append(renderNotes(week, note, oldMemos, images));
+    content.append(renderNotes(week, note, oldMemos, images, memoRecords(week, categories)));
+    if (location.hash.startsWith("#memo-") && focusedMemo !== location.hash + week) {
+      const card = note?.boxes?.find(
+        ({ id }) => id && "#" + encodeURIComponent(noteAnchor(id)) === location.hash,
+      );
+      const target = card && pick(noteAnchor(card.id));
+      if (target) {
+        focusedMemo = location.hash + week;
+        target.focus();
+        target.scrollIntoView({ block: "start" });
+      }
+    }
     return;
   }
   if (view === "kanban") {
@@ -944,6 +1007,7 @@ function renderMore() {
     ["notes", "주간 메모"],
     ["cabinet", "Cabi.NET"],
     ["/spaces", "온라인 워크스페이스"],
+    ["/settings/account", "계정 설정"],
     ["/terms", "이용약관"],
     ["/privacy", "개인정보 처리방침"],
   ]) {
@@ -1051,8 +1115,7 @@ function renderRecordPanel(categories, query) {
   const actions = element("div", "", "actions record-panel-actions");
   if (view === "search") {
     const source = element("a", "원래 날짜에서 열기", "journal-tool-link");
-    const params = new URLSearchParams({ date: item.value.date, record: item.key });
-    source.href = `/app/${id}/day?${params}`;
+    source.href = recordSource(item, categories).href;
     actions.append(source);
   }
   if (editable(item)) {
@@ -1068,9 +1131,39 @@ function renderRecordPanel(categories, query) {
   message.setAttribute("role", "status");
   const restoreFocus = preview.contains(document.activeElement);
   preview.replaceChildren(meta, formatRecord(item, query), actions, message);
+  const related = linkedMaterials(item.value.id);
+  if (related) preview.append(related);
   preview.hidden = false;
   showPanel();
   if (restoreFocus) heading.focus();
+}
+
+function linkedMaterials(entryId) {
+  if (!entryId) return null;
+  const links = [];
+  for (const { value } of records("note_entry_link")) {
+    if (value.entry_id !== entryId || !value.box_id) continue;
+    const date = mondayOfWeek(value.note_week_id);
+    if (!date) continue;
+    links.push({
+      title: "주간 메모 열기",
+      detail: date + " 주간",
+      href: `/app/${id}/notes?date=${date}#${encodeURIComponent(noteAnchor(value.box_id))}`,
+    });
+  }
+  const materials = new Map(records("cabinet_item").map((row) => [row.value.id, row]));
+  for (const { value } of records("cabinet_link")) {
+    if (value.entry_id !== entryId) continue;
+    const item = materials.get(value.item_id);
+    if (!item) continue;
+    const params = new URLSearchParams({ date: selectedDate(), material: item.key });
+    links.push({
+      title: item.value.title || "자료 열기",
+      detail: item.value.kind === "folder" ? "Cabi.NET 폴더" : "Cabi.NET 링크",
+      href: `/app/${id}/cabinet?${params}`,
+    });
+  }
+  return renderRelatedList("연결 자료", links);
 }
 
 function viewRecord(key) {

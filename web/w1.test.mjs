@@ -69,6 +69,7 @@ const libraryRows = [
       week_id: "2026-W01",
       doc: JSON.stringify({
         v: 1,
+        edges: [{ id: "memo-edge", from: "text-box", to: "link-box", dir: "one", label: "검토 근거" }],
         boxes: [
           { id: "image-box", kind: "image", x: 0, y: 70, caption: "검토 화면 캡처", asset: imageId },
           { id: "text-box", kind: "text", x: 0, y: 20, bg: "yellow", content: pmDoc("주간 검토 메모") },
@@ -122,6 +123,16 @@ const libraryRows = [
     table: "cabinet_link",
     key: "9".repeat(64),
     value: { item_id: "cab-folder", category_id: "category-b", entry_id: null },
+  },
+  {
+    table: "cabinet_link",
+    key: "c7".repeat(32),
+    value: { item_id: "cab-folder", category_id: null, entry_id: "entry-a" },
+  },
+  {
+    table: "note_entry_link",
+    key: "c8".repeat(32),
+    value: { note_week_id: "2026-W01", box_id: "text-box", entry_id: "entry-a" },
   },
 ];
 const currentDate = new Date();
@@ -236,6 +247,16 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
           assert.equal(url.searchParams.get("scope"), "local");
           revoked.push(options.headers.authorization);
           return new Response(null, { status: 204 });
+        case "/functions/v1/wjb-gateway/v2/account/usage":
+          assert.equal(body.deviceId, deviceByAccount.get(user.id));
+          assert.deepEqual(body.params, {});
+          return Response.json({
+            used: { images: user.email === email ? 8 * 1024 : 0, spaces: 2, records: 640 },
+            limits: { images: 10 * 1024, spaces: 2, records: null },
+            admin: user.email === email,
+            project: { images: 999, db: 999 },
+            suspended: user.email === secondEmail,
+          });
         case "/functions/v1/wjb-gateway/v2/me":
           assert.equal(options.method, "GET");
           assert.match(options.headers.authorization, /^Bearer access-/);
@@ -721,16 +742,39 @@ test("library views project authorized text and links without folder paths or do
   assert.equal((await request(path + "&view=constructor", { cookies: owner })).status, 400);
   const journal = await (await request(path, { cookies: owner })).json();
   assert.equal(
-    journal.records.some(({ key }) => key === noteKey || key === folderKey),
+    journal.records.some(({ key }) => key === noteKey),
     false,
   );
+  assert.deepEqual(journal.records.find(({ key }) => key === folderKey).value, {
+    id: "cab-folder",
+    title: "검토 자료 폴더",
+    kind: "folder",
+  });
+  assert.doesNotMatch(JSON.stringify(journal), /fixture-private|delete_locked/);
   const notes = await (await request(path + "&view=notes", { cookies: owner })).json();
   assert.deepEqual(notes.records.find(({ key }) => key === noteKey).value.boxes, [
-    { kind: "text", body: "주간 검토 메모", background: "yellow" },
-    { kind: "image", caption: "검토 화면 캡처", imageId },
-    { kind: "link", title: "검토 문서", body: "", url: "https://example.invalid/notes" },
+    { id: "text-box", kind: "text", body: "주간 검토 메모", background: "yellow" },
+    { id: "image-box", kind: "image", caption: "검토 화면 캡처", imageId },
+    { id: "link-box", kind: "link", title: "검토 문서", body: "", url: "https://example.invalid/notes" },
   ]);
-  assert.doesNotMatch(JSON.stringify(notes), new RegExp(`${imageObject}|${maxImageObject}|dataRef|sha256`));
+  assert.deepEqual(notes.records.find(({ key }) => key === noteKey).value.edges, [
+    { from: "text-box", to: "link-box", label: "검토 근거", dir: "one" },
+  ]);
+  assert.deepEqual(notes.records.find(({ table }) => table === "note_entry_link").value, {
+    note_week_id: "2026-W01",
+    box_id: "text-box",
+    entry_id: "entry-a",
+  });
+  assert.doesNotMatch(
+    JSON.stringify(notes),
+    new RegExp(`${imageObject}|${maxImageObject}|dataRef|sha256|"edit":`),
+  );
+  const linkedRecords = await (
+    await request(`/api/spaces/${spaceId}/changes?after=0&view=notes`, { cookies: owner })
+  ).json();
+  const noteEntry = linkedRecords.records.find(({ table }) => table === "entry_item");
+  assert.equal(noteEntry.value.id, "entry-a");
+  assert.doesNotMatch(JSON.stringify(noteEntry), /unknown_field|"edit":|start_time/);
   const images = notes.records.filter(({ table }) => table === "note_asset");
   assert.deepEqual(
     images.filter(({ value }) => value !== null).map(({ value }) => value.id),
@@ -772,6 +816,32 @@ test("library views project authorized text and links without folder paths or do
   assert.doesNotMatch(JSON.stringify(forExport), /fixture-private|note_asset|imageId|"edit":/);
   deny();
   assert.equal((await request(imagePath, { cookies: owner })).status, 404);
+});
+
+test("account settings only expose the signed-in account's usage and limits", async (t) => {
+  const { request } = await fixture(t);
+  assert.equal((await request("/settings/account")).headers.get("location"), "/login");
+  assert.equal((await request("/api/account")).status, 401);
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const ownerUsage = await request("/api/account", { cookies: owner });
+  assert.equal(ownerUsage.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await ownerUsage.json(), {
+    email,
+    usage: {
+      used: { images: 8192, spaces: 2, records: 640 },
+      limits: { images: 10240, spaces: 2, records: null },
+      suspended: false,
+    },
+  });
+  const secondUsage = await (await request("/api/account?userId=" + accountId, { cookies: other })).json();
+  assert.equal(secondUsage.email, secondEmail);
+  assert.equal(secondUsage.usage.used.images, 0);
+  assert.equal(secondUsage.usage.suspended, true);
 });
 
 test("weekly summary writes use the desktop key and preserve AI fields across create, retry and conflict", async (t) => {
@@ -897,6 +967,19 @@ test(
     const other = await context.newPage();
     await other.goto(origin + "/spaces");
     await other.getByText("검증 일지").waitFor();
+    await other.getByRole("link", { name: "계정 설정", exact: true }).tap();
+    const imageMeter = other.getByRole("meter", { name: "이미지 용량" });
+    await imageMeter.waitFor();
+    assert.equal(await imageMeter.getAttribute("aria-valuetext"), "8 KiB / 10 KiB");
+    assert.equal(await imageMeter.evaluate((el) => el.value / el.max), 0.8);
+    await other.getByText("2개 / 2개", { exact: true }).waitFor();
+    await other.getByText("640 B · 한도 없음", { exact: true }).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await other.setViewportSize({ width: 390, height: 844 });
+    await other.getByRole("link", { name: "공간 목록", exact: true }).tap();
     await other.getByRole("link", { name: "검증 일지" }).tap();
     await other.getByText("데스크탑 최신 기록").waitFor();
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 390);
@@ -1305,7 +1388,8 @@ test(
     await other.getByRole("link", { name: "주간 메모", exact: true }).tap();
     assert.equal(new URL(other.url()).searchParams.get("date"), "2025-12-29");
     const weeklyNotes = other.getByRole("region", { name: "2026-W01 주간 메모" });
-    await weeklyNotes.getByText("주간 검토 메모", { exact: true }).waitFor();
+    const sourceMemo = weeklyNotes.locator("#memo-text-box");
+    await sourceMemo.getByText("주간 검토 메모", { exact: true }).waitFor();
     await other.getByText("검토 화면 캡처", { exact: true }).waitFor();
     await weeklyNotes.getByText("이미지를 불러올 수 없습니다.", { exact: true }).waitFor();
     await weeklyNotes.getByRole("button", { name: "이미지 다시 불러오기", exact: true }).tap();
@@ -1317,6 +1401,19 @@ test(
       await other.getByRole("link", { name: "링크 열기" }).getAttribute("href"),
       "https://example.invalid/notes",
     );
+    await sourceMemo.getByRole("link", { name: "검토 문서", exact: true }).tap();
+    await other.waitForURL((url) => url.hash === "#memo-link-box");
+    const memoRecord = sourceMemo.getByRole("link", { name: "모바일에서 바꾼 기록", exact: true });
+    assert.equal(
+      await memoRecord.getAttribute("href"),
+      `/app/${spaceId}/day?date=${fixtureDate}&record=${itemKey}`,
+    );
+    await memoRecord.tap();
+    await other.waitForURL((url) => url.searchParams.get("record") === itemKey);
+    await recordPanel.getByRole("link", { name: "주간 메모 열기", exact: true }).tap();
+    await other.waitForURL((url) => url.hash === "#memo-text-box");
+    await sourceMemo.waitFor();
+    assert.equal(await sourceMemo.evaluate((node) => node === document.activeElement), true);
     await other.setViewportSize({ width: 390, height: 844 });
     await other.getByRole("link", { name: "Cabi.NET", exact: true }).tap();
     assert.equal(new URL(other.url()).searchParams.get("date"), "2025-12-29");
@@ -1347,7 +1444,13 @@ test(
     );
     await folder.tap();
     await material.getByText(/해당 데스크탑 앱에서 열 수 있습니다/).waitFor();
-    assert.equal(await material.getByRole("link").count(), 0);
+    const recordLink = material.getByRole("link", { name: "모바일에서 바꾼 기록", exact: true });
+    await recordLink.waitFor();
+    assert.equal(
+      await recordLink.getAttribute("href"),
+      `/app/${spaceId}/day?date=${fixtureDate}&record=${itemKey}`,
+    );
+    assert.equal(await material.getByRole("link", { name: "링크 열기" }).count(), 0);
     await other.setViewportSize({ width: 768, height: 844 });
     await other.locator('.journal[data-layout="split"]').waitFor();
     assert.equal(await material.evaluate((panel) => panel.matches(":modal")), false);

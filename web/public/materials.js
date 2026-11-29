@@ -62,7 +62,53 @@ function noteImage(card, src, caption) {
   load(false);
 }
 
-export function renderNotes(weekId, note, memos, images) {
+export function renderRelatedList(label, links) {
+  if (!links.length) return null;
+  const details = element("details", "", "related-list");
+  details.open = links.length <= 3;
+  const list = element("ul");
+  for (const { title, href, detail } of links) {
+    const item = element("li");
+    const link = element("a", title, "journal-tool-link");
+    link.href = href;
+    item.append(link);
+    if (detail) item.append(element("span", detail, "record-meta"));
+    list.append(item);
+  }
+  details.append(element("summary", `${label} ${links.length}개`), list);
+  return details;
+}
+
+export function noteAnchor(id) {
+  return "memo-" + id;
+}
+
+function relatedMemos(edges, box, boxes) {
+  const links = [];
+  for (const edge of edges) {
+    const outgoing = edge.from === box.id;
+    if (!outgoing && edge.to !== box.id) continue;
+    const target = boxes.get(outgoing ? edge.to : edge.from);
+    if (!target) continue;
+    const intro = target.title || target.caption || target.body?.split("\n")[0];
+    const detail =
+      edge.dir === "one"
+        ? outgoing
+          ? "이 메모에서 연결"
+          : "이 메모로 연결"
+        : edge.dir === "both"
+          ? "양방향 연결"
+          : "";
+    links.push({
+      href: "#" + encodeURIComponent(noteAnchor(target.id)),
+      title: intro?.slice(0, 120) || "메모",
+      detail: [edge.label, detail].filter(Boolean).join(" · "),
+    });
+  }
+  return links;
+}
+
+export function renderNotes(weekId, note, memos, images, related) {
   const host = element("section", "", "note-cards");
   host.setAttribute("aria-label", weekId + " 주간 메모");
   if (note && note.boxes === null) {
@@ -70,9 +116,14 @@ export function renderNotes(weekId, note, memos, images) {
     return host;
   }
   const boxes = note?.boxes ?? memos.map(({ date, text }) => ({ kind: "text", title: date, body: text }));
+  const boxesById = new Map(boxes.filter(({ id }) => id).map((box) => [box.id, box]));
   if (!boxes.length) host.append(element("p", "이번 주에 표시할 메모가 없습니다.", "week-empty"));
   for (const box of boxes) {
     const card = element("article", "", "note-card");
+    if (box.id) {
+      card.id = noteAnchor(box.id);
+      card.tabIndex = -1;
+    }
     if (box.background) card.dataset.noteBackground = box.background;
     if (box.kind === "text") {
       if (box.title) card.append(element("h2", box.title));
@@ -92,6 +143,10 @@ export function renderNotes(weekId, note, memos, images) {
       if (box.body) card.append(element("p", box.body, "summary-text"));
       card.append(element("p", "이 메모 객체는 데스크탑 앱에서 볼 수 있습니다.", "record-meta"));
     }
+    const linkedEntries = renderRelatedList("연결 기록", related.get(box.id) ?? []);
+    const linkedMemos = renderRelatedList("연결 메모", relatedMemos(note?.edges ?? [], box, boxesById));
+    if (linkedEntries) card.append(linkedEntries);
+    if (linkedMemos) card.append(linkedMemos);
     host.append(card);
   }
   return host;
@@ -146,7 +201,7 @@ export function renderCabinet(entries, key, select) {
   return list;
 }
 
-export function renderMaterial({ kind, value, categories }) {
+export function renderMaterial({ kind, value, categories }, related = []) {
   const detail = element("div", "", "material-detail");
   const context = [kinds[kind], ...categories.map(({ name }) => name)].filter(Boolean).join(" · ");
   detail.append(element("p", context, "record-meta"), element("h3", value.title || kinds[kind]));
@@ -158,5 +213,7 @@ export function renderMaterial({ kind, value, categories }) {
     detail.append(element("p", "연결된 폴더는 해당 데스크탑 앱에서 열 수 있습니다."));
   } else if (value.url) detail.append(externalLink(value.url));
   else detail.append(element("p", "웹에서 열 수 있는 주소가 없습니다."));
+  const entries = renderRelatedList("연결 기록", related);
+  if (entries) detail.append(entries);
   return detail;
 }

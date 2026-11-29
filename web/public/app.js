@@ -106,34 +106,92 @@ if (emailForm) {
 }
 
 const list = document.querySelector("#space-list");
-if (list) {
+const usageList = document.querySelector("#account-usage");
+
+function renderUsage({ used, limits }) {
+  const count = new Intl.NumberFormat("ko-KR");
+  const size = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
+  function bytes(value) {
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return size.format(value) + " " + units[unit];
+  }
+  return [
+    ["images", "이미지 용량", bytes],
+    ["spaces", "온라인 워크스페이스", (n) => count.format(n) + "개"],
+    ["records", "기록 용량", bytes],
+  ].map(([key, label, format]) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    const value = document.createElement("span");
+    const max = limits[key];
+    const amount = used[key];
+    name.textContent = label;
+    value.textContent = max === null ? format(amount) + " · 한도 없음" : format(amount) + " / " + format(max);
+    value.className = "account-usage-value";
+    if (max !== null && amount >= max * 0.8 && (max > 0 || amount > 0)) {
+      const badge = document.createElement("span");
+      const over = amount >= max;
+      badge.className = "account-usage-badge";
+      badge.textContent = over ? "한도 도달" : "한도 임박";
+      item.dataset.level = over ? "over" : "near";
+      name.append(" ", badge);
+    }
+    const meter = document.createElement(max === null ? "span" : "meter");
+    meter.className = "account-usage-meter";
+    if (max === null) {
+      meter.setAttribute("aria-hidden", "true");
+    } else {
+      meter.max = max || 1;
+      meter.value = max === 0 ? Number(amount > 0) : Math.min(amount, max);
+      meter.setAttribute("aria-label", label);
+      meter.setAttribute("aria-valuetext", value.textContent);
+    }
+    item.append(name, value, meter);
+    return item;
+  });
+}
+
+if (list || usageList) {
   const status = document.querySelector("#space-status");
   const reload = document.querySelector("#reload-spaces");
   const logout = document.querySelector("#logout");
   const empty = document.querySelector("#empty-spaces");
+  const suspended = document.querySelector("#account-suspended");
   const sessionEvents =
     typeof BroadcastChannel === "function" ? new BroadcastChannel("wj-web-session") : null;
   let requestNumber = 0;
   const account = document.querySelector("#account-email");
-  function clearSpaces() {
-    list.replaceChildren();
+  function clearPage() {
+    (list ?? usageList).replaceChildren();
     account.textContent = "";
-    empty.hidden = true;
+    if (empty) empty.hidden = true;
+    if (suspended) suspended.hidden = true;
   }
   function returnToLogin() {
     requestNumber++;
-    clearSpaces();
+    clearPage();
     location.replace("/login");
   }
-  async function loadSpaces() {
+  async function loadPage() {
     const current = ++requestNumber;
     reload.hidden = true;
     reload.disabled = true;
-    status.textContent = "공간을 불러오는 중입니다.";
+    status.textContent = list ? "공간을 불러오는 중입니다." : "사용량을 불러오는 중입니다.";
     try {
-      const { email, spaces } = await api("/api/spaces");
+      const { email, spaces, usage } = await api(list ? "/api/spaces" : "/api/account");
       if (current !== requestNumber) return;
       account.textContent = email;
+      if (usageList) {
+        usageList.replaceChildren(...renderUsage(usage));
+        suspended.hidden = !usage.suspended;
+        status.textContent = "";
+        return;
+      }
       const items = spaces.map(({ id, name, color }) => {
         const item = document.createElement("li");
         const title = document.createElement("a");
@@ -149,14 +207,14 @@ if (list) {
     } catch (error) {
       if (current !== requestNumber) return;
       if (error.status === 401 || error.status === 403) return returnToLogin();
-      clearSpaces();
+      clearPage();
       status.textContent = error.status ? error.message : fallback;
       reload.hidden = false;
     } finally {
       reload.disabled = false;
     }
   }
-  reload.addEventListener("click", loadSpaces);
+  reload.addEventListener("click", loadPage);
   logout.addEventListener("click", async () => {
     logout.disabled = true;
     requestNumber++;
@@ -176,13 +234,13 @@ if (list) {
   });
   addEventListener("pagehide", () => {
     requestNumber++;
-    clearSpaces();
+    clearPage();
   });
   addEventListener("pageshow", (event) => {
-    if (event.persisted && !logout.disabled) loadSpaces();
+    if (event.persisted && !logout.disabled) loadPage();
   });
-  loadSpaces();
+  loadPage();
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !logout.disabled) loadSpaces();
+    if (!document.hidden && !logout.disabled) loadPage();
   });
 }

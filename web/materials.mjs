@@ -1,7 +1,9 @@
 /* global URL */
+import { EDGE_MAX } from "./.vercel/generated/note-text.mjs";
+
 const libraryTables = {
-  notes: new Set(["week_note", "day_memo", "note_asset"]),
-  cabinet: new Set(["category", "cabi_note", "cabinet_item", "cabinet_link"]),
+  notes: new Set(["week_note", "day_memo", "note_asset", "note_entry_link", "entry_item", "category"]),
+  cabinet: new Set(["category", "cabi_note", "cabinet_item", "cabinet_link", "entry_item"]),
 };
 const backgrounds = new Set(["yellow", "blue", "green", "pink"]);
 const blockNodes = new Set(["paragraph", "heading", "listItem", "taskItem", "tableRow"]);
@@ -59,29 +61,45 @@ function noteText(node, depth = 0) {
   return blockNodes.has(node.type) ? body + "\n" : body;
 }
 
-function weekBoxes(source) {
+function weekDocument(source) {
   const doc = json(source);
-  if (doc?.v !== 1 || !Array.isArray(doc.boxes)) return null;
-  return doc.boxes
+  if (doc?.v !== 1 || !Array.isArray(doc.boxes)) return { boxes: null, edges: [] };
+  const boxes = doc.boxes
     .filter((box) => box && typeof box === "object")
     .sort((a, b) =>
       Math.abs((a.y ?? 0) - (b.y ?? 0)) <= 16 ? (a.x ?? 0) - (b.x ?? 0) : (a.y ?? 0) - (b.y ?? 0),
     )
     .flatMap((box) => {
+      const id = typeof box.id === "string" && box.id.length > 0 && box.id.length <= 64 ? box.id : null;
       if (box.kind === "image")
-        return [{ kind: "image", caption: text(box.caption), imageId: text(box.asset) }];
+        return [{ id, kind: "image", caption: text(box.caption), imageId: text(box.asset) }];
       if (box.kind === "link") {
-        return [{ kind: "link", title: text(box.title), body: text(box.note), url: webUrl(box.url) }];
+        return [{ id, kind: "link", title: text(box.title), body: text(box.note), url: webUrl(box.url) }];
       }
-      if (box.kind !== "text") return [{ kind: "desktop" }];
+      if (box.kind !== "text") return [{ id, kind: "desktop" }];
       const body = noteText(box.content).trim();
-      if (box.widget || box.resource) return [{ kind: "desktop", body }];
-      return body ? [{ kind: "text", body, background: backgrounds.has(box.bg) ? box.bg : null }] : [];
+      if (box.widget || box.resource) return [{ id, kind: "desktop", body }];
+      return body ? [{ id, kind: "text", body, background: backgrounds.has(box.bg) ? box.bg : null }] : [];
     });
+  const ids = new Set(boxes.map(({ id }) => id).filter(Boolean));
+  const edges = Array.isArray(doc.edges)
+    ? doc.edges
+        .filter((edge) => edge && ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to)
+        .slice(0, EDGE_MAX)
+        .map(({ from, to, label, dir }) => ({
+          from,
+          to,
+          label: text(label).slice(0, 20),
+          dir: dir === "both" || dir === "none" ? dir : "one",
+        }))
+    : [];
+  return { boxes, edges };
 }
 
 export function projectLibraryRecord(table, value) {
-  if (table === "week_note") return { week_id: value.week_id, boxes: weekBoxes(value.doc) };
+  if (table === "week_note") return { week_id: value.week_id, ...weekDocument(value.doc) };
+  if (table === "note_entry_link")
+    return { note_week_id: value.note_week_id, box_id: value.box_id, entry_id: value.entry_id };
   if (table === "cabi_note") {
     const content = json(value.content);
     return {
@@ -101,5 +119,5 @@ export function projectLibraryRecord(table, value) {
       url: value.kind === "link" ? webUrl(value.target) : null,
     };
   }
-  return { item_id: value.item_id, category_id: value.category_id };
+  return { item_id: value.item_id, category_id: value.category_id, entry_id: value.entry_id };
 }

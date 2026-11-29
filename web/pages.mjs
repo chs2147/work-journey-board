@@ -165,7 +165,8 @@ export function pageFor(path, version, workspace) {
           <div class="space-picker-body">
             <p id="space-picker-status" role="status" class="status"></p>
             <ul id="space-picker-list" class="space-list"></ul>
-            <a class="journal-tool-link" href="/spaces">공간 목록과 계정</a>
+            <a class="journal-tool-link" href="/spaces">온라인 워크스페이스</a>
+            <a class="journal-tool-link" href="/settings/account">계정 설정</a>
           </div>
         </dialog>
         ${
@@ -235,7 +236,10 @@ export function pageFor(path, version, workspace) {
           <h1>온라인 워크스페이스</h1>
           <p id="account-email"></p>
         </div>
-        <button id="logout" class="quiet" type="button">로그아웃</button>
+        <div class="actions">
+          <a href="/settings/account" class="journal-tool-link">계정 설정</a>
+          <button id="logout" class="quiet" type="button">로그아웃</button>
+        </div>
       </div>
       <p id="space-status" class="status" role="status">공간을 불러오는 중입니다.</p>
       <ul id="space-list" class="space-list"></ul>
@@ -246,6 +250,30 @@ export function pageFor(path, version, workspace) {
       </div>
       <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
       <noscript>공간을 확인하려면 자바스크립트를 켜 주세요.</noscript>
+    </main>`,
+      { script: true, entry: true },
+    );
+
+  if (path === "/settings/account")
+    return layout(
+      "계정 설정",
+      `
+    <main class="spaces card account-settings">
+      <div class="space-heading">
+        <div><h1>계정 설정</h1><p id="account-email"></p></div>
+        <div class="actions">
+          <a href="/spaces" class="journal-tool-link">공간 목록</a>
+          <button id="logout" class="quiet" type="button">로그아웃</button>
+        </div>
+      </div>
+      <section aria-labelledby="usage-title">
+        <h2 id="usage-title">온라인 사용량</h2>
+        <p id="space-status" class="status" role="status">사용량을 불러오는 중입니다.</p>
+        <p id="account-suspended" class="account-suspended" hidden>현재 이 계정의 온라인 저장이 중지되었습니다.</p>
+        <ul id="account-usage" class="account-usage"></ul>
+        <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
+      </section>
+      <noscript>사용량을 확인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
       { script: true, entry: true },
     );

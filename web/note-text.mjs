@@ -1,6 +1,7 @@
 /* global URL */
 import { noteToText, parseNoteDoc } from "../src/domain/note";
 import { weeksInIsoYear } from "../src/domain/week";
+export { EDGE_MAX } from "../src/domain/note";
 
 export function weekMemoText(doc) {
   const note = parseNoteDoc(doc);

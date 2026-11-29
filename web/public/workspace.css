@@ -1206,6 +1206,82 @@ body {
   border-radius: 0;
 }
 
+.account-settings #account-email {
+  overflow-wrap: anywhere;
+}
+
+.account-usage {
+  display: grid;
+  gap: var(--sp-4);
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-usage:empty {
+  display: none;
+}
+
+.account-usage li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--line-strong);
+  font-weight: var(--fw-bold);
+}
+
+.account-usage-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.account-usage [data-level="near"] {
+  --usage-fill: var(--warn);
+}
+
+.account-usage [data-level="over"] {
+  --usage-fill: var(--danger);
+}
+
+.account-usage-badge {
+  color: var(--usage-fill);
+  font-size: var(--fs-sm);
+}
+
+.account-usage-meter {
+  appearance: none;
+  display: block;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-sub);
+}
+
+.account-usage-meter::-webkit-meter-bar {
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-sub);
+}
+
+.account-usage-meter::-webkit-meter-optimum-value {
+  border-radius: 0;
+  background: var(--usage-fill, var(--accent));
+}
+
+.account-usage-meter::-moz-meter-bar {
+  background: var(--usage-fill, var(--accent));
+}
+
+.account-suspended {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+
 .space-picker-body {
   padding: var(--sp-5);
 }
@@ -1294,6 +1370,37 @@ body {
   margin-bottom: 0;
 }
 
+.note-card[id] {
+  scroll-margin-block: var(--sp-4) 4.5rem;
+}
+
+.related-list {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-2);
+}
+
+.related-list summary {
+  align-content: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: var(--fw-bold);
+}
+
+.related-list ul {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0 0 var(--sp-2);
+  list-style: none;
+}
+
+.related-list li {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  overflow-wrap: anywhere;
+}
+
 .material-list {
   min-width: 0;
   display: grid;
@@ -1339,6 +1446,10 @@ body {
 }
 
 @media (max-width: 599px) {
+  .account-usage li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .journal {
     display: block;
     padding-bottom: calc(58px + env(safe-area-inset-bottom));
