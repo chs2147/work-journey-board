@@ -320,3 +320,4 @@ src/shared/coachingStrings.ts   문구 한 곳(platformText 변환)
 - **고침**: 온라인 공간 플랫폼에 `devicePlatform`(이 PC 설정 = `loadBasePlatform()`)을 주고, **기기 취향 키 `DEVICE_CONFIG_KEYS`**(`coaching`·`theme`·`celebrate`·`universeMotion`·`universeAutoMotion`·`universeAutoStyle`·`universePanelWidths`)만 이 PC `config.json`에서 읽고 쓴다. 저장 폴더·워크스페이스 목록·Cabinet 창·백업 위치 등 공간에 매인 값은 지금처럼 메모리에만(이 PC 설정을 바꾸지 않음).
 - **보강**: 시작 때 설정을 못 읽으면(일시 오류) 그 실행은 카드를 쉬고 플래그를 쓰지 않는다 — "기록 없음"으로 보고 덮어쓰면 다음 실행에 카드가 다시 뜨기 때문(`coachingStore.loadFlags`).
 - **시험**: 단위 `onlineWorkspace.test.ts`(기기 취향만 이 PC 설정으로, 저장 폴더·목록은 쓰지 않음) · E2E `online-spaces.spec.ts`(온라인 공간에서 코칭 메뉴를 열면 이 PC 설정 `coaching.menuOpened`가 남고 저장 폴더는 그대로 — 고치기 전 코드에서는 실패함을 확인).
+- **실기 확인**: 2026-11-29 사용자 집 PC(윈도우, 온라인 워크스페이스) 정식판 1.55.2 — 안내 카드를 닫고 여러 번 껐다 켜도 다시 뜨지 않음, 온라인 공간에서 바꾼 테마 유지(`m1-check.md` 7-58).
