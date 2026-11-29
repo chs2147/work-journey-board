@@ -4,6 +4,7 @@
 import { create } from "zustand";
 import { isTauri } from "@tauri-apps/api/core";
 import {
+  loadBasePlatform,
   loadPreviewOnline,
   loadPreviewSpaces,
   setPlatformOverride,
@@ -220,6 +221,8 @@ async function prepare(w: OnlineSpaceInfo): Promise<{ platform: Platform; opened
     workspaceId: w.workspaceId,
     theme: readStoredTheme(),
     onWrite: schedulePush,
+    // 코칭 표시·테마 등 기기 취향은 이 PC 설정 파일에(다시 켜도 남게)
+    devicePlatform: await loadBasePlatform(),
     // 새 판 확인·설치는 정식 경로 그대로. 설치(앱이 닫힘) 직전 보낼 변경을 먼저 서버로 보낸다
     ...(native
       ? {
