@@ -1,5 +1,6 @@
 /* global AbortSignal, URL */
 import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
+import { workspaceLook } from "./.vercel/generated/workspace-look.mjs";
 
 const gateway = "/functions/v1/wjb-gateway/v2";
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -68,7 +69,7 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     });
     if (result.status === 404) throw new WebError("SPACE_NOT_FOUND", 404);
     if (result.value?.error === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
-    if (params.kanbanMove || params.changes?.[0]?.table === "weekly_summary") {
+    if (params.kanbanMove || ["weekly_summary", "app_meta"].includes(params.changes?.[0]?.table)) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
         throw new WebError("SPACE_LIMIT", 409);
       if (result.value?.error === "SYNC_INVALID_CHANGE") throw new WebError("SPACE_CHANGED", 409);
@@ -118,14 +119,7 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
       if (!Array.isArray(value.workspaces)) throw new WebError("UNAVAILABLE", 503);
       return value.workspaces
         .filter((space) => uuid.test(space.workspaceId))
-        .map((space) => ({
-          id: space.workspaceId,
-          name:
-            typeof space.workspace?.name === "string"
-              ? space.workspace.name.slice(0, 80)
-              : "온라인 워크스페이스",
-          color: /^c[1-8]$/.test(space.workspace?.color) ? space.workspace.color : "c1",
-        }));
+        .map((space) => ({ id: space.workspaceId, ...workspaceLook(space.workspace) }));
     },
     async accountUsage(session) {
       const data = await workspaceCall(session, "/account/usage", {});

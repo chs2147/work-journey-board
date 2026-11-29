@@ -1,4 +1,6 @@
 /* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout */
+import { displaySpaceMark, orderSpaces, rememberSpaceOrder } from "/assets/space-display.js";
+
 const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
   CONSENT_REQUIRED: "이용약관 및 개인정보 처리방침 동의가 필요합니다.",
@@ -162,47 +164,110 @@ if (list || usageList) {
   const logout = document.querySelector("#logout");
   const empty = document.querySelector("#empty-spaces");
   const suspended = document.querySelector("#account-suspended");
+  const orderButton = document.querySelector("#edit-space-order");
   const sessionEvents =
     typeof BroadcastChannel === "function" ? new BroadcastChannel("wj-web-session") : null;
   let requestNumber = 0;
+  let shown = [];
+  let orderScope;
+  let ordering = false;
   const account = document.querySelector("#account-email");
   function clearPage() {
     (list ?? usageList).replaceChildren();
     account.textContent = "";
     if (empty) empty.hidden = true;
     if (suspended) suspended.hidden = true;
+    if (orderButton) orderButton.hidden = true;
+    shown = [];
+    orderScope = undefined;
+    ordering = false;
   }
   function returnToLogin() {
     requestNumber++;
     clearPage();
     location.replace("/login");
   }
+  function renderSpaces() {
+    orderButton.hidden = shown.length < 2;
+    orderButton.textContent = ordering ? "순서 편집 닫기" : "목록 순서";
+    orderButton.setAttribute("aria-pressed", String(ordering));
+    list.replaceChildren(
+      ...shown.map((space, index) => {
+        const item = document.createElement("li");
+        item.className = "space-list-row";
+        const title = document.createElement("a");
+        title.href = `/app/${space.id}/day`;
+        const mark = document.createElement("span");
+        displaySpaceMark(mark, space);
+        const name = document.createElement("span");
+        name.textContent = space.name;
+        title.append(mark, name);
+        item.append(title);
+        if (ordering) {
+          const actions = document.createElement("div");
+          actions.className = "space-order-actions";
+          for (const [label, direction] of [
+            ["위로", -1],
+            ["아래로", 1],
+          ]) {
+            const move = document.createElement("button");
+            const next = index + direction;
+            move.type = "button";
+            move.className = "quiet";
+            move.textContent = label;
+            move.setAttribute("aria-label", space.name + " " + label);
+            move.dataset.direction = String(direction);
+            move.disabled = next < 0 || next >= shown.length;
+            move.addEventListener("click", () => {
+              [shown[index], shown[next]] = [shown[next], shown[index]];
+              const remembered = rememberSpaceOrder(shown, orderScope);
+              renderSpaces();
+              const row = list.children[next];
+              const selector = `[data-direction="${direction}"]:not(:disabled)`;
+              (row.querySelector(selector) ?? row.querySelector("button:not(:disabled)"))?.focus();
+              status.textContent = remembered
+                ? "이 브라우저의 공간 순서를 저장했습니다."
+                : "현재 화면에 공간 순서를 적용했습니다.";
+            });
+            actions.append(move);
+          }
+          item.append(actions);
+        } else {
+          const settings = document.createElement("a");
+          settings.href = `/app/${space.id}/settings`;
+          settings.className = "journal-tool-link";
+          settings.textContent = "공간 설정";
+          settings.setAttribute("aria-label", space.name + " 공간 설정");
+          item.append(settings);
+        }
+        return item;
+      }),
+    );
+    empty.hidden = shown.length > 0;
+  }
+  orderButton?.addEventListener("click", () => {
+    ordering = !ordering;
+    status.textContent = "";
+    renderSpaces();
+  });
   async function loadPage() {
     const current = ++requestNumber;
     reload.hidden = true;
     reload.disabled = true;
     status.textContent = list ? "공간을 불러오는 중입니다." : "사용량을 불러오는 중입니다.";
     try {
-      const { email, spaces, usage } = await api(list ? "/api/spaces" : "/api/account");
+      const data = await api(list ? "/api/spaces" : "/api/account");
       if (current !== requestNumber) return;
-      account.textContent = email;
+      account.textContent = data.email;
       if (usageList) {
-        usageList.replaceChildren(...renderUsage(usage));
-        suspended.hidden = !usage.suspended;
+        usageList.replaceChildren(...renderUsage(data.usage));
+        suspended.hidden = !data.usage.suspended;
         status.textContent = "";
         return;
       }
-      const items = spaces.map(({ id, name, color }) => {
-        const item = document.createElement("li");
-        const title = document.createElement("a");
-        title.href = `/app/${id}/day`;
-        title.textContent = name;
-        item.dataset.color = color;
-        item.append(title);
-        return item;
-      });
-      list.replaceChildren(...items);
-      empty.hidden = spaces.length > 0;
+      orderScope = data.orderScope;
+      shown = orderSpaces(data.spaces, orderScope);
+      renderSpaces();
       status.textContent = "";
     } catch (error) {
       if (current !== requestNumber) return;

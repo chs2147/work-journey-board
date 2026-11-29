@@ -23,6 +23,8 @@ const runtimeFiles = [
   "public/kanban.js",
   "public/journal-export.js",
   "public/weekly-summary.js",
+  "public/space-display.js",
+  "public/workspace-settings.js",
 ];
 
 function copy(source, destination) {
@@ -44,9 +46,22 @@ await Promise.all(
     ["export-worker.mjs", worker, "browser", "iife"],
     ["summary-data.mjs", ".vercel/generated/summary-data.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
+    ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
   ].map(async ([entry, path, platform, format]) => {
+    const glyphOptions =
+      entry === "workspace-look.mjs"
+        ? {
+            jsx: "transform",
+            tsconfigRaw: { compilerOptions: { jsx: "react" } },
+            jsxFactory: "workspaceSvgElement",
+            jsxFragment: "workspaceSvgFragment",
+            inject: [fileURLToPath(new URL("./svg-runtime.mjs", import.meta.url))],
+            loader: { ".css": "empty" },
+          }
+        : {};
     await build({
       ...buildOptions,
+      ...glyphOptions,
       entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
       format,
       platform,

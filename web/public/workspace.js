@@ -8,6 +8,8 @@ import {
   renderRelatedList,
 } from "/assets/materials.js";
 import { mountJournalExport } from "/assets/journal-export.js";
+import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
+import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import {
   enableCardReordering,
   openKanbanPreferences,
@@ -22,7 +24,7 @@ const view = journal.dataset.view;
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || view === "search" || view === "cabinet";
 const selectionParam = view === "cabinet" ? "material" : "record";
-const projected = ["notes", "cabinet", "export", "summary"].includes(view);
+const projected = ["notes", "cabinet", "export", "summary", "settings"].includes(view);
 const mountWeeklySummary =
   view === "summary" ? (await import("/assets/weekly-summary.js")).mountWeeklySummary : null;
 const base = "/api/spaces/" + id;
@@ -93,6 +95,7 @@ let exportForm;
 let summaryPanel;
 let loadJob;
 let focusedMemo;
+let workspaceSettings;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -168,11 +171,14 @@ async function showSpaces() {
   spaceStatus.textContent = "공간을 불러오는 중입니다.";
   spacePicker.showModal();
   try {
-    const { spaces } = await fetchJson("/api/spaces");
+    const { spaces, orderScope } = await fetchJson("/api/spaces");
     if (started !== spaceRequest || !spacePicker.open) return;
-    for (const space of spaces) {
+    for (const space of orderSpaces(spaces, orderScope)) {
       const row = element("li", "", "work-stripe");
       row.dataset.workColor = space.color;
+      const mark = element("span");
+      displaySpaceMark(mark, space);
+      row.append(mark);
       if (space.id === id) {
         const current = element("button", space.name + " · 현재 공간", "quiet");
         current.type = "button";
@@ -201,6 +207,8 @@ function reset() {
   summaryPanel = undefined;
   loadJob = undefined;
   focusedMemo = undefined;
+  workspaceSettings?.reset();
+  workspaceSettings = undefined;
   keys.clear();
   active = null;
   complete = false;
@@ -228,6 +236,7 @@ function reset() {
   content.setAttribute("aria-busy", "true");
   tools.hidden = true;
   pick("journal-name").textContent = "워크스페이스";
+  pick("journal-space-mark").hidden = true;
   setSyncState("연결 중");
 }
 
@@ -317,9 +326,9 @@ async function loadSnapshot(full) {
     }
     if (view !== "more") await sync(started, snapshot);
     if (started !== generation) return;
-    if (view === "summary" && keys !== snapshot.records) {
+    if (["summary", "settings"].includes(view) && keys !== snapshot.records) {
       for (const [key, row] of keys) {
-        if (row.table !== "weekly_summary") continue;
+        if (row.table !== (view === "summary" ? "weekly_summary" : "app_meta")) continue;
         const received = snapshot.records.get(key);
         if (row.rev > (received?.rev ?? -1)) snapshot.records.set(key, row);
       }
@@ -332,7 +341,7 @@ async function loadSnapshot(full) {
       kanbanScope = active.kanbanPreferenceScope ?? null;
       kanbanPreferences = openKanbanPreferences(kanbanScope);
     }
-    pick("journal-name").textContent = active.name;
+    renderSpaceHeader();
     complete = true;
     content.setAttribute("aria-busy", "false");
     tools.hidden = false;
@@ -356,6 +365,30 @@ async function loadSnapshot(full) {
 
 function records(table) {
   return [...keys.values()].filter((row) => row.table === table);
+}
+function currentSpaceLook() {
+  return records("app_meta")[0]?.value.look ?? active;
+}
+
+function renderSpaceHeader() {
+  const look = currentSpaceLook();
+  pick("journal-name").textContent = look.name;
+  const mark = pick("journal-space-mark");
+  mark.hidden = false;
+  if (mark.dataset.workColor !== look.color || mark.dataset.icon !== look.icon) displaySpaceMark(mark, look);
+}
+
+function applyWorkspaceRow(row) {
+  const key = row.table + ":" + row.key;
+  if ((keys.get(key)?.rev ?? -1) > row.rev) return;
+  keys = new Map(keys).set(key, row);
+  renderSpaceHeader();
+  render();
+}
+
+async function reloadWorkspace() {
+  await loadJob;
+  return load(true);
 }
 function selectedDate() {
   return dateInput?.value || dateFromAddress();
@@ -913,7 +946,7 @@ function render() {
   if (view === "export") {
     exportForm ??= mountJournalExport(content, selectedDate(), () => ({
       rows: [...keys.values()],
-      workspace: active.name,
+      workspace: currentSpaceLook().name,
     }));
     exportForm.updateCategories(categories);
     return;
@@ -925,18 +958,25 @@ function render() {
     summaryPanel ??= mountWeeklySummary(content, {
       request,
       recover,
-      reload: async () => {
-        await loadJob;
-        return load(true);
-      },
-      applyRecord: (row) => {
-        const key = row.table + ":" + row.key;
-        if ((keys.get(key)?.rev ?? -1) > row.rev) return;
-        keys = new Map(keys).set(key, row);
-        render();
-      },
+      reload: reloadWorkspace,
+      applyRecord: applyWorkspaceRow,
     });
     summaryPanel.update(selectedDate(), [...keys.values()], active.schema === 20);
+    return;
+  }
+  if (view === "settings") {
+    workspaceSettings ??= mountWorkspaceSettings(content, {
+      request,
+      recover,
+      reload: reloadWorkspace,
+      applyRecord: applyWorkspaceRow,
+    });
+    const row = records("app_meta")[0];
+    workspaceSettings.update({
+      look: row?.value.look ?? active,
+      edit: row?.edit ?? null,
+      writable: active.schema === 20 && (!row || Boolean(row.edit)),
+    });
     return;
   }
   const items = records("entry_item")
@@ -1005,6 +1045,7 @@ function renderMore() {
     ["summary", "주간 요약"],
     ["export", "내보내기"],
     ["notes", "주간 메모"],
+    ["settings", "공간 설정"],
     ["cabinet", "Cabi.NET"],
     ["/spaces", "온라인 워크스페이스"],
     ["/settings/account", "계정 설정"],
@@ -1202,6 +1243,7 @@ function syncDraftControls() {
 function canLeaveRecord() {
   return (
     (summaryPanel?.canLeave() ?? true) &&
+    (workspaceSettings?.canLeave() ?? true) &&
     !moving &&
     !textInput.disabled &&
     (!changed() || confirm("저장하지 않은 편집을 버릴까요?"))
@@ -1390,7 +1432,7 @@ if (hasRecordPanel) {
   updateLayout();
   new ResizeObserver(updateLayout).observe(content.closest(".journal-body"));
 }
-if (["search", "summary", "notes", "cabinet", "export"].includes(view)) {
+if (["search", "summary", "notes", "cabinet", "export", "settings"].includes(view)) {
   const compactNav = matchMedia("(max-width: 1159px)");
   const more = journal.querySelector('.journal-nav [data-view-link="more"]');
   const updateCurrent = () => {

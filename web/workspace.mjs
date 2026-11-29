@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { WebError } from "./upstream.mjs";
 import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
 import { isSummaryWeek, weekMemoText } from "./.vercel/generated/note-text.mjs";
+import { cleanName, isColor, isIcon, NAME_MAX, workspaceLook } from "./.vercel/generated/workspace-look.mjs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 
 const recordKey = /^[a-f0-9]{64}$/;
@@ -48,12 +49,15 @@ const relatedFields = new Map([
 ]);
 const libraryEntryFields = ["id", "date", "category_id", "text"];
 const isReport = (view) => view === "export" || view === "summary";
-const isProjection = (view) => isReport(view) || isLibraryView(view);
+const isProjection = (view) => isReport(view) || isLibraryView(view) || view === "settings";
 const summaryPurpose = "/weekly-summary";
+const appearancePurpose = "/appearance";
+const settingsKey = hash(["app_meta", ["settings"]]);
+const appearanceTokenLimit = 370_000;
 const maxSummary = 20_000;
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
-export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|export|more";
+export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|export|settings|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
 
@@ -62,6 +66,15 @@ function validDueDate(value) {
   const [year, month, day] = value.split("-").map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day));
   return utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day;
+}
+
+function settingsOf(row) {
+  try {
+    const settings = JSON.parse(row.value);
+    return settings && typeof settings === "object" && !Array.isArray(settings) ? settings : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createWorkspaceAccess(upstream, secret) {
@@ -79,8 +92,14 @@ export function createWorkspaceAccess(upstream, secret) {
     );
   }
 
-  function open(session, id, token, purpose = "") {
-    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{50,20000}$/.test(token)) throw invalid();
+  function open(session, id, token, purpose = "", max = 20_000) {
+    if (
+      typeof token !== "string" ||
+      token.length < 50 ||
+      token.length > max ||
+      !/^[A-Za-z0-9_-]+$/.test(token)
+    )
+      throw invalid();
     try {
       const bytes = Buffer.from(token, "base64url");
       const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
@@ -93,8 +112,24 @@ export function createWorkspaceAccess(upstream, secret) {
     }
   }
 
+  function projectAppearance(record, session, id, rev) {
+    if (record.table !== "app_meta" || record.key !== settingsKey) return null;
+    const settings =
+      record.value === null ? {} : record.value?.key === "settings" ? settingsOf(record.value) : null;
+    const result = {
+      key: settingsKey,
+      table: "app_meta",
+      rev,
+      value: { look: settings?.workspace?.name ? workspaceLook(settings.workspace) : null },
+    };
+    if (settings && Number.isSafeInteger(rev) && rev >= 0)
+      result.edit = seal(session, id, { rev, value: record.value }, appearancePurpose);
+    return result;
+  }
+
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
+    if (view === "settings") return projectAppearance(record, session, id, rev);
     const report = isReport(view);
     const fields =
       view && !report && record.table === "entry_item"
@@ -126,16 +161,12 @@ export function createWorkspaceAccess(upstream, secret) {
     }
     if (settings) {
       if (record.value.key !== "settings") return null;
-      let prefs;
-      try {
-        prefs = JSON.parse(record.value.value);
-      } catch {
-        prefs = null;
-      }
+      const prefs = settingsOf(record.value);
       if (report) {
         const holiday = prefs?.holiday;
         result.value = {
           includeMemo: prefs?.summary?.includeMemo !== false,
+          look: prefs?.workspace?.name ? workspaceLook(prefs.workspace) : null,
           holiday: {
             krEnabled: holiday?.krEnabled !== false,
             off: Array.isArray(holiday?.off) ? holiday.off.filter(validDueDate) : [],
@@ -156,6 +187,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const order = prefs?.ui?.kanbanColumns?.order;
       result.value = {
         order: Array.isArray(order) ? order.filter((x) => typeof x === "string").slice(0, 20) : [],
+        look: prefs?.workspace?.name ? workspaceLook(prefs.workspace) : null,
       };
       return result;
     }
@@ -202,6 +234,46 @@ export function createWorkspaceAccess(upstream, secret) {
   }
 
   return {
+    spaceOrderScope(session) {
+      return createHmac("sha256", preferencesKey)
+        .update(session.accountId + "/space-order")
+        .digest("hex");
+    },
+    async saveAppearance(session, id, payload) {
+      const { opId, edit, name, color, icon, editedAt } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        typeof name !== "string" ||
+        !cleanName(name) ||
+        name.trim().replace(/\s+/g, " ").length > NAME_MAX ||
+        !isColor(color) ||
+        !isIcon(icon) ||
+        !Number.isSafeInteger(editedAt) ||
+        editedAt < 0 ||
+        editedAt > Date.now() + 300000
+      )
+        throw invalid();
+      const before = edit === null ? null : open(session, id, edit, appearancePurpose, appearanceTokenLimit);
+      const prefs = before?.value == null ? {} : settingsOf(before.value);
+      if (!prefs) throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const previous = prefs.workspace?.updatedAt;
+      const updatedAt = Math.max(editedAt, Number.isSafeInteger(previous) ? previous + 1 : 0);
+      if (!Number.isSafeInteger(updatedAt)) throw invalid();
+      const workspace = { name: cleanName(name), color, icon, updatedAt };
+      const change = {
+        table: "app_meta",
+        key: settingsKey,
+        baseRev: before?.rev ?? null,
+        value: { key: "settings", value: JSON.stringify({ ...prefs, workspace }) },
+      };
+      const saved = await upstream.pushChanges(session, id, opId, [change]);
+      if (saved.applied === false) throw new WebError("APPEARANCE_CONFLICT", 409);
+      const rev = saved.records?.[0]?.rev;
+      if (saved.applied !== true || !Number.isSafeInteger(rev) || rev < 1) throw invalidUpstream();
+      return { record: projectAppearance(change, session, id, rev) };
+    },
     async saveSummary(session, id, payload) {
       const { opId, weekId, edit, ai, text, basis, editedAt } = payload;
       const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
@@ -260,7 +332,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const spaces = await upstream.list(session);
       const space = spaces.find((s) => s.id === id);
       if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
-      const result = { ...info, name: space.name };
+      const result = { ...info, name: space.name, color: space.color, icon: space.icon };
       if (kanban) {
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))

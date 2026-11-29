@@ -28,6 +28,14 @@ const code = "01234567";
 const manifest = "a".repeat(64);
 const itemKey = "b".repeat(64);
 const categoryKey = "c".repeat(64);
+const appearanceKey = hash(["app_meta", ["settings"]]);
+const initialAppearance = { name: "검증 일지", color: "c4", icon: "briefcase", updatedAt: 1 };
+const initialPreferences = { workspace: initialAppearance, nudgeWeeks: 7 };
+const initialSettings = {
+  table: "app_meta",
+  key: appearanceKey,
+  value: { key: "settings", value: JSON.stringify(initialPreferences) },
+};
 const sectionKey = "d".repeat(64);
 const summaryWeek = "2026-W01";
 const summaryRecordKey = (weekId) => hash(["weekly_summary", [weekId]]);
@@ -188,6 +196,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
   let seq = 1;
   let entrySeq = seq;
   const summaryChanges = new Map();
+  let settingsChange;
   const operations = new Map();
   const devices = [];
   const revoked = [];
@@ -273,7 +282,15 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
             workspaces:
               user.email === email
                 ? [
-                    { workspaceId: spaceId, workspace: { name: "검증 일지", color: "c4", path: "/private" } },
+                    {
+                      workspaceId: spaceId,
+                      workspace: {
+                        ...(settingsChange
+                          ? JSON.parse(settingsChange.value.value).workspace
+                          : initialAppearance),
+                        path: "/private",
+                      },
+                    },
                     ...(weeklyLayout
                       ? [{ workspaceId: emptySpaceId, workspace: { name: "빈 검증 공간", color: "c7" } }]
                       : []),
@@ -376,6 +393,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
             }
             return Response.json({
               records: [
+                initialSettings,
                 {
                   table: "category",
                   key: categoryKey,
@@ -393,6 +411,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
               changes: [
                 { table: "entry_item", key: itemKey, value: row, rev: entrySeq, seq: String(entrySeq) },
                 ...summaryChanges.values(),
+                ...(settingsChange ? [settingsChange] : []),
               ]
                 .filter((change) => Number(change.seq) > after)
                 .sort((a, b) => Number(a.seq) - Number(b.seq)),
@@ -413,6 +432,23 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
             row = { ...row, flagged: 0, flag_done_at: new Date().toISOString(), kanban_section_id: null };
             entrySeq = ++seq;
             return Response.json({ applied: true });
+          }
+          if (changes[0].table === "app_meta") {
+            const { key, baseRev, value } = changes[0];
+            assert.equal(key, appearanceKey);
+            assert.equal(value.key, "settings");
+            assert.equal(JSON.parse(value.value).nudgeWeeks, 7);
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.changes, changes);
+              return Response.json({ ...replay.receipt, replayed: true });
+            }
+            const rev = settingsChange?.rev ?? 0;
+            if (rev !== baseRev) return Response.json({ applied: false });
+            settingsChange = { table: "app_meta", key, value, rev: rev + 1, seq: String(++seq) };
+            const receipt = { applied: true, records: [settingsChange] };
+            operations.set(opId, { changes, receipt });
+            return Response.json(receipt);
           }
           const summaryChange = changes[0];
           if (summaryChange.table === "weekly_summary") {
@@ -597,10 +633,10 @@ test("login scopes the space list, encrypts tokens, refreshes, reuses the device
   assert.equal((await request("/api/spaces/example", { cookies: first })).status, 404);
   let response = await request("/api/spaces", { cookies: first });
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await response.json(), {
-    email,
-    spaces: [{ id: spaceId, name: "검증 일지", color: "c4" }],
-  });
+  const ownerList = await response.json();
+  assert.equal(ownerList.email, email);
+  assert.match(ownerList.orderScope, /^[a-f0-9]{64}$/);
+  assert.deepEqual(ownerList.spaces, [{ id: spaceId, name: "검증 일지", color: "c4", icon: "briefcase" }]);
   expireAccess();
   response = await request("/api/spaces", { cookies: first });
   assert.equal(response.status, 200);
@@ -613,10 +649,10 @@ test("login scopes the space list, encrypts tokens, refreshes, reuses the device
   assert.equal(devices[0], devices[1]);
   const otherAccount = await signIn(deviceCookie, secondEmail);
   assert.notEqual(devices[1], devices[2]);
-  assert.deepEqual(await (await request("/api/spaces", { cookies: otherAccount })).json(), {
-    email: secondEmail,
-    spaces: [],
-  });
+  const otherList = await (await request("/api/spaces", { cookies: otherAccount })).json();
+  assert.equal(otherList.email, secondEmail);
+  assert.deepEqual(otherList.spaces, []);
+  assert.notEqual(ownerList.orderScope, otherList.orderScope);
   assert.equal((await request("/api/spaces", { cookies: second })).status, 200);
   deny();
   assert.equal((await request("/api/spaces", { cookies: second })).status, 401);
@@ -637,7 +673,7 @@ test("workspace routes page current data, preserve record fields and reject stal
   const api = `/api/spaces/${spaceId}`;
   assert.equal((await request(api + "/header", { cookies: other })).status, 404);
   const header = await (await request(api + "/header", { cookies: owner })).json();
-  assert.deepEqual(header, { name: "검증 일지", manifest, schema: 20 });
+  assert.deepEqual(header, { name: "검증 일지", color: "c4", icon: "briefcase", manifest, schema: 20 });
   const first = await (await request(api + "/records?manifest=" + manifest, { cookies: owner })).json();
   assert.deepEqual(first.next, ["entry_item", itemKey]);
   const next = await (
@@ -844,6 +880,55 @@ test("account settings only expose the signed-in account's usage and limits", as
   assert.equal(secondUsage.usage.suspended, true);
 });
 
+test("workspace appearance preserves settings and protects the desktop revision", async (t) => {
+  const { request } = await fixture(t, { publicEntry: true });
+  assert.equal((await request(`/app/${spaceId}/settings`)).headers.get("location"), "/login");
+  const sprite = await request("/assets/workspace-icons.svg");
+  assert.equal(sprite.headers.get("content-type"), "image/svg+xml");
+  assert.match(await sprite.text(), /<symbol id="folder"[^>]*><svg[^>]*><path/);
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const api = `/api/spaces/${spaceId}`;
+  const page = await (
+    await request(api + `/records?view=settings&manifest=${manifest}`, { cookies: owner })
+  ).json();
+  assert.equal(page.records.length, 1);
+  const base = page.records[0];
+  assert.deepEqual(base.value, { look: { name: "검증 일지", color: "c4", icon: "briefcase" } });
+  assert.equal(base.rev, 0);
+  assert.doesNotMatch(JSON.stringify(page), /nudgeWeeks|updatedAt/);
+  const payload = {
+    name: "정리한 회사",
+    color: "c2",
+    icon: "folder",
+    editedAt: Date.now(),
+    opId: randomUUID(),
+    edit: base.edit,
+  };
+  const save = (body, account = owner, requestOrigin) =>
+    request(api + "/appearance", { payload: body, cookies: account, requestOrigin });
+  assert.equal((await save(payload, null)).status, 401);
+  assert.equal((await save(payload, owner, "https://foreign.invalid")).status, 403);
+  assert.equal((await save(payload, other)).status, 400);
+  assert.equal((await save({ ...payload, icon: "unknown" })).status, 400);
+  assert.equal((await save({ ...payload, name: "가".repeat(25) })).status, 400);
+  const saved = await (await save(payload)).json();
+  assert.equal(saved.record.rev, 1);
+  assert.deepEqual(saved.record.value.look, { name: payload.name, color: payload.color, icon: payload.icon });
+  assert.equal((await (await save(payload)).json()).record.rev, 1);
+  const conflict = await save({ ...payload, opId: randomUUID(), name: "이전 화면의 입력" });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(await conflict.json(), { error: "APPEARANCE_CONFLICT" });
+  const listed = await (await request("/api/spaces", { cookies: owner })).json();
+  assert.deepEqual(listed.spaces[0], { id: spaceId, ...saved.record.value.look });
+  const snapshot = await (await request(api + "/changes?view=settings&after=0", { cookies: owner })).json();
+  assert.deepEqual(snapshot.records[0].value, saved.record.value);
+});
+
 test("weekly summary writes use the desktop key and preserve AI fields across create, retry and conflict", async (t) => {
   const { request, summaryFromDesktop } = await fixture(t, { weeklyLayout: true });
   const login = async (address) => {
@@ -980,7 +1065,7 @@ test(
     }
     await other.setViewportSize({ width: 390, height: 844 });
     await other.getByRole("link", { name: "공간 목록", exact: true }).tap();
-    await other.getByRole("link", { name: "검증 일지" }).tap();
+    await other.getByRole("link", { name: "검증 일지", exact: true }).tap();
     await other.getByText("데스크탑 최신 기록").waitFor();
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 390);
     assert.deepEqual(await other.locator(".journal-nav a:visible").allTextContents(), [
@@ -1489,6 +1574,42 @@ test(
     await other.waitForURL(`**/app/${emptySpaceId}/day`);
     await other.getByText("이 날의 기록이 없습니다.", { exact: true }).waitFor();
     assert.equal(await other.getByText("모바일에서 바꾼 기록", { exact: true }).count(), 0);
+
+    await other.goto(origin + "/spaces");
+    await other.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
+    await other.getByRole("button", { name: "목록 순서", exact: true }).tap();
+    await other.getByRole("button", { name: "빈 검증 공간 위로", exact: true }).tap();
+    assert.match(await other.locator("#space-list li").first().textContent(), /빈 검증 공간/);
+    await other.reload();
+    await other.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
+    assert.match(await other.locator("#space-list li").first().textContent(), /빈 검증 공간/);
+    await other.getByRole("link", { name: "검증 일지 공간 설정", exact: true }).tap();
+    await other.getByRole("heading", { name: "공간 외형", exact: true }).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await other.setViewportSize({ width: 320, height: 844 });
+    const spaceName = other.getByRole("textbox", { name: "워크스페이스 이름" });
+    assert.equal(await spaceName.inputValue(), "검증 일지");
+    await spaceName.fill("프로젝트 공간");
+    await other.getByRole("combobox", { name: "색상" }).selectOption("c2");
+    await other.getByRole("combobox", { name: "아이콘" }).selectOption("folder");
+    const mark = other.locator("#appearance-mark");
+    assert.equal(await mark.getAttribute("data-work-color"), "c2");
+    await other.waitForFunction(() => document.querySelector("#appearance-mark svg").getBBox().width > 0);
+    await other.getByRole("button", { name: "저장", exact: true }).tap();
+    await other.getByText("공간 설정을 저장했습니다.", { exact: true }).waitFor();
+    assert.equal(await other.locator("#journal-name").textContent(), "프로젝트 공간");
+    await other.reload();
+    await other.getByRole("heading", { name: "공간 외형", exact: true }).waitFor();
+    assert.equal(await spaceName.inputValue(), "프로젝트 공간");
+    assert.equal(await other.locator("#journal-space-mark").getAttribute("data-icon"), "folder");
+    await other.locator("#journal-spaces").tap();
+    const pickerRows = spacesPicker.locator(".space-list li");
+    await pickerRows.first().getByRole("link", { name: "빈 검증 공간", exact: true }).waitFor();
+    assert.equal(await pickerRows.last().locator(".web-space-mark").getAttribute("data-icon"), "folder");
+    await other.getByRole("button", { name: "닫기", exact: true }).tap();
     await page.getByRole("button", { name: "로그아웃", exact: true }).tap();
     await page.waitForURL("**/login");
     await other.waitForURL("**/login");

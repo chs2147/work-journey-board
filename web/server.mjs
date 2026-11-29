@@ -10,6 +10,7 @@ import { createDevUpstream, WebError } from "./upstream.mjs";
 import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
 import { pageFor } from "./pages.mjs";
 import { createWorkspaceAccess, workspaceIdPattern, workspaceViews } from "./workspace.mjs";
+import { workspaceSprite } from "./.vercel/generated/workspace-look.mjs";
 
 const termsVersion = "web-dev-2026-11-27";
 const challengeAge = 60 * 60;
@@ -31,6 +32,8 @@ const assets = new Map(
     ["/assets/kanban.js", ["text/javascript; charset=utf-8", "./public/kanban.js"]],
     ["/assets/journal-export.js", ["text/javascript; charset=utf-8", "./public/journal-export.js"]],
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
+    ["/assets/space-display.js", ["text/javascript; charset=utf-8", "./public/space-display.js"]],
+    ["/assets/workspace-settings.js", ["text/javascript; charset=utf-8", "./public/workspace-settings.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -48,6 +51,7 @@ assets.set("/assets/workspace-palette.css", {
     .map(([key, { light }]) => `[data-work-color="${key}"]{--work-color:${light}}`)
     .join("\n"),
 });
+assets.set("/assets/workspace-icons.svg", { type: "image/svg+xml", body: workspaceSprite });
 const exportAssets = new Map([
   ["/assets/export-worker.js", "./.vercel/generated/export-worker.js"],
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
@@ -138,7 +142,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move|summary)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|text|move|summary|appearance)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -333,6 +337,7 @@ export function createWebHandler({
           const result = await withSession(key, async (session) => ({
             email: session.email,
             spaces: await upstream.list(session),
+            orderScope: workspaces.spaceOrderScope(session),
           }));
           return json(res, 200, result);
         }
@@ -387,9 +392,11 @@ export function createWebHandler({
           text: workspaces.saveEntry,
           move: workspaces.moveCard,
           summary: workspaces.saveSummary,
+          appearance: workspaces.saveAppearance,
         };
         if (space && Object.hasOwn(write, space[2])) {
-          const payload = await readJson(request, space[2] === "summary" ? 250000 : 30000);
+          const limit = { summary: 250000, appearance: 400000 };
+          const payload = await readJson(request, limit[space[2]] ?? 30000);
           const action = write[space[2]];
           const result = await withSession(key, (session) => action(session, space[1], payload));
           return json(res, 200, result);

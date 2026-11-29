@@ -11,7 +11,7 @@ function layout(title, content, { script = false, workspace = false, entry = fal
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/style.css">
   ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
-  ${script ? '<script src="/assets/app.js" defer></script>' : ""}
+  ${script ? '<script type="module" src="/assets/app.js"></script>' : ""}
 </head>
 <body${entry ? ' class="web-entry"' : ""}>
   ${
@@ -66,6 +66,7 @@ const viewTitles = {
   notes: "주간 메모",
   cabinet: "Cabi.NET",
   export: "내보내기",
+  settings: "워크스페이스 설정",
   more: "더 보기",
 };
 const viewIcons = {
@@ -92,7 +93,7 @@ export function pageFor(path, version, workspace) {
             <img src="/assets/icon.svg" alt="" width="29" height="29">
             <img class="journal-wordmark" src="/assets/wordmark.svg" alt="" width="148" height="30">
           </a>
-          <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
+          <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-space-mark" hidden></span><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
           <output class="journal-sync" id="journal-sync" aria-live="off">연결 중</output>
           <button type="button" class="quiet journal-refresh" id="journal-refresh" aria-label="새로고침" title="새로고침">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-1.6 5"/></svg>
@@ -113,10 +114,11 @@ export function pageFor(path, version, workspace) {
             ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet">Cabi.NET</a>` : ""}
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export">내보내기</a>` : ""}
             ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
+            ${view === "settings" ? `<a class="journal-tool-link" href="/app/${id}/day" data-view-link="day">데일리 보드</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
-            ["more", "export"].includes(view)
+            ["more", "export", "settings"].includes(view)
               ? ""
               : view === "search"
                 ? '<div class="secondary-filters"><label class="visually-hidden" for="journal-search">기록 검색</label><input type="search" id="journal-search" maxlength="100" autocomplete="off" placeholder="본문, 업무 또는 태그"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="search-period" aria-label="검색 기간"><option value="all">전체 기간</option><option value="week">선택한 주</option></select></div>'
@@ -131,6 +133,31 @@ export function pageFor(path, version, workspace) {
         <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
         <div class="journal-columns">
         <div id="journal-content" aria-busy="true"></div>
+        ${
+          view === "settings"
+            ? `<template id="workspace-settings-template">
+          <form class="workspace-appearance">
+            <div class="workspace-appearance-heading">
+              <span id="appearance-mark"></span>
+              <div><h2>공간 외형</h2><p id="appearance-preview"></p></div>
+            </div>
+            <fieldset>
+              <legend class="visually-hidden">공간 외형 설정</legend>
+              <label class="workspace-appearance-field">워크스페이스 이름<input name="name" type="text" required maxlength="${NAME_MAX}"></label>
+              <div class="workspace-appearance-fields">
+                <label class="workspace-appearance-field">색상<select name="color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+                <label class="workspace-appearance-field">아이콘<select name="icon">${iconOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+              </div>
+            </fieldset>
+            <div class="actions">
+              <button type="submit" class="primary">저장</button>
+              <button type="button" class="quiet" id="appearance-reload">서버 설정 불러오기</button>
+            </div>
+            <p id="appearance-status" class="status" role="status"></p>
+          </form>
+        </template>`
+            : ""
+        }
         <dialog id="record-dialog" class="record-dialog" aria-labelledby="record-heading">
         <div class="record-panel">
         <header class="record-panel-header"><h2 id="record-heading" tabindex="-1">기록 상세</h2><button type="button" class="quiet" id="record-close">닫기</button></header>
@@ -166,6 +193,7 @@ export function pageFor(path, version, workspace) {
             <p id="space-picker-status" role="status" class="status"></p>
             <ul id="space-picker-list" class="space-list"></ul>
             <a class="journal-tool-link" href="/spaces">온라인 워크스페이스</a>
+            <a class="journal-tool-link" href="/app/${id}/settings">공간 설정</a>
             <a class="journal-tool-link" href="/settings/account">계정 설정</a>
           </div>
         </dialog>
@@ -238,6 +266,7 @@ export function pageFor(path, version, workspace) {
         </div>
         <div class="actions">
           <a href="/settings/account" class="journal-tool-link">계정 설정</a>
+          <button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>목록 순서</button>
           <button id="logout" class="quiet" type="button">로그아웃</button>
         </div>
       </div>
@@ -319,3 +348,4 @@ function policyPage(title, version, content) {
     </main>`,
   );
 }
+import { colorOptions, iconOptions, NAME_MAX } from "./.vercel/generated/workspace-look.mjs";
