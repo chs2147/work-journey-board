@@ -30,6 +30,7 @@ const allowed = new Map([
       "text",
       "flagged",
       "flag_done_at",
+      "completion_was_flagged",
       "due_date",
       "start_time",
       "kanban_section_id",
@@ -60,7 +61,7 @@ const appearanceTokenLimit = 370_000;
 const maxSummary = 20_000;
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
-export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|export|settings|more";
+export const workspaceViews = "day|week|kanban|important|search|summary|notes|cabinet|export|settings|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
 
@@ -405,6 +406,46 @@ export function createWorkspaceAccess(upstream, secret) {
       const base = open(session, id, edit);
       if (base.value?.depth !== 0) throw invalid();
       const result = await upstream.moveCard(session, id, opId, base.key, base.rev, to);
+      if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
+      if (result.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
+    async setEntryState(session, id, payload) {
+      const { opId, action, edit, editedAt } = payload;
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !["mark-important", "clear-important", "complete", "reopen"].includes(action) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt
+      )
+        throw invalid();
+      const base = open(session, id, edit);
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      if (typeof base.value?.text !== "string" || ![0, 1].includes(base.value.depth)) throw invalid();
+      const done = !base.value.flagged && Boolean(base.value.flag_done_at);
+      if (done !== (action === "reopen")) throw invalid();
+      const changesCompletion = action === "complete" || action === "reopen";
+      let result;
+      if (changesCompletion && base.value.depth === 0) {
+        result = await upstream.moveCard(session, id, opId, base.key, base.rev, done ? "todo" : "done");
+      } else {
+        const updatedAt = new Date(Math.max(at, (Date.parse(base.value.updated_at) || 0) + 1)).toISOString();
+        const value = { ...base.value, updated_at: updatedAt };
+        if (action === "complete") {
+          value.completion_was_flagged = value.flagged ? 1 : 0;
+          value.flagged = 0;
+          value.flag_done_at = updatedAt;
+        } else if (action === "reopen") {
+          value.flagged = value.completion_was_flagged === 0 ? 0 : 1;
+          value.flag_done_at = null;
+        } else {
+          value.flagged = action === "mark-important" ? 1 : 0;
+          value.flag_done_at = null;
+        }
+        result = await upstream.pushEntry(session, id, opId, base.key, base.rev, value);
+      }
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };

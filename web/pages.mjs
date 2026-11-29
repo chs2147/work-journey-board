@@ -76,16 +76,18 @@ const views = {
   day: "오늘",
   week: "주간",
   kanban: "칸반",
+  important: "중요",
   search: "검색",
   summary: "요약",
   cabinet: "자료",
   more: "더 보기",
 };
-const secondary = ["search", "summary", "cabinet", "notes"];
+const secondary = ["important", "search", "summary", "cabinet", "notes"];
 const viewTitles = {
   day: "데일리 보드",
   week: "주간 보드",
   kanban: "칸반 보드",
+  important: "중요 업무",
   search: "기록 검색",
   summary: "주간 요약",
   notes: "주간 메모",
@@ -99,6 +101,7 @@ const viewIcons = {
   week: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11m6-11v11"/>',
   kanban:
     '<rect x="3" y="4" width="4" height="11"/><rect x="10" y="4" width="4" height="16"/><rect x="17" y="4" width="4" height="8"/>',
+  important: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/>',
   summary: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8m-8 4h5"/>',
   cabinet:
@@ -170,6 +173,7 @@ export function pageFor(path, version, workspace) {
         <section class="journal-body" aria-labelledby="journal-title">
         <div class="journal-toolbar">
           <div class="journal-title"><h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1>
+            ${["day", "week"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/important" data-view-link="important">중요 업무 <span id="important-count" class="important-count" hidden></span></a>` : ""}
             ${["week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary">주간 요약</a>` : ""}
             ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes">주간 메모</a>` : ""}
             ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
@@ -189,6 +193,7 @@ export function pageFor(path, version, workspace) {
                   : '<div class="journal-period"><button type="button" class="quiet period-step" id="period-prev" aria-label="이전 기간">‹</button><div class="period-picker"><span id="period-range" aria-hidden="true"></span><input type="date" id="journal-date" aria-label="기준일"></div><button type="button" class="quiet period-step" id="period-next" aria-label="다음 기간">›</button><button type="button" class="quiet" id="journal-today">오늘</button></div>'
           }
           ${view === "kanban" ? '<label for="board-period">표시 기간</label><select id="board-period"><option value="week">선택한 주</option><option value="all">전체 기간</option></select>' : ""}
+          ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
           ${view === "summary" ? '<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy">요약 복사</button><button type="button" class="quiet" id="journal-download">Markdown 다운로드</button></div>' : ""}
           ${["day", "week"].includes(view) ? '<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>' : ""}
           </div>

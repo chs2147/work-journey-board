@@ -848,7 +848,8 @@ body {
 }
 
 .kanban-card,
-.search-result {
+.search-result,
+.important-result {
   min-width: 0;
   padding: var(--sp-3);
   background: var(--surface-card);
@@ -906,10 +907,35 @@ body {
   margin-top: var(--sp-3);
 }
 
-.search-result .week-entry-control {
+:is(.search-result, .important-result) .week-entry-control {
   display: block;
   width: 100%;
   margin: var(--sp-1) 0 0;
+}
+
+.important-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.important-views button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--text-1);
+}
+
+.important-count {
+  margin-inline-start: var(--sp-1);
+  font-weight: var(--fw-bold);
+}
+
+.important-count[data-late="true"] {
+  color: var(--danger);
+}
+
+.important-group h2 {
+  margin: var(--sp-5) 0 var(--sp-3);
+  font-size: var(--fs-lg);
 }
 
 .search-result mark,
@@ -1115,6 +1141,7 @@ body {
 
 .record-panel-actions {
   gap: var(--sp-3);
+  flex-wrap: wrap;
 }
 
 .cell-add-entry {

@@ -71,7 +71,7 @@ export function createDevUpstream({ projectRef, publicKey, fetch, now = Date.now
     if (result.value?.error === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
     if (
       params.kanbanMove ||
-      ["weekly_summary", "app_meta", "category"].includes(params.changes?.[0]?.table)
+      ["weekly_summary", "app_meta", "category", "entry_item"].includes(params.changes?.[0]?.table)
     ) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
         throw new WebError("SPACE_LIMIT", 409);

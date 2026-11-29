@@ -50,6 +50,7 @@ await Promise.all(
   [
     ["export-worker.mjs", worker, "browser", "iife"],
     ["summary-data.mjs", ".vercel/generated/summary-data.js", "browser", "esm"],
+    ["../src/domain/important.ts", ".vercel/generated/important-data.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
     ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
   ].map(async ([entry, path, platform, format]) => {

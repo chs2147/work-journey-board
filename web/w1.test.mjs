@@ -190,7 +190,10 @@ if (!["127.0.0.1", "localhost"].includes(databaseUrl.hostname) || databaseUrl.pa
   throw new Error("Use the disposable local wj_web_test database");
 }
 
-async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAdmin = true } = {}) {
+async function fixture(
+  t,
+  { publicEntry = false, weeklyLayout = false, accountAdmin = true, importantItems = false } = {},
+) {
   const sent = [];
   let row = { ...entryFixture, text: "데스크탑 최신 기록" };
   let seq = 1;
@@ -198,6 +201,7 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
   const summaryChanges = new Map();
   const entryWrites = new Map();
   let loseEntryReply = false;
+  let loseStatusReply = false;
   let settingsChange;
   const creations = new Map();
   const deletedSpaces = new Set();
@@ -521,6 +525,34 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
                   value: { id: "category-a", name: "프로젝트", color: "c1", sort_order: 0 },
                 },
                 { table: "entry_item", key: itemKey, value: entryFixture },
+                ...(importantItems
+                  ? [
+                      {
+                        table: "entry_item",
+                        key: "37".repeat(32),
+                        value: {
+                          ...entryFixture,
+                          id: "overdue",
+                          text: "지난 마감 항목",
+                          date: oldDate,
+                          due_date: oldDate,
+                          flagged: 1,
+                        },
+                      },
+                      {
+                        table: "entry_item",
+                        key: "38".repeat(32),
+                        value: {
+                          ...entryFixture,
+                          id: "ordinary-done",
+                          text: "일반 완료 항목",
+                          seq: 2,
+                          completion_was_flagged: 0,
+                          flag_done_at: new Date().toISOString(),
+                        },
+                      },
+                    ]
+                  : []),
               ],
               more: true,
               next: ["entry_item", itemKey],
@@ -578,10 +610,28 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
               return Response.json({ applied: true, replayed: true });
             }
             if (kanbanMove.baseRev !== entrySeq) return Response.json({ applied: false });
-            assert.equal(kanbanMove.to, "done");
+            assert.ok(["done", "todo"].includes(kanbanMove.to));
             operations.set(opId, kanbanMove);
-            row = { ...row, flagged: 0, flag_done_at: new Date().toISOString(), kanban_section_id: null };
+            row =
+              kanbanMove.to === "done"
+                ? {
+                    ...row,
+                    flagged: 0,
+                    completion_was_flagged: row.flagged,
+                    flag_done_at: new Date().toISOString(),
+                    kanban_section_id: null,
+                  }
+                : {
+                    ...row,
+                    flagged: row.completion_was_flagged,
+                    flag_done_at: null,
+                    kanban_section_id: null,
+                  };
             entrySeq = ++seq;
+            if (loseStatusReply) {
+              loseStatusReply = false;
+              return Response.json({}, { status: 503 });
+            }
             return Response.json({ applied: true });
           }
           if (changes[0].table === "app_meta") {
@@ -657,6 +707,9 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false, accountAd
     loseNextEntryReply: () => {
       loseEntryReply = true;
     },
+    loseNextStatusReply: () => {
+      loseStatusReply = true;
+    },
     loseNextCreationReply: () => {
       loseCreationResponse = true;
     },
@@ -718,6 +771,7 @@ test("DEV requests stay invite-only and public failures have the same outcome", 
     "/",
     "/spaces",
     "/app/example/day",
+    `/app/${spaceId}/important`,
     "/settings/account",
     "/?profile=local-dev&sample=year",
   ]) {
@@ -1170,6 +1224,54 @@ test("record additions are scoped, atomic and replayed after a lost reply", asyn
       .value.start_date,
     "2025-12-29",
   );
+});
+
+test("record status writes preserve unrelated fields and restore the prior importance", async (t) => {
+  const { request, loseNextStatusReply } = await fixture(t);
+  const login = async (address) => {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  };
+  const owner = await login(email);
+  const other = await login(secondEmail);
+  const prefix = `/api/spaces/${spaceId}`;
+  const current = async () =>
+    (await (await request(prefix + "/changes?after=0", { cookies: owner })).json()).records.find(
+      ({ key }) => key === itemKey,
+    );
+  const set = (action, { edit }, opId = randomUUID()) => ({
+    action,
+    edit,
+    opId,
+    editedAt: new Date().toISOString(),
+  });
+  const marked = set("mark-important", await current());
+  assert.equal((await request(prefix + "/state", { payload: marked })).status, 401);
+  assert.equal((await request(prefix + "/state", { payload: marked, cookies: other })).status, 400);
+  assert.equal(
+    (await request(prefix + "/state", { payload: { ...marked, action: "other" }, cookies: owner })).status,
+    400,
+  );
+  assert.equal((await request(prefix + "/state", { payload: marked, cookies: owner })).status, 200);
+  assert.equal((await current()).value.flagged, 1);
+  assert.equal((await current()).value.kanban_section_id, "parking");
+  const completed = set("complete", await current());
+  loseNextStatusReply();
+  assert.equal((await request(prefix + "/state", { payload: completed, cookies: owner })).status, 503);
+  const afterLoss = (await current()).value;
+  assert.ok(afterLoss.flag_done_at);
+  assert.equal(afterLoss.completion_was_flagged, 1);
+  assert.equal((await request(prefix + "/state", { payload: completed, cookies: owner })).status, 200);
+  assert.equal((await current()).value.flag_done_at, afterLoss.flag_done_at);
+  assert.equal(
+    (await request(prefix + "/state", { payload: { ...marked, opId: randomUUID() }, cookies: owner })).status,
+    409,
+  );
+  const reopened = set("reopen", await current());
+  assert.equal((await request(prefix + "/state", { payload: reopened, cookies: owner })).status, 200);
+  assert.equal((await current()).value.flagged, 1);
+  assert.equal((await current()).value.flag_done_at, null);
+  assert.equal((await current()).value.text, "데스크탑 최신 기록");
 });
 
 test("empty online spaces use desktop publication and can safely retry a lost reply", async (t) => {
@@ -2071,5 +2173,64 @@ test(
     await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     await page.getByRole("heading", { name: "모바일 새 업무", exact: true }).waitFor();
+  },
+);
+
+test(
+  "Chromium uses responsive important groups and record status actions",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, loseNextStatusReply } = await fixture(t, { importantItems: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + `/app/${spaceId}/day?date=${fixtureDate}`);
+    const count = page.locator("#important-count");
+    await count.filter({ hasText: /^1$/ }).waitFor();
+    assert.equal(await count.getAttribute("data-late"), "true");
+    await page.getByRole("button", { name: /데스크탑 최신 기록/ }).tap();
+    const detail = page.getByRole("dialog", { name: "기록 상세" });
+    const mark = detail.getByRole("button", { name: "중요로 표시", exact: true });
+    const clear = detail.getByRole("button", { name: "중요 표시 해제", exact: true });
+    await mark.tap();
+    await clear.waitFor();
+    await clear.tap();
+    await mark.waitFor();
+    await mark.tap();
+    await clear.waitFor();
+    loseNextStatusReply();
+    const complete = detail.getByRole("button", { name: "완료", exact: true });
+    await complete.tap();
+    await detail.getByText(/저장을 확인하지 못했습니다/).waitFor();
+    await complete.tap();
+    await detail.getByRole("button", { name: "완료 취소", exact: true }).waitFor();
+    await detail.getByRole("button", { name: "닫기", exact: true }).tap();
+    await page.getByRole("link", { name: /중요 업무/ }).tap();
+    await page.getByRole("heading", { name: "마감 업무", exact: true }).waitFor();
+    await page.getByText(/마감 초과 \d+일/).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "이 주 완료 · 1", exact: true }).tap();
+    assert.equal(await page.getByText("일반 완료 항목", { exact: true }).count(), 0);
+    await page.getByRole("button", { name: /데스크탑 최신 기록/ }).tap();
+    assert.match(
+      await detail.getByRole("link", { name: "원래 날짜에서 열기" }).getAttribute("href"),
+      /\/day\?date=/,
+    );
+    await detail.getByRole("button", { name: "완료 취소", exact: true }).tap();
+    await clear.waitFor();
+    await detail.getByRole("button", { name: "닫기", exact: true }).tap();
+    await page.getByRole("button", { name: "진행 중 · 2", exact: true }).tap();
+    await page.getByRole("button", { name: /데스크탑 최신 기록/ }).waitFor();
   },
 );

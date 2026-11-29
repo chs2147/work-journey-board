@@ -60,6 +60,7 @@ const exportAssets = new Map([
   ["/assets/export-worker.js", "./.vercel/generated/export-worker.js"],
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
   ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],
+  ["/assets/important-data.js", "./.vercel/generated/important-data.js"],
 ]);
 
 function cookie(prefix, value = "", age = 0) {
@@ -146,7 +147,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|text|move|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|text|state|move|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -430,6 +431,7 @@ export function createWebHandler({
         const write = {
           entries: workspaces.createEntries,
           text: workspaces.saveEntry,
+          state: workspaces.setEntryState,
           move: workspaces.moveCard,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
