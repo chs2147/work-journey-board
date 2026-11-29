@@ -345,6 +345,127 @@ body {
   color: var(--text-1);
 }
 
+.export-form {
+  max-width: 64rem;
+}
+
+.export-form fieldset {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.export-settings,
+.export-dates:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--sp-4);
+}
+
+.export-dates:not([hidden]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin-top: var(--sp-3);
+}
+
+.export-card {
+  align-self: start;
+  min-width: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--sp-4);
+}
+
+.export-card h2 {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-lg);
+}
+
+.export-field {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.export-field input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font-size: max(16px, var(--fs-md));
+}
+
+.export-format,
+.export-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.export-form .export-options {
+  margin-top: var(--sp-4);
+}
+
+.export-options legend {
+  font-weight: 700;
+}
+
+.export-categories summary,
+.export-option {
+  min-height: 44px;
+  padding-block: var(--sp-2);
+  cursor: pointer;
+}
+
+.export-categories summary {
+  align-content: center;
+}
+
+.export-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.export-option :is(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.export-category-list {
+  max-height: 15rem;
+  overflow: auto;
+}
+
+.export-actions {
+  margin-top: var(--sp-4);
+}
+
+.export-actions button {
+  min-height: 44px;
+}
+
+.export-hint,
+.export-status {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.export-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.export-status:empty {
+  display: none;
+}
+
 .journal select,
 .record-editor textarea {
   min-height: 44px;
@@ -1179,6 +1300,15 @@ body {
     border-top: 1px solid var(--line);
     border-right: 0;
     padding-bottom: max(var(--sp-2), env(safe-area-inset-bottom));
+  }
+
+  .export-actions {
+    position: sticky;
+    z-index: 1;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    padding-block: var(--sp-3);
+    border-top: 1px solid var(--line);
+    background: var(--surface-card);
   }
 
   .journal-toolbar {

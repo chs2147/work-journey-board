@@ -1,5 +1,6 @@
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator */
 import { cabinetEntries, renderCabinet, renderMaterial, renderNotes } from "/assets/materials.js";
+import { mountJournalExport } from "/assets/journal-export.js";
 import {
   enableCardReordering,
   openKanbanPreferences,
@@ -14,7 +15,7 @@ const view = journal.dataset.view;
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || view === "search" || view === "cabinet";
 const selectionParam = view === "cabinet" ? "material" : "record";
-const library = ["notes", "cabinet"].includes(view);
+const projected = ["notes", "cabinet", "export"].includes(view);
 const base = "/api/spaces/" + id;
 const pick = (name) => document.getElementById(name);
 const status = pick("journal-status");
@@ -79,6 +80,7 @@ let selectedKanbanSection = "todo";
 let kanbanScope = null;
 let kanbanPreferences = openKanbanPreferences(kanbanScope);
 let spaceRequest = 0;
+let exportForm;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -180,6 +182,8 @@ async function showSpaces() {
 
 function reset() {
   generation++;
+  exportForm?.cancel();
+  exportForm = undefined;
   keys.clear();
   active = null;
   complete = false;
@@ -245,7 +249,7 @@ async function sync(steps, snapshot) {
   let more;
   do {
     const params = new URLSearchParams({ after: snapshot.cursor });
-    if (library) params.set("view", view);
+    if (projected) params.set("view", view);
     const page = await request("/changes?" + params);
     if (steps !== generation) return;
     apply(snapshot, page.records);
@@ -273,7 +277,7 @@ async function load(full = false) {
       let next;
       while (view !== "more") {
         const params = new URLSearchParams({ manifest: nextHeader.manifest });
-        if (library) params.set("view", view);
+        if (projected) params.set("view", view);
         if (next) {
           params.set("table", next[0]);
           params.set("key", next[1]);
@@ -824,16 +828,24 @@ function showSectionPeriod(key, title) {
 function render() {
   if (!complete || !active) return;
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
-  const items = records("entry_item")
-    .filter(({ value }) => typeof value.date === "string")
-    .sort(itemSort);
-  content.replaceChildren();
   content.className = `journal-${view}`;
   for (const link of journal.querySelectorAll("[data-view-link]")) {
     const target = new URL(link.href);
     target.searchParams.set("date", selectedDate());
     link.href = target.pathname + target.search;
   }
+  if (view === "export") {
+    exportForm ??= mountJournalExport(content, selectedDate(), () => ({
+      rows: [...keys.values()],
+      workspace: active.name,
+    }));
+    exportForm.updateCategories(categories);
+    return;
+  }
+  const items = records("entry_item")
+    .filter(({ value }) => typeof value.date === "string")
+    .sort(itemSort);
+  content.replaceChildren();
   if (view === "more") return renderMore();
   updateWorkFilter(categories);
   if (view === "cabinet") return showCabinet(categories);
@@ -884,6 +896,7 @@ function renderMore() {
   for (const [target, title] of [
     ["search", "검색"],
     ["summary", "주간 요약"],
+    ["export", "내보내기"],
     ["notes", "주간 메모"],
     ["cabinet", "Cabi.NET"],
     ["/spaces", "온라인 워크스페이스"],
@@ -1285,7 +1298,7 @@ if (hasRecordPanel) {
   updateLayout();
   new ResizeObserver(updateLayout).observe(content.closest(".journal-body"));
 }
-if (["search", "summary", "notes", "cabinet"].includes(view)) {
+if (["search", "summary", "notes", "cabinet", "export"].includes(view)) {
   const compactNav = matchMedia("(max-width: 1159px)");
   const more = journal.querySelector('.journal-nav [data-view-link="more"]');
   const updateCurrent = () => {

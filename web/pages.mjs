@@ -65,6 +65,7 @@ const viewTitles = {
   summary: "주간 요약",
   notes: "주간 메모",
   cabinet: "Cabi.NET",
+  export: "내보내기",
   more: "더 보기",
 };
 const viewIcons = {
@@ -110,10 +111,12 @@ export function pageFor(path, version, workspace) {
             ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes">주간 메모</a>` : ""}
             ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
             ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet">Cabi.NET</a>` : ""}
+            ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export">내보내기</a>` : ""}
+            ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
-            view === "more"
+            ["more", "export"].includes(view)
               ? ""
               : view === "search"
                 ? '<div class="secondary-filters"><label class="visually-hidden" for="journal-search">기록 검색</label><input type="search" id="journal-search" maxlength="100" autocomplete="off" placeholder="본문, 업무 또는 태그"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="search-period" aria-label="검색 기간"><option value="all">전체 기간</option><option value="week">선택한 주</option></select></div>'

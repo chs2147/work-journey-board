@@ -1,7 +1,7 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { WebError } from "./upstream.mjs";
-import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
+import { isLibraryView, libraryHas, noteImage, projectLibraryRecord, projectWeekMemo } from "./materials.mjs";
 
 const recordKey = /^[a-f0-9]{64}$/;
 const sequence = /^(0|[1-9][0-9]{0,17})$/;
@@ -32,9 +32,17 @@ const allowed = new Map([
     ],
   ],
 ]);
+const exportFields = new Map([
+  ...["category", "entry_item", "day_memo", "weekly_summary"].map((table) => [table, allowed.get(table)]),
+  ["category_period", ["category_id", "start_date", "end_date"]],
+  ["day_mark", ["date", "kind", "label"]],
+  ["week_note", null],
+  ["app_meta", null],
+]);
+const isProjection = (view) => view === "export" || isLibraryView(view);
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
-export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|more";
+export const workspaceViews = "day|week|kanban|search|summary|notes|cabinet|export|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
 
@@ -76,9 +84,17 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
-    const fields = allowed.get(record.table);
+    const exporting = view === "export";
+    const fields = (exporting ? exportFields : allowed).get(record.table);
     const settings = record.table === "app_meta";
-    if (view ? !libraryHas(view, record.table) : !fields && !settings) return null;
+    if (
+      exporting
+        ? !exportFields.has(record.table)
+        : view
+          ? !libraryHas(view, record.table)
+          : !fields && !settings
+    )
+      return null;
     const result = { key: record.key, table: record.table, value: null };
     if (record.value === null) return result;
     if (!record.value || typeof record.value !== "object" || Array.isArray(record.value))
@@ -90,21 +106,45 @@ export function createWorkspaceAccess(upstream, secret) {
       result.value = { id: imageId, weekId, token: seal(session, id, content, "/note-image") };
       return result;
     }
-    if (view && !fields) {
-      result.value = projectLibraryRecord(record.table, record.value);
-      return result;
-    }
     if (settings) {
       if (record.value.key !== "settings") return null;
-      let order;
+      let prefs;
       try {
-        order = JSON.parse(record.value.value).ui?.kanbanColumns?.order;
+        prefs = JSON.parse(record.value.value);
       } catch {
-        order = [];
+        prefs = null;
       }
+      if (exporting) {
+        const holiday = prefs?.holiday;
+        result.value = {
+          includeMemo: prefs?.summary?.includeMemo !== false,
+          holiday: {
+            krEnabled: holiday?.krEnabled !== false,
+            off: Array.isArray(holiday?.off) ? holiday.off.filter(validDueDate) : [],
+            company: Array.isArray(holiday?.company)
+              ? holiday.company
+                  .filter(
+                    (row) => row && typeof row.date === "string" && /^(?:\d{4}-)?\d{2}-\d{2}$/.test(row.date),
+                  )
+                  .map(({ date, name }) => ({
+                    date,
+                    name: typeof name === "string" ? name.slice(0, 40) : "",
+                  }))
+              : [],
+          },
+        };
+        return result;
+      }
+      const order = prefs?.ui?.kanbanColumns?.order;
       result.value = {
         order: Array.isArray(order) ? order.filter((x) => typeof x === "string").slice(0, 20) : [],
       };
+      return result;
+    }
+    if (view && !fields) {
+      result.value = exporting
+        ? projectWeekMemo(record.value)
+        : projectLibraryRecord(record.table, record.value);
       return result;
     }
     result.value = Object.fromEntries(
@@ -112,7 +152,7 @@ export function createWorkspaceAccess(upstream, secret) {
         .filter((field) => Object.hasOwn(record.value, field))
         .map((field) => [field, record.value[field]]),
     );
-    if (record.table === "entry_item" && Number.isSafeInteger(rev) && rev >= 0) {
+    if (!exporting && record.table === "entry_item" && Number.isSafeInteger(rev) && rev >= 0) {
       result.edit = seal(session, id, { key: record.key, value: record.value, rev });
     }
     return result;
@@ -157,7 +197,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const cursor = query.get("key");
       if (
         !recordKey.test(manifest) ||
-        (view !== null && !isLibraryView(view)) ||
+        (view !== null && !isProjection(view)) ||
         ((table !== null || cursor !== null) &&
           (table === null || !tableName.test(table) || !recordKey.test(cursor)))
       )
@@ -181,7 +221,7 @@ export function createWorkspaceAccess(upstream, secret) {
     async changes(session, id, query) {
       const view = query.get("view");
       const after = query.get("after");
-      if (!sequence.test(after) || (view !== null && !isLibraryView(view))) throw invalid();
+      if (!sequence.test(after) || (view !== null && !isProjection(view))) throw invalid();
       const page = await upstream.pull(session, id, after);
       if (
         !Array.isArray(page.changes) ||

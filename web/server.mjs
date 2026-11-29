@@ -29,6 +29,7 @@ const assets = new Map(
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
     ["/assets/kanban.js", ["text/javascript; charset=utf-8", "./public/kanban.js"]],
+    ["/assets/journal-export.js", ["text/javascript; charset=utf-8", "./public/journal-export.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -46,6 +47,10 @@ assets.set("/assets/workspace-palette.css", {
     .map(([key, { light }]) => `[data-work-color="${key}"]{--work-color:${light}}`)
     .join("\n"),
 });
+const exportAssets = new Map([
+  ["/assets/export-worker.js", "./.vercel/generated/export-worker.js"],
+  ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
+]);
 
 function cookie(prefix, value = "", age = 0) {
   return `${cookieNames[prefix]}=${value}; Max-Age=${age}; Path=/; Secure; HttpOnly; SameSite=Lax`;
@@ -294,7 +299,7 @@ export function createWebHandler({
     res.setHeader("x-robots-tag", "noindex, nofollow");
     res.setHeader(
       "content-security-policy",
-      "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );
     try {
       const { pathname: path, searchParams } = new URL(request.url, origin);
@@ -306,6 +311,11 @@ export function createWebHandler({
         if (asset) {
           res.writeHead(200, { "content-type": asset.type });
           return res.end(asset.body);
+        }
+        if (exportAssets.has(path)) {
+          const script = readFileSync(new URL(exportAssets.get(path), import.meta.url));
+          res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+          return res.end(script);
         }
         if (path === "/healthz") {
           return json(res, 200, {

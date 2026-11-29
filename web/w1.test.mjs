@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { chromium } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
 import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
 import { createDevUpstream } from "./upstream.mjs";
@@ -313,6 +314,11 @@ async function fixture(t, { publicEntry = false, weeklyLayout = false } = {}) {
                           table: "day_memo",
                           key: "2".repeat(64),
                           value: { date: otherFixtureDate, text: "운영 점검 메모" },
+                        },
+                        {
+                          table: "day_mark",
+                          key: "0".repeat(64),
+                          value: { date: otherFixtureDate, kind: "leave", label: null },
                         },
                         { table: "tag", key: "3".repeat(64), value: { id: "tag-b", name: "분기[점검]" } },
                         {
@@ -699,6 +705,17 @@ test("library views project authorized text and links without folder paths or do
     cabinet.records.some(({ edit }) => edit),
     false,
   );
+  assert.equal((await request(`/app/${spaceId}/export`)).headers.get("location"), "/login");
+  assert.equal((await request(path + "&view=export")).status, 401);
+  assert.equal((await request(path + "&view=export", { cookies: other })).status, 404);
+  const forExport = await (await request(path + "&view=export", { cookies: owner })).json();
+  const exportEntryPath = `/api/spaces/${spaceId}/records?manifest=${manifest}&view=export`;
+  const exportEntries = await (await request(exportEntryPath, { cookies: owner })).json();
+  assert.ok(exportEntries.records.some(({ table }) => table === "entry_item"));
+  assert.doesNotMatch(JSON.stringify(exportEntries), /unknown_field|"edit":/);
+  assert.equal(forExport.records.find(({ table }) => table === "day_mark").value.kind, "leave");
+  assert.match(forExport.records.find(({ key }) => key === noteKey).value.memo, /주간 검토 메모/);
+  assert.doesNotMatch(JSON.stringify(forExport), /fixture-private|note_asset|imageId|"edit":/);
   deny();
   assert.equal((await request(imagePath, { cookies: owner })).status, 404);
 });
@@ -831,6 +848,8 @@ test(
 
     for (const width of [320, 390, 599, 600, 768, 1023, 1024, 1280]) {
       await other.setViewportSize({ width, height: 844 });
+      const layout = width >= 1024 ? "wide" : width >= 768 ? "split" : "single";
+      await other.locator(`.journal[data-layout="${layout}"]`).waitFor();
       const stripe = other
         .locator(width >= 1024 ? ".week-grid .work-stripe" : ".week-work-group.work-stripe")
         .first();
@@ -1062,6 +1081,65 @@ test(
     const exportFile = await downloaded;
     assert.match(exportFile.suggestedFilename(), /^\d{4}-W\d{2}-summary\.md$/);
     assert.match(await readFile(await exportFile.path(), "utf8"), /프로젝트 · 모바일에서 바꾼 기록/);
+    await other.getByRole("link", { name: "내보내기", exact: true }).tap();
+    const downloadButton = other.getByRole("button", { name: "다운로드", exact: true });
+    await downloadButton.waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await other.setViewportSize({ width: 320, height: 844 });
+    const spreadsheet = other.waitForEvent("download");
+    await downloadButton.tap();
+    const xlsx = await spreadsheet;
+    assert.match(xlsx.suggestedFilename(), /^업무일지_검증 일지_\d{4}-W\d{2}\.xlsx$/);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(await xlsx.path());
+    assert.deepEqual(
+      workbook.worksheets.map((sheet) => sheet.name),
+      ["주간보고", "원장", "주간 요약"],
+    );
+    const cells = workbook.worksheets.map((sheet) =>
+      JSON.stringify(sheet.getRows(1, sheet.rowCount).map((row) => row.values)),
+    );
+    assert.match(cells[0], /연차/);
+    assert.match(cells[1], /시작 시각.*마감일/);
+    assert.match(cells[1], /모바일에서 바꾼 기록/);
+    assert.match(cells[2], /자동 집계/);
+    await other.getByRole("radio", { name: "Markdown (.md)" }).check();
+    await other.getByRole("combobox", { name: "기간", exact: true }).selectOption("custom");
+    await other.getByLabel("시작일").fill("2025-12-29");
+    await other.getByLabel("종료일").fill("2026-01-04");
+    const journalDownload = other.waitForEvent("download");
+    await downloadButton.tap();
+    const journalFile = await journalDownload;
+    assert.equal(journalFile.suggestedFilename(), "업무일지_검증 일지_2026-W01.md");
+    assert.match(await readFile(await journalFile.path(), "utf8"), /보관된 요약[\s\S]*주간 검토 메모/);
+    const workerRoute = "**/assets/export-worker.js";
+    await other.route(workerRoute, (route) => route.abort());
+    await downloadButton.tap();
+    await other.getByText("파일을 만들지 못했습니다.", { exact: false }).waitFor();
+    await other.unroute(workerRoute);
+    const { promise: paused, resolve: finishWorkerRequest } = Promise.withResolvers();
+    await other.route(workerRoute, async (route) => {
+      await paused;
+      await route.abort();
+    });
+    let cancelledDownload = false;
+    const onDownload = () => {
+      cancelledDownload = true;
+    };
+    other.on("download", onDownload);
+    try {
+      await downloadButton.tap();
+      await other.getByRole("button", { name: "취소", exact: true }).tap();
+      await other.getByText("내보내기를 취소했습니다.", { exact: true }).waitFor();
+    } finally {
+      finishWorkerRequest();
+      await other.unrouteAll({ behavior: "wait" });
+      other.off("download", onDownload);
+    }
+    assert.equal(cancelledDownload, false);
     await other.goto(`${origin}/app/${spaceId}/summary?date=2025-12-29`);
     await summary.getByText("수정본", { exact: true }).waitFor();
     await summary.getByText("보관된 요약", { exact: true }).waitFor();

@@ -11,5 +11,10 @@
   },
   "dependencies": {
     "postgres": "3.4.8"
+  },
+  "devDependencies": {
+    "date-fns": "4.4.0",
+    "esbuild": "0.25.12",
+    "exceljs": "4.4.0"
   }
 }

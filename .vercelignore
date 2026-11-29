@@ -10,8 +10,11 @@
 /site/guide/
 /site/shots/
 /src/*
+!/src/domain/
+!/src/export/
 !/src/shared/
 /src/shared/*
+!/src/shared/palette.ts
 !/src/shared/tokens.css
 !/src/shared/category-colors.json
 !/src/shared/fonts/
