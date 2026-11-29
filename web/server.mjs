@@ -38,6 +38,8 @@ const assets = new Map(
     ["/assets/delete-confirm.js", ["text/javascript; charset=utf-8", "./public/delete-confirm.js"]],
     ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
     ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
+    ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
+    ["/assets/tag-filter.js", ["text/javascript; charset=utf-8", "./public/tag-filter.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
@@ -62,6 +64,7 @@ const exportAssets = new Map([
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
   ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],
   ["/assets/important-data.js", "./.vercel/generated/important-data.js"],
+  ["/assets/tag-data.js", "./.vercel/generated/tag-data.js"],
 ]);
 
 function cookie(prefix, value = "", age = 0) {
@@ -148,7 +151,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|text|state|move|transfer|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|text|state|move|transfer|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -395,7 +398,7 @@ export function createWebHandler({
           const [, id, type] = space;
           const result = await withSession(key, (session) =>
             type === "header"
-              ? workspaces.open(session, id, searchParams.get("view") === "kanban")
+              ? workspaces.open(session, id, searchParams.get("view"))
               : workspaces[type](session, id, searchParams),
           );
           return json(res, 200, result);
@@ -431,6 +434,7 @@ export function createWebHandler({
           throw new WebError("ORIGIN_REQUIRED", 403);
         const write = {
           entries: workspaces.createEntries,
+          category: workspaces.saveCategory,
           text: workspaces.saveEntry,
           state: workspaces.setEntryState,
           transfer: workspaces.transferEntry,

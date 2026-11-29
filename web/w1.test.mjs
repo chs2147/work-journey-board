@@ -28,6 +28,14 @@ const code = "01234567";
 const manifest = "a".repeat(64);
 const itemKey = "b".repeat(64);
 const categoryKey = "c".repeat(64);
+const categoryFixture = {
+  id: "category-a",
+  name: "프로젝트",
+  color: "c1",
+  sort_order: 0,
+  nudge_snoozed_until: "2027-01-01",
+  created_at: "2026-01-01T00:00:00.000Z",
+};
 const appearanceKey = hash(["app_meta", ["settings"]]);
 const initialAppearance = { name: "검증 일지", color: "c4", icon: "briefcase", updatedAt: 1 };
 const initialPreferences = { workspace: initialAppearance, nudgeWeeks: 7 };
@@ -530,7 +538,7 @@ async function fixture(
                 {
                   table: "category",
                   key: categoryKey,
-                  value: { id: "category-a", name: "프로젝트", color: "c1", sort_order: 0 },
+                  value: categoryFixture,
                 },
                 { table: "entry_item", key: itemKey, value: entryFixture },
                 ...(importantItems
@@ -627,6 +635,12 @@ async function fixture(
               if (change.baseRev !== rev) return Response.json({ applied: false });
             }
             const records = changes.map(({ table, key, value, baseRev }) => {
+              if (key === categoryKey) {
+                assert.equal(value.id, categoryFixture.id);
+                assert.equal(value.created_at, categoryFixture.created_at);
+                assert.equal(value.nudge_snoozed_until, categoryFixture.nudge_snoozed_until);
+                assert.equal(value.sort_order, categoryFixture.sort_order);
+              }
               if (table === "entry_item") {
                 assert.equal(value.depth, 0);
                 assert.equal(value.flagged, 0);
@@ -2336,5 +2350,102 @@ test(
       true,
     );
     assert.notEqual(transferred[0].value.id, transferred[1].value.id);
+  },
+);
+
+test("category appearance uses the same record revision and preserves desktop metadata", async (t) => {
+  const { request } = await fixture(t);
+  const challenge = await request("/api/auth/code", { payload: { email, agreed: true, version } });
+  const owner = cookies(
+    await request("/api/auth/verify", { payload: { code }, cookies: cookies(challenge) }),
+  );
+  const prefix = `/api/spaces/${spaceId}`;
+  const { records } = await (
+    await request(prefix + "/records?manifest=" + manifest, { cookies: owner })
+  ).json();
+  const category = records.find(({ key }) => key === categoryKey);
+  assert.equal(category.value.nudge_snoozed_until, undefined);
+  const payload = {
+    edit: category.target,
+    name: "  온라인 업무  ",
+    color: "c4",
+    editedAt: new Date().toISOString(),
+    opId: randomUUID(),
+  };
+  assert.equal((await request(prefix + "/category", { payload })).status, 401);
+  assert.equal(
+    (await request(prefix + "/category", { cookies: owner, payload: { ...payload, color: "bad" } })).status,
+    400,
+  );
+  assert.deepEqual(await (await request(prefix + "/category", { cookies: owner, payload })).json(), {
+    saved: true,
+  });
+  assert.equal((await request(prefix + "/category", { cookies: owner, payload })).status, 200);
+  assert.equal(
+    (await request(prefix + "/category", { cookies: owner, payload: { ...payload, opId: randomUUID() } }))
+      .status,
+    409,
+  );
+  const synced = await (await request(prefix + "/changes?after=0", { cookies: owner })).json();
+  assert.deepEqual(synced.records.find(({ key }) => key === categoryKey).value, {
+    id: categoryFixture.id,
+    name: "온라인 업무",
+    color: "c4",
+    sort_order: 0,
+  });
+});
+
+test(
+  "Chromium remembers tag filters and edits shared category appearance",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    const week = origin + `/app/${spaceId}/week?date=${fixtureDate}`;
+    await page.goto(week);
+    const table = page.getByRole("table", { name: "업무와 요일별 주간 기록" });
+    await table.getByRole("rowheader", { name: "프로젝트", exact: true }).waitFor();
+    const tagControl = page.locator("#journal-tag-filter");
+    await tagControl.locator("summary").tap();
+    await page.getByRole("checkbox", { name: "분기[점검]", exact: true }).check();
+    assert.equal(await table.getByRole("rowheader", { name: "프로젝트", exact: true }).count(), 0);
+    await table.getByRole("rowheader", { name: "운영", exact: true }).waitFor();
+    await page.getByRole("checkbox", { name: "태그 없음", exact: true }).check();
+    await table.getByRole("rowheader", { name: "프로젝트", exact: true }).waitFor();
+    await page.getByRole("checkbox", { name: "태그 없음", exact: true }).uncheck();
+    await page.reload();
+    await tagControl
+      .locator("summary")
+      .filter({ hasText: /태그 필터 · 1/ })
+      .waitFor();
+    assert.equal(await table.getByRole("rowheader", { name: "프로젝트", exact: true }).count(), 0);
+    await tagControl.locator("summary").tap();
+    await page.getByRole("button", { name: "태그 필터 해제", exact: true }).tap();
+    await table.getByRole("rowheader", { name: "프로젝트", exact: true }).waitFor();
+
+    await page.getByRole("button", { name: "업무 설정", exact: true }).tap();
+    const settings = page.getByRole("dialog", { name: "업무 설정", exact: true });
+    await settings.getByLabel("편집할 업무").selectOption("category-a");
+    await settings.getByLabel("업무 이름").fill("온라인 프로젝트");
+    await settings.getByLabel("업무 색상").selectOption("c7");
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await settings.getByRole("button", { name: "저장", exact: true }).tap();
+    const updated = table.getByRole("rowheader", { name: "온라인 프로젝트", exact: true });
+    await updated.waitFor();
+    assert.equal(await updated.getAttribute("data-work-color"), "c7");
+    await page.reload();
+    await updated.waitFor();
   },
 );

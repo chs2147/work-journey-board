@@ -31,3 +31,4 @@ export const workspaceSprite =
     (icon) => `<symbol id="${icon}" viewBox="0 0 24 24">${WorkspaceGlyph({ icon, size: 24 })}</symbol>`,
   ).join("") +
   "</svg>";
+export { normalizeCategoryName } from "../src/domain/categories.ts";

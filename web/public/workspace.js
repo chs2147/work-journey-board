@@ -12,6 +12,8 @@ import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
+import { mountCategorySettings } from "/assets/category-settings.js";
+import { mountTagFilter } from "/assets/tag-filter.js";
 import { groupImportant, importantBadge } from "/assets/important-data.js";
 import {
   enableCardReordering,
@@ -55,6 +57,9 @@ const startTimeInput = pick("record-start-time");
 const dueDateInput = pick("record-due-date");
 const timingButtons = [...editor.querySelectorAll("[data-clear-field]")];
 const entryDialog = pick("quick-entry");
+const categoryDialog = pick("category-settings");
+const categoryButton = pick("journal-category-settings");
+const tagDetails = pick("journal-tag-filter");
 const transferDialog = pick("entry-transfer");
 const importantCount = pick("important-count");
 const pendingImportant = pick("important-pending");
@@ -222,6 +227,9 @@ function reset() {
   workspaceSettings = undefined;
   quickEntry?.reset();
   entryTransfer?.reset();
+  categorySettings?.reset();
+  tagFilter?.update(undefined, [], []);
+  if (tagDetails) tagDetails.open = false;
   keys.clear();
   active = null;
   complete = false;
@@ -323,7 +331,9 @@ async function loadSnapshot(full) {
   } else status.textContent = "";
   try {
     if (fromBeginning) {
-      nextHeader = await request(view === "kanban" ? "/header?view=kanban" : "/header");
+      nextHeader = await request(
+        view === "kanban" ? "/header?view=kanban" : tagDetails ? "/header?view=board" : "/header",
+      );
       if (started !== generation) return;
       let next;
       while (view !== "more") {
@@ -383,6 +393,32 @@ async function loadSnapshot(full) {
 function records(table) {
   return [...keys.values()].filter((row) => row.table === table);
 }
+
+const tagFilter = tagDetails && mountTagFilter(tagDetails, render);
+const categorySettings =
+  categoryDialog &&
+  mountCategorySettings(categoryDialog, {
+    categories: () =>
+      records("category").sort(
+        (a, b) => a.value.sort_order - b.value.sort_order || a.value.name.localeCompare(b.value.name, "ko"),
+      ),
+    send: (payload) => request("/category", payload),
+    reload: reloadWorkspace,
+    recover,
+    saved: async () => {
+      await loadJob;
+      dirty = true;
+      if (await load()) {
+        status.textContent = "업무 설정을 저장했습니다.";
+        categoryButton.focus();
+      }
+    },
+  });
+categoryButton?.addEventListener("click", () => {
+  if (!canLeaveRecord() || loading) return;
+  discardPanelSelection();
+  categorySettings.open();
+});
 
 function transferSource(key) {
   const item = keys.get("entry_item:" + key);
@@ -721,7 +757,15 @@ function renderDayList(week, groups, memoText) {
     for (const item of items) section.append(recordControl(item));
     list.append(section);
   }
-  if (!entries.length) list.append(element("p", "이 날의 기록이 없습니다.", "week-empty"));
+  if (!entries.length) {
+    list.append(
+      element(
+        "p",
+        tagFilter?.active ? "선택한 태그의 기록이 없습니다." : "이 날의 기록이 없습니다.",
+        "week-empty",
+      ),
+    );
+  }
   if (memoText) {
     const memo = element("section", "", "week-memo");
     memo.append(element("h2", "데일리 메모"), element("p", memoText, "summary-text"));
@@ -1125,6 +1169,7 @@ function render() {
   if (!complete || !active) return;
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
   if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
+  if (categoryButton) categoryButton.hidden = active.schema !== 20 || !categories.size;
   content.className = `journal-${view}`;
   for (const link of journal.querySelectorAll("[data-view-link]")) {
     const target = new URL(link.href);
@@ -1245,11 +1290,26 @@ function render() {
     return;
   }
 
-  const weekly = items.filter(({ value }) => inWeek(value.date));
+  if (tagFilter) {
+    const tags = records("tag")
+      .map(({ value }) => value)
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name, "ko"));
+    tagFilter.update(
+      active.tagFilterScope,
+      tags,
+      records("category_tag").map(({ value }) => value),
+    );
+  }
+  const weekly = items.filter(
+    ({ value }) => inWeek(value.date) && (tagFilter?.matches(value.category_id) ?? true),
+  );
   const memos = new Map(records("day_memo").map(({ value }) => [value.date, value.text]));
   const groups = groupByWork(weekly, categories);
-  if (view === "week" && journal.dataset.layout === "wide") renderWeekGrid(week, groups, memos);
-  else renderDayList(week, groups, memos.get(date));
+  if (view === "week" && journal.dataset.layout === "wide") {
+    renderWeekGrid(week, groups, memos);
+    if (tagFilter?.active && !groups.length)
+      content.append(element("p", "선택한 태그의 기록이 없습니다.", "week-empty"));
+  } else renderDayList(week, groups, memos.get(date));
   renderRecordPanel(categories);
 }
 

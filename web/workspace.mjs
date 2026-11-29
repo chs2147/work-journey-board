@@ -3,7 +3,14 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { WebError } from "./upstream.mjs";
 import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
 import { isSummaryWeek, weekMemoText } from "./.vercel/generated/note-text.mjs";
-import { cleanName, isColor, isIcon, NAME_MAX, workspaceLook } from "./.vercel/generated/workspace-look.mjs";
+import {
+  cleanName,
+  isColor,
+  isIcon,
+  NAME_MAX,
+  normalizeCategoryName,
+  workspaceLook,
+} from "./.vercel/generated/workspace-look.mjs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 
 const recordKey = /^[a-f0-9]{64}$/;
@@ -14,7 +21,7 @@ const startTimePattern = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
 const allowed = new Map([
   ["category", ["id", "name", "color", "sort_order"]],
   ["category_period", ["category_id", "start_date", "end_date"]],
-  ["tag", ["id", "name"]],
+  ["tag", ["id", "name", "sort_order"]],
   ["category_tag", ["category_id", "tag_id"]],
   ["kanban_section", ["id", "name", "color", "sort_order"]],
   ["day_memo", ["date", "text"]],
@@ -333,16 +340,21 @@ export function createWorkspaceAccess(upstream, secret) {
       const response = await upstream.readAsset(session, id, asset.objectId, signal);
       return { ...asset, response };
     },
-    async open(session, id, kanban = false) {
+    async open(session, id, view) {
       const info = await header(session, id);
       const spaces = await upstream.list(session);
       const space = spaces.find((s) => s.id === id);
       if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
       const result = { ...info, name: space.name, color: space.color, icon: space.icon };
       if (upstream.entryTransferEnabled && info.schema === 20) result.canTransferEntries = true;
-      if (kanban) {
+      if (view === "kanban") {
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))
+          .digest("hex");
+      }
+      if (view === "board") {
+        result.tagFilterScope = createHmac("sha256", preferencesKey)
+          .update(context(session, id, "/board-tags"))
           .digest("hex");
       }
       return result;
@@ -494,6 +506,40 @@ export function createWorkspaceAccess(upstream, secret) {
       }
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
+    async saveCategory(session, id, payload) {
+      const { opId, edit, name, color, editedAt } = payload;
+      const normal = typeof name === "string" && normalizeCategoryName(name);
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !normal ||
+        /\p{Cc}/u.test(normal) ||
+        !isColor(color) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt
+      )
+        throw invalid();
+      const base = open(session, id, edit, entryCategoryPurpose);
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const change = {
+        table: "category",
+        key: base.key,
+        baseRev: base.rev,
+        value: {
+          ...base.value,
+          name: normal,
+          color,
+          updated_at: new Date(Math.max(at, (Date.parse(base.value.updated_at) || 0) + 1)).toISOString(),
+        },
+      };
+      const result = await upstream.pushChanges(session, id, opId, [change]);
+      if (result.applied === false) throw new WebError("CATEGORY_CONFLICT", 409);
+      const revision = result.records?.find(({ key }) => key === base.key)?.rev;
+      if (result.applied !== true || !Number.isSafeInteger(revision) || revision <= base.rev)
+        throw invalidUpstream();
       return { saved: true };
     },
     async createEntries(session, id, payload) {

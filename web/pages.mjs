@@ -164,6 +164,29 @@ function entryTransferDialog() {
   </dialog>`;
 }
 
+function categoryDialog() {
+  return `<dialog id="category-settings" class="record-dialog" aria-labelledby="category-settings-title">
+    <header class="record-panel-header"><h2 id="category-settings-title">업무 설정</h2></header>
+    <form class="record-editor">
+      <label for="category-choice">편집할 업무</label>
+      <select id="category-choice" required></select>
+      <fieldset hidden>
+        <legend class="visually-hidden">이름과 색상</legend>
+        <label for="category-name">업무 이름</label>
+        <input id="category-name" maxlength="40" required>
+        <label for="category-color">업무 색상</label>
+        <select id="category-color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
+      </fieldset>
+      <p class="status" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary">저장</button>
+        <button type="button" class="quiet" id="category-refresh" hidden>최신 업무 불러오기</button>
+        <button type="button" class="quiet" id="category-cancel">닫기</button>
+      </div>
+    </form>
+  </dialog>`;
+}
+
 export function pageFor(path, version, workspace) {
   if (workspace) {
     const [, id, view] = workspace;
@@ -213,7 +236,17 @@ export function pageFor(path, version, workspace) {
           ${view === "kanban" ? '<label for="board-period">표시 기간</label><select id="board-period"><option value="week">선택한 주</option><option value="all">전체 기간</option></select>' : ""}
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
           ${view === "summary" ? '<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy">요약 복사</button><button type="button" class="quiet" id="journal-download">Markdown 다운로드</button></div>' : ""}
-          ${["day", "week"].includes(view) ? '<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>' : ""}
+          ${
+            ["day", "week"].includes(view)
+              ? `<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>
+          <button type="button" class="quiet" id="journal-category-settings" hidden>업무 설정</button>
+          <details id="journal-tag-filter" class="journal-tag-filter">
+            <summary class="journal-tool-link">태그 필터</summary>
+            <div class="tag-filter-options" role="group" aria-label="태그 필터"></div>
+            <button type="button" class="quiet tag-filter-clear" hidden>태그 필터 해제</button>
+          </details>`
+              : ""
+          }
           </div>
         </div>
         <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
@@ -267,7 +300,7 @@ export function pageFor(path, version, workspace) {
         </div>
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
-        ${["day", "week"].includes(view) ? quickEntryDialog() : ""}
+        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() : ""}
         ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>

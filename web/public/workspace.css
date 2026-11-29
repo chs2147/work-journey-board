@@ -1171,6 +1171,59 @@ body {
   overflow-wrap: anywhere;
 }
 
+#category-settings fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--sp-2);
+  border: 0;
+}
+
+#category-settings :is(p, .actions) {
+  margin: 0;
+}
+
+#category-settings .actions {
+  flex-wrap: wrap;
+}
+
+.journal-tag-filter {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.journal-tag-filter summary {
+  cursor: pointer;
+}
+
+.tag-filter-options {
+  display: flex;
+  max-height: 15rem;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  overflow: auto;
+  margin-block: var(--sp-2);
+}
+
+.tag-filter-options label {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-inline: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.tag-filter-options input {
+  width: 1rem;
+  height: 1rem;
+  min-height: unset;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .record-panel-actions:empty {
   display: none;
 }
