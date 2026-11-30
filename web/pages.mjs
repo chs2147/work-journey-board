@@ -230,6 +230,27 @@ function entryBulkDialog(kanban = false) {
   </dialog>`;
 }
 
+function dayMarkDialog() {
+  return `<dialog id="day-mark-dialog" class="record-dialog" aria-labelledby="day-mark-title">
+    <header class="record-panel-header">
+      <h2 id="day-mark-title" tabindex="-1">휴가 설정</h2>
+      <button type="button" class="quiet" id="day-mark-close">닫기</button>
+    </header>
+    <form class="record-editor day-mark-editor">
+      <p class="record-meta" id="day-mark-date"></p>
+      <p class="record-meta" id="day-mark-current"></p>
+      <label>날짜 표시<select id="day-mark-kind"></select></label>
+      <label id="day-mark-reason-row" hidden>기타 휴가 사유<input id="day-mark-reason" autocomplete="off" placeholder="선택 입력"></label>
+      <p class="record-meta" id="day-mark-holiday-note" hidden></p>
+      <p class="status" role="status" id="day-mark-status"></p>
+      <div class="actions">
+        <button type="submit" class="primary">저장</button>
+        <button type="button" class="quiet" id="day-mark-refresh" hidden>최신 표시 불러오기</button>
+      </div>
+    </form>
+  </dialog>`;
+}
+
 function kanbanDialogs() {
   return `<dialog id="kanban-sections" class="record-dialog" aria-labelledby="kanban-sections-title">
     <header class="record-panel-header"><h2 id="kanban-sections-title" tabindex="-1">섹션 관리</h2>
@@ -417,6 +438,10 @@ export function pageFor(path, version, workspace) {
             ["day", "week"].includes(view)
               ? `<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>
           <button type="button" class="quiet" id="journal-category-settings" hidden>업무 설정</button>
+          <div class="day-mark-tools" id="journal-day-mark-tools" hidden>
+            <span id="journal-day-mark" class="day-mark-label" hidden></span>
+            <button type="button" class="quiet" id="journal-edit-day-mark" hidden>휴가 설정</button>
+          </div>
           ${view === "day" ? '<button type="button" class="quiet" id="journal-recorded-only" aria-pressed="false" hidden>기록 있는 업무만</button>' : ""}
           <details id="journal-tag-filter" class="journal-tag-filter">
             <summary class="journal-tool-link">태그 필터</summary>
@@ -488,7 +513,7 @@ export function pageFor(path, version, workspace) {
         </div>
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
-        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() + entryStructureDialog() + entryBulkDialog() : ""}
+        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() + entryStructureDialog() + entryBulkDialog() + dayMarkDialog() : ""}
         ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>

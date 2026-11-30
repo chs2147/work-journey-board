@@ -1,6 +1,6 @@
 import { visibleCategories } from "../src/domain/categories";
 import { isDayMarkKind } from "../src/domain/dayMark";
-import { resolveHolidays } from "../src/domain/holidaysKr";
+import { calendarMarks } from "./calendar-data.mjs";
 import { docFromDayMemos, noteToText } from "../src/domain/note";
 import { weekIdOf, weekRange } from "../src/domain/week";
 
@@ -49,7 +49,6 @@ export function journalData(rows) {
   const memos = new Map(table("week_note").map((row) => [row.week_id, row.memo]));
   const summaries = new Map(table("weekly_summary").map((row) => [row.week_id, row]));
   const settings = table("app_meta")[0];
-  const holiday = settings?.holiday ?? { krEnabled: true, company: [], off: [] };
   const colors = Object.fromEntries(categories.map(({ id, color }) => [id, color]));
   function week(weekId) {
     const { start, end } = weekRange(weekId);
@@ -62,13 +61,7 @@ export function journalData(rows) {
       new Set(records.map((row) => row.categoryId)),
     );
     const saved = summaries.get(weekId);
-    const dayMarks = new Map(
-      Object.entries(resolveHolidays(start, end, holiday)).map(([date, { name }]) => [
-        date,
-        { date, kind: "holiday", label: name },
-      ]),
-    );
-    for (const mark of marks.get(weekId) ?? []) dayMarks.set(mark.date, mark);
+    const dayMarks = calendarMarks(start, end, settings?.holiday, marks.get(weekId) ?? []);
     const legacyMemos = Object.fromEntries(
       (oldMemos.get(weekId) ?? []).map(({ date, text }) => [date, text]),
     );

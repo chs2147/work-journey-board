@@ -50,6 +50,8 @@ export interface ExportOptions {
   weekly: boolean;
   ledger: boolean;
   summary?: { includeMemo: boolean };
+  /** 날짜 표시만 있는 주와 주말도 포함 */
+  includeMarkOnlyDays?: boolean;
   /** 메모 보드 시트(최신 주가 위) + 메모가 없는 주. 없으면 시트를 만들지 않는다 */
   snapshots?: { images: ExportSnapshot[]; noMemo: WeekId[] };
   appVersion: string;
@@ -84,16 +86,18 @@ export function cellText(items: SummaryItem[]): string {
 const hasText = (s: string | undefined) => (s ?? "").trim() !== "";
 
 /** 그 주 그 요일에 업무 항목이 있는가(주간 메모는 요일이 없어 토·일 열을 만들지 않는다) */
-function dayHasRecord(input: SummaryInput, date: DateStr): boolean {
+function dayHasContent(input: SummaryInput, date: DateStr, includeMarkOnlyDays: boolean): boolean {
+  if (includeMarkOnlyDays && input.dayMarks?.some((mark) => mark.date === date)) return true;
   const visible = new Set(input.categories.map((c) => c.id));
   return input.items.some((it) => it.date === date && visible.has(it.categoryId) && hasText(it.text));
 }
 
 /** 주간보고 시트의 요일 열: 월~금 + (범위 안 어느 주라도 기록이 있으면) 토·일 */
-export function sheetDays(weeks: ExportWeek[]): number[] {
+export function sheetDays(weeks: ExportWeek[], includeMarkOnlyDays = false): number[] {
   const days = [0, 1, 2, 3, 4];
   for (const d of [5, 6]) {
-    if (weeks.some((w) => dayHasRecord(w.input, weekDays(w.input.weekId)[d]!))) days.push(d);
+    if (weeks.some((w) => dayHasContent(w.input, weekDays(w.input.weekId)[d]!, includeMarkOnlyDays)))
+      days.push(d);
   }
   return days;
 }
@@ -110,8 +114,8 @@ function setFont(cell: Cell, extra: Partial<import("exceljs").Font> = {}) {
   cell.font = { name: FONT, size: FONT_SIZE, ...extra };
 }
 
-function writeWeeklySheet(ws: Worksheet, weeks: ExportWeek[]) {
-  const days = sheetDays(weeks);
+function writeWeeklySheet(ws: Worksheet, weeks: ExportWeek[], includeMarkOnlyDays: boolean) {
+  const days = sheetDays(weeks, includeMarkOnlyDays);
   const colOfDay = new Map(days.map((d, i) => [d, i + 2]));
   const widths = [WIDTH.category, ...days.map((d) => (d < 5 ? WIDTH.weekday : WIDTH.weekend))];
   ws.columns = widths.map((width) => ({ width }));
@@ -122,7 +126,7 @@ function writeWeeklySheet(ws: Worksheet, weeks: ExportWeek[]) {
   for (const w of weeks) {
     const dates = weekDays(w.input.weekId);
     // 블록의 요일 열: 월~금 + 그 주에 기록이 있는 토·일만(머리·칸·테두리)
-    const blockDays = days.filter((d) => d < 5 || dayHasRecord(w.input, dates[d]!));
+    const blockDays = days.filter((d) => d < 5 || dayHasContent(w.input, dates[d]!, includeMarkOnlyDays));
     const blockCols = blockDays.map((d) => colOfDay.get(d)!);
     const last = blockCols.at(-1)!;
     const border = (cell: Cell) => (cell.border = { top: thin, left: thin, bottom: thin, right: thin });
@@ -396,7 +400,12 @@ function summaryChunks(text: string): { text: string; lines: number }[] {
   return chunks;
 }
 
-function writeSummarySheet(ws: Worksheet, weeks: ExportWeek[], includeMemo: boolean) {
+function writeSummarySheet(
+  ws: Worksheet,
+  weeks: ExportWeek[],
+  includeMemo: boolean,
+  includeMarkOnlyDays: boolean,
+) {
   ws.views = [{ state: "frozen", ySplit: 1 }];
   ws.columns = [{ width: 16 }, { width: 28 }, { width: 16 }, { width: 72 }];
   const heading = ws.addRow(["주차", "기간", "요약 종류", "요약 내용"]);
@@ -406,7 +415,10 @@ function writeSummarySheet(ws: Worksheet, weeks: ExportWeek[], includeMemo: bool
   );
   for (const w of [...weeks].sort((a, b) => a.input.weekId.localeCompare(b.input.weekId))) {
     const version = finalVersion(w.summary);
-    const empty = !w.input.items.some((item) => item.text.trim()) && !(includeMemo && w.input.memo.trim());
+    const empty =
+      !w.input.items.some((item) => item.text.trim()) &&
+      !(includeMemo && w.input.memo.trim()) &&
+      !(includeMarkOnlyDays && w.input.dayMarks?.length);
     const kind = version === "edited" ? "수정본" : version === "ai" ? "AI본" : empty ? "—" : "자동 집계";
     const text =
       version === "edited"
@@ -456,7 +468,7 @@ export async function buildWorkbook(
   };
   if (opt.weekly) {
     const ws = wb.addWorksheet("주간보고", { pageSetup: page, headerFooter: { oddFooter: footer } });
-    writeWeeklySheet(ws, weeks);
+    writeWeeklySheet(ws, weeks, opt.includeMarkOnlyDays === true);
   }
   if (opt.ledger) {
     const ws = wb.addWorksheet("원장", { pageSetup: page, headerFooter: { oddFooter: footer } });
@@ -464,7 +476,7 @@ export async function buildWorkbook(
   }
   if (opt.summary) {
     const ws = wb.addWorksheet("주간 요약", { pageSetup: page, headerFooter: { oddFooter: footer } });
-    writeSummarySheet(ws, weeks, opt.summary.includeMemo);
+    writeSummarySheet(ws, weeks, opt.summary.includeMemo, opt.includeMarkOnlyDays === true);
   }
   if (opt.snapshots) {
     const ws = wb.addWorksheet(SNAPSHOT_SHEET, {

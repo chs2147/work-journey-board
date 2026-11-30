@@ -35,13 +35,20 @@ import {
 const journal = document.querySelector("#journal");
 const id = journal.dataset.id;
 const view = journal.dataset.view;
+const hasCalendar = view === "day" || view === "week";
+const calendar = hasCalendar ? await import("/assets/calendar-data.js") : null;
+const dayMarkUi = hasCalendar ? await import("/assets/day-mark.js") : null;
 const kanbanRules = view === "kanban" ? await import("/assets/kanban-data.js") : null;
 const kanbanTools = view === "kanban" ? await import("/assets/kanban-tools.js") : null;
 const sectionWorkColors = { violet: "c7", amber: "c4", teal: "c3", rose: "c5" };
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || ["important", "search", "cabinet"].includes(view);
 const selectionParam = view === "cabinet" ? "material" : "record";
-const projected = ["notes", "cabinet", "export", "summary", "settings", "kanban"].includes(view);
+const projection = hasCalendar
+  ? "board"
+  : ["notes", "cabinet", "export", "summary", "settings", "kanban"].includes(view)
+    ? view
+    : null;
 const mountWeeklySummary =
   view === "summary" ? (await import("/assets/weekly-summary.js")).mountWeeklySummary : null;
 const base = "/api/spaces/" + id;
@@ -77,6 +84,8 @@ const transferDialog = pick("entry-transfer");
 const structureDialog = pick("entry-structure");
 const bulkDialog = pick("entry-bulk");
 const boardRetry = pick("journal-board-retry");
+const dayMarkButton = pick("journal-edit-day-mark");
+const dayMarkDialog = pick("day-mark-dialog");
 const manageKanbanButton = pick("kanban-manage");
 const kanbanBulkButton = pick("kanban-bulk");
 const kanbanMoveRetry = pick("kanban-move-retry");
@@ -262,6 +271,7 @@ function reset() {
   entryTransfer?.reset();
   entryStructure?.reset();
   entryBulk?.reset();
+  dayMarkEditor?.reset();
   boardDrag?.reset();
   kanbanSections?.reset();
   kanbanAdd?.reset();
@@ -338,7 +348,7 @@ async function sync(steps, snapshot) {
   let more;
   do {
     const params = new URLSearchParams({ after: snapshot.cursor });
-    if (projected) params.set("view", view);
+    if (projection) params.set("view", projection);
     const page = await request("/changes?" + params);
     if (steps !== generation) return;
     apply(snapshot, page.records);
@@ -382,7 +392,7 @@ async function loadSnapshot(full) {
       let next;
       while (view !== "more") {
         const params = new URLSearchParams({ manifest: nextHeader.manifest });
-        if (projected) params.set("view", view);
+        if (projection) params.set("view", projection);
         if (next) {
           params.set("table", next[0]);
           params.set("key", next[1]);
@@ -660,6 +670,52 @@ const boardDrag =
     },
   });
 
+function dayMarkSource(date) {
+  const row = keys.get("day_mark:" + hash(["day_mark", [date]]));
+  const holidaySettings = records("app_meta")[0]?.value.holiday;
+  const holiday = calendar.calendarMarks(date, date, holidaySettings, []).get(date);
+  const manual = row?.value ?? null;
+  return {
+    date,
+    manual,
+    holiday,
+    mark: manual ? { ...manual, source: "user" } : holiday,
+    edit: row?.edit ?? null,
+    editable: active?.schema === 20 && (!row || Boolean(row.edit)),
+  };
+}
+
+function renderDayMarkTools(mark, date) {
+  const badge = pick("journal-day-mark");
+  badge.hidden = !mark;
+  badge.textContent = dayMarkUi.dayMarkDisplay(mark);
+  badge.dataset.markKind = mark?.kind ?? "";
+  const change = dayMarkSource(date);
+  dayMarkButton.hidden = !change.editable;
+  pick("journal-day-mark-tools").hidden = !mark && !change.editable;
+}
+
+const dayMarkEditor =
+  dayMarkDialog &&
+  dayMarkUi.mountDayMark(dayMarkDialog, {
+    sourceFor: dayMarkSource,
+    send: (payload) => request("/day-mark", payload),
+    reload: reloadWorkspace,
+    recover,
+    saved(loaded) {
+      status.textContent = loaded
+        ? "휴가 표시를 저장했습니다."
+        : "서버에 저장했습니다. 새로고침으로 확인해 주세요.";
+      dayMarkButton.focus();
+    },
+  });
+dayMarkButton?.addEventListener("click", () => {
+  if (!loading && canLeaveRecord()) {
+    discardPanelSelection();
+    dayMarkEditor.open(selectedDate());
+  }
+});
+
 function entryCategories(date) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   const monday = shift(date, -((day + 6) % 7));
@@ -854,19 +910,25 @@ function workCategory(categories, id) {
   };
 }
 
-function weekDayButton(date, index) {
+function weekDayButton(date, index, mark) {
   const button = element("button", "", "week-day " + weekDayClass(date, index));
   button.type = "button";
   button.dataset.weekDate = date;
   button.setAttribute(
     "aria-label",
-    `${shortDate(date)} ${weekdayLabels[index]}요일${date === localDate() ? " 오늘" : ""}`,
+    `${shortDate(date)} ${weekdayLabels[index]}요일${date === localDate() ? " 오늘" : ""}${mark ? " · " + dayMarkUi.dayMarkDisplay(mark) : ""}`,
   );
   button.setAttribute("aria-pressed", String(date === selectedDate()));
   const time = element("time", shortDate(date));
   time.dateTime = date;
   button.append(element("span", weekdayLabels[index]), time);
   if (date === localDate()) button.append(element("small", "오늘", "week-today"));
+  if (mark) {
+    const badge = element("small", calendar.markShort(mark.kind, mark.label), "day-mark-label");
+    badge.dataset.markKind = mark.kind;
+    badge.title = dayMarkUi.dayMarkDisplay(mark);
+    button.append(badge);
+  }
   button.addEventListener("click", () => {
     if (changeDate(date)) content.querySelector(`[data-week-date="${date}"]`)?.focus();
   });
@@ -1016,7 +1078,7 @@ function appendBoardRecords(cell, items, date, categoryKey) {
   }
 }
 
-function renderWeekGrid(week, groups, memos, writable) {
+function renderWeekGrid(week, groups, memos, writable, marks) {
   const table = element("table", "", "week-grid");
   table.setAttribute("aria-label", "업무와 요일별 주간 기록");
   const head = table.createTHead().insertRow();
@@ -1027,7 +1089,7 @@ function renderWeekGrid(week, groups, memos, writable) {
     const cell = element("th");
     cell.scope = "col";
     cell.className = weekDayClass(date, index);
-    cell.append(weekDayButton(date, index));
+    cell.append(weekDayButton(date, index, marks.get(date)));
     head.append(cell);
   }
   const body = table.createTBody();
@@ -1074,12 +1136,12 @@ function weekDayClass(date, index) {
   return index >= 5 ? "week-is-weekend" : "";
 }
 
-function renderDayList(week, groups, memoText, writable) {
+function renderDayList(week, groups, memoText, writable, marks) {
   const date = selectedDate();
   const row = element("div", "", "week-days");
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", "요일 선택");
-  for (const [index, day] of week.entries()) row.append(weekDayButton(day, index));
+  for (const [index, day] of week.entries()) row.append(weekDayButton(day, index, marks.get(day)));
   content.append(row);
   const list = element("div", "", "week-work-list");
   for (const { category, dates, state } of groups) {
@@ -1838,10 +1900,17 @@ function render() {
   const writable = new Map(
     active.schema === 20 ? entryCategories(start).map(({ key, value }) => [value.id, key]) : [],
   );
+  const marks = calendar.calendarMarks(
+    start,
+    end,
+    records("app_meta")[0]?.value.holiday,
+    records("day_mark").map(({ value }) => value),
+  );
+  renderDayMarkTools(marks.get(date), date);
   updateRecordedOnly(groups, date);
   if (view === "week" && journal.dataset.layout === "wide") {
-    renderWeekGrid(week, groups, memos, writable);
-  } else renderDayList(week, groups, memos.get(date), writable);
+    renderWeekGrid(week, groups, memos, writable, marks);
+  } else renderDayList(week, groups, memos.get(date), writable, marks);
   renderRecordPanel(categories);
 }
 

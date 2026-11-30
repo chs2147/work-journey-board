@@ -232,6 +232,7 @@ async function fixture(
     entryStructureEnabled = false,
     entryBoardToolsEnabled = false,
     kanbanManagementEnabled = false,
+    calendarPolicy,
     additionalBoardRecords = [],
     categoryName = categoryFixture.name,
   } = {},
@@ -245,8 +246,9 @@ async function fixture(
   let loseEntryReply = false;
   let loseStatusReply = false;
   let loseTransferReply = false;
+  let loseDayMarkReply = false;
   let settingsChange;
-  const writeKanbanFixture = (table, key, value, rev = 0) =>
+  const writeFixtureRecord = (table, key, value, rev = 0) =>
     entryWrites.set(key, { table, key, value, rev: rev + 1, seq: String(++seq) });
   const creations = new Map();
   const deletedSpaces = new Set();
@@ -570,7 +572,18 @@ async function fixture(
             }
             return Response.json({
               records: [
-                initialSettings,
+                calendarPolicy
+                  ? {
+                      ...initialSettings,
+                      value: {
+                        key: "settings",
+                        value: JSON.stringify({
+                          ...initialPreferences,
+                          holiday: calendarPolicy,
+                        }),
+                      },
+                    }
+                  : initialSettings,
                 {
                   table: "category",
                   key: categoryKey,
@@ -639,6 +652,27 @@ async function fixture(
             entryBulkState,
             kanbanManage,
           } = body.params;
+          if (changes?.[0]?.table === "day_mark") {
+            const [change] = changes;
+            assert.equal(changes.length, 1);
+            const previous = operations.get(opId);
+            if (previous) {
+              assert.deepEqual(changes, previous);
+              return Response.json({ applied: true, replayed: true });
+            }
+            const current = entryWrites.get(change.key);
+            const initial = additionalBoardRecords.find(({ key }) => key === change.key);
+            const rev = current?.rev ?? (initial ? 0 : null);
+            if (change.baseRev !== rev) return Response.json({ applied: false });
+            if (change.value) assert.equal(change.key, hash(["day_mark", [change.value.date]]));
+            writeFixtureRecord("day_mark", change.key, change.value, rev ?? 0);
+            operations.set(opId, changes);
+            if (loseDayMarkReply) {
+              loseDayMarkReply = false;
+              return Response.json({}, { status: 503 });
+            }
+            return Response.json({ applied: true });
+          }
           if (kanbanManage) {
             assert.ok(kanbanManagementEnabled && weeklyLayout);
             if (operations.has(opId)) {
@@ -655,7 +689,7 @@ async function fixture(
             if (action === "card-create") {
               const { category, date, text } = kanbanManage;
               result.key = hash(["entry_item", [opId]]);
-              writeKanbanFixture("entry_item", result.key, {
+              writeFixtureRecord("entry_item", result.key, {
                 ...entryFixture,
                 id: opId,
                 text,
@@ -671,7 +705,7 @@ async function fixture(
               );
               const columns = ((prefs.ui ??= {}).kanbanColumns ??= { order: [], icons: {} });
               if (action === "section-create" || action === "section-edit")
-                writeKanbanFixture(
+                writeFixtureRecord(
                   "kanban_section",
                   key,
                   {
@@ -688,12 +722,12 @@ async function fixture(
                 else delete columns.icons[section];
               }
               if (action === "section-delete") {
-                writeKanbanFixture("kanban_section", key, null, current.rev);
+                writeFixtureRecord("kanban_section", key, null, current.rev);
                 columns.order = columns.order.filter((id) => id !== section);
                 delete columns.icons[section];
                 for (const entry of entryWrites.values()) {
                   if (entry.value?.kanban_section_id === section)
-                    writeKanbanFixture(
+                    writeFixtureRecord(
                       "entry_item",
                       entry.key,
                       { ...entry.value, kanban_section_id: null },
@@ -1009,7 +1043,7 @@ async function fixture(
                   table === "kanban_section" && value?.id === entry.value.kanban_section_id,
               );
               const done = entry.value.flag_done_at && !entry.value.flagged;
-              writeKanbanFixture(
+              writeFixtureRecord(
                 "entry_item",
                 key,
                 {
@@ -1020,7 +1054,7 @@ async function fixture(
                 },
                 entry.rev,
               );
-              writeKanbanFixture("item_status_log", hash(["log", [opId]]), {
+              writeFixtureRecord("item_status_log", hash(["log", [opId]]), {
                 item_id: entry.value.id,
                 from_name: done ? "DONE" : (from?.value.name ?? "TODO"),
                 to_name: target?.value.name ?? to.toUpperCase(),
@@ -1137,6 +1171,9 @@ async function fixture(
     loseNextTransferReply: () => {
       loseTransferReply = true;
     },
+    loseNextDayMarkReply: () => {
+      loseDayMarkReply = true;
+    },
     loseNextCreationReply: () => {
       loseCreationResponse = true;
     },
@@ -1152,6 +1189,15 @@ async function fixture(
     changeFromDesktop: (text) => {
       row = { ...row, text };
       entrySeq = ++seq;
+    },
+    dayMarkFromDesktop: (date, kind, label = null) => {
+      const key = hash(["day_mark", [date]]);
+      writeFixtureRecord(
+        "day_mark",
+        key,
+        { date, kind, label, updated_at: new Date().toISOString() },
+        entryWrites.get(key)?.rev ?? 0,
+      );
     },
     summaryFromDesktop: (edited) => {
       const previous = summaryChanges.get(summaryKey);
@@ -3530,5 +3576,189 @@ test(
     await sections.getByRole("button", { name: "닫기", exact: true }).tap();
     await tabs.getByRole("button", { name: /^TODO / }).tap();
     await card(todo, "삭제 후 남을 카드").waitFor();
+  },
+);
+
+test("calendar writes scope dated revisions and replay, preserve tombstones and protect existing holidays", async (t) => {
+  const date = "2026-12-22";
+  const holiday = "2026-12-23";
+  const holidayKey = hash(["day_mark", [holiday]]);
+  const { request } = await fixture(t, {
+    calendarPolicy: { krEnabled: true, off: [], company: [], privateMemo: "hidden-fixture-value" },
+    additionalBoardRecords: [
+      {
+        table: "day_mark",
+        key: holidayKey,
+        value: { date: holiday, kind: "holiday", label: "기존 휴일", updated_at: "2026-01-02T00:00:00.000Z" },
+      },
+    ],
+  });
+  async function signIn(address) {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    const verified = await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) });
+    assert.equal(verified.status, 200);
+    return cookies(verified);
+  }
+  const owner = await signIn(email);
+  const outsider = await signIn(secondEmail);
+  const route = `/api/spaces/${spaceId}/day-mark`;
+  const send = (payload, auth = owner) => request(route, { payload, cookies: auth });
+  const create = {
+    date,
+    kind: "leave",
+    label: null,
+    edit: null,
+    editedAt: new Date().toISOString(),
+    opId: randomUUID(),
+  };
+  assert.equal((await send(create, "")).status, 401);
+  assert.equal((await send(create, outsider)).status, 404);
+  for (const input of [{ kind: "holiday" }, { date: "2026-02-30" }, { kind: "other", label: "a".repeat(41) }])
+    assert.equal((await send({ ...create, ...input })).status, 400);
+  const snapshot = await (
+    await request(`/api/spaces/${spaceId}/records?manifest=${manifest}&view=board`, { cookies: owner })
+  ).json();
+  assert.doesNotMatch(JSON.stringify(snapshot), /hidden-fixture-value/);
+  assert.equal(snapshot.records.find(({ key }) => key === holidayKey).edit, undefined);
+  assert.equal((await send({ ...create, date: holiday, opId: randomUUID() })).status, 409);
+  assert.equal((await send(create)).status, 200);
+  assert.equal((await send(create)).status, 200);
+
+  const key = hash(["day_mark", [date]]);
+  const viewRow = async (view) => {
+    const page = await (
+      await request(`/api/spaces/${spaceId}/changes?after=0&view=${view}`, { cookies: owner })
+    ).json();
+    return page.records.find((row) => row.key === key);
+  };
+  const base = await viewRow("board");
+  assert.deepEqual(base.value, { date, kind: "leave", label: null });
+  assert.equal((await viewRow("summary")).edit, undefined);
+  assert.equal((await send({ ...create, edit: base.edit, date: holiday, opId: randomUUID() })).status, 400);
+  const edit = { ...create, edit: base.edit, kind: "other", label: "  교육  ", opId: randomUUID() };
+  assert.equal((await send(edit)).status, 200);
+  const conflict = await send({ ...edit, opId: randomUUID() });
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).error, "DAY_MARK_CONFLICT");
+  assert.deepEqual((await viewRow("export")).value, { date, kind: "other", label: "교육" });
+  const remove = { ...create, edit: (await viewRow("board")).edit, kind: null, opId: randomUUID() };
+  assert.equal((await send(remove)).status, 200);
+  const tombstone = await viewRow("board");
+  assert.equal(tombstone.value, null);
+  assert.ok(tombstone.edit);
+  assert.equal(
+    (await send({ ...create, edit: tombstone.edit, kind: "half_pm", opId: randomUUID() })).status,
+    200,
+  );
+  assert.equal((await viewRow("board")).value.kind, "half_pm");
+});
+
+test(
+  "Chromium shows calendar sources and syncs leave through mobile editing, summary and exports",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, dayMarkFromDesktop, loseNextDayMarkReply } = await fixture(t, {
+      weeklyLayout: true,
+      calendarPolicy: {
+        krEnabled: true,
+        off: ["2027-01-01"],
+        company: [{ date: "12-24", name: "창립기념일" }],
+      },
+      additionalBoardRecords: [
+        {
+          table: "day_mark",
+          key: hash(["day_mark", ["2026-12-23"]]),
+          value: {
+            date: "2026-12-23",
+            kind: "holiday",
+            label: "등록 휴일",
+            updated_at: "2026-01-02T00:00:00.000Z",
+          },
+        },
+      ],
+    });
+    dayMarkFromDesktop("2026-12-26", "other", "대체휴무");
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 950 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+
+    const goto = (view, date) => page.goto(`${origin}/app/${spaceId}/${view}?date=${date}`);
+    const badge = page.locator("#journal-day-mark");
+    const dateButton = (date) => page.locator(`[data-week-date="${date}"]`);
+    const editor = page.getByRole("dialog", { name: "휴가 설정", exact: true });
+    const openEditor = () => page.getByRole("button", { name: "휴가 설정", exact: true }).tap();
+    const kind = editor.getByLabel("날짜 표시");
+    const save = () => editor.getByRole("button", { name: "저장", exact: true }).tap();
+
+    await goto("week", "2027-01-01");
+    await dateButton("2027-01-01").waitFor();
+    assert.equal(await dateButton("2027-01-01").locator(".day-mark-label").count(), 0);
+    await goto("week", "2026-12-25");
+    await page.getByRole("table", { name: "업무와 요일별 주간 기록" }).waitFor();
+    await dateButton("2026-12-24").getByText("창립기념일", { exact: true }).waitFor();
+    await badge.getByText("성탄절 · 대한민국 공휴일", { exact: true }).waitFor();
+    await dateButton("2026-12-23").tap();
+    await badge.getByText("등록 휴일 · 등록된 공휴일", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "휴가 설정", exact: true }).count(), 0);
+    await dateButton("2026-12-25").tap();
+    await openEditor();
+    await kind.selectOption("half_pm");
+    await save();
+    await dateButton("2026-12-25").getByText("오후 반차", { exact: true }).waitFor();
+    await openEditor();
+    await kind.selectOption("");
+    await editor.getByText("성탄절 · 대한민국 공휴일 표시가 적용됩니다.", { exact: true }).waitFor();
+    await save();
+    await dateButton("2026-12-25").getByText("성탄절", { exact: true }).waitFor();
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await goto("day", "2026-12-22");
+    await openEditor();
+    await kind.selectOption("leave");
+    loseNextDayMarkReply();
+    await save();
+    await editor.getByRole("button", { name: "같은 요청 다시 시도", exact: true }).tap();
+    await badge.getByText("연차", { exact: true }).waitFor();
+
+    await openEditor();
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await kind.selectOption("other");
+    const reason = editor.getByLabel("기타 휴가 사유", { exact: true });
+    await reason.fill("교육");
+    dayMarkFromDesktop("2026-12-22", "half_am");
+    await save();
+    await editor.getByText(/다른 기기에서 이 날짜를 바꿨습니다/).waitFor();
+    await editor.getByRole("button", { name: "최신 표시 불러오기", exact: true }).tap();
+    await editor.getByText("현재 표시 오전 반차", { exact: true }).waitFor();
+    assert.equal(await reason.inputValue(), "교육");
+    await save();
+    await badge.getByText("교육", { exact: true }).waitFor();
+
+    await goto("summary", "2026-12-22");
+    const summary = page.getByRole("article", { name: "주간 요약 본문" });
+    await summary.getByText(/성탄절.*교육/).waitFor();
+    await goto("export", "2026-12-22");
+    const download = page.getByRole("button", { name: "다운로드", exact: true });
+    const exportFile = async () => {
+      const result = page.waitForEvent("download");
+      await download.tap();
+      return result;
+    };
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(await (await exportFile()).path());
+    const cells = (sheet) => JSON.stringify(sheet.getRows(1, sheet.rowCount).map((row) => row.values));
+    assert.match(cells(workbook.getWorksheet("주간보고")), /12\/26 \(대체휴무\)/);
+    assert.match(cells(workbook.getWorksheet("주간 요약")), /교육/);
+    await page.getByRole("radio", { name: "Markdown (.md)" }).check();
+    const markdown = await readFile(await (await exportFile()).path(), "utf8");
+    assert.match(markdown, /### 주간 요약[\s\S]*교육/);
+    assert.match(markdown, /창립기념일/);
   },
 );

@@ -625,6 +625,53 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.day-mark-tools,
+.day-mark-editor .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.day-mark-label {
+  max-inline-size: 100%;
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: var(--leave-soft);
+  color: var(--leave);
+  font-size: var(--fs-xs);
+}
+
+.day-mark-label[data-mark-kind="holiday"] {
+  background: var(--holiday-soft);
+  color: var(--holiday);
+}
+
+.day-mark-label[data-mark-kind="other"] {
+  background: var(--other-off-soft);
+  color: var(--other-off);
+}
+
+.week-day .day-mark-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-days .day-mark-label {
+  padding-inline: 2px;
+  font-size: 10px;
+}
+
+.day-mark-editor label {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.day-mark-editor :is(select, input) {
+  min-height: 44px;
+}
+
 .week-today {
   padding-inline: var(--sp-1);
   border-radius: var(--today-badge-radius);

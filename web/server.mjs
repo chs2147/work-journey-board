@@ -43,6 +43,8 @@ const assets = new Map(
     ["/assets/entry-structure.js", ["text/javascript; charset=utf-8", "./public/entry-structure.js"]],
     ["/assets/board-drag.js", ["text/javascript; charset=utf-8", "./public/board-drag.js"]],
     ["/assets/entry-bulk.js", ["text/javascript; charset=utf-8", "./public/entry-bulk.js"]],
+    ["/assets/day-mark.js", ["text/javascript; charset=utf-8", "./public/day-mark.js"]],
+    ["/assets/calendar-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/calendar-data.js"]],
     ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
     ["/assets/category-order.js", ["text/javascript; charset=utf-8", "./public/category-order.js"]],
     ["/assets/category-lifecycle.js", ["text/javascript; charset=utf-8", "./public/category-lifecycle.js"]],
@@ -166,7 +168,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|transfer|entry-structure|entry-bulk-state|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -460,6 +462,7 @@ export function createWebHandler({
           "entry-bulk-state": workspaces.changeEntryBulkState,
           move: workspaces.moveCard,
           "kanban-manage": workspaces.manageKanban,
+          "day-mark": workspaces.saveDayMark,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
           delete: deleteSpace,

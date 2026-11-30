@@ -16,6 +16,11 @@ import {
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 import { checkKanbanCommand } from "../poc/v2-migration/kanban-command.mjs";
 import { SECTION_ICONS } from "./.vercel/generated/kanban-data.js";
+import {
+  calendarPreferences,
+  LABEL_MAX as dayMarkLabelMax,
+  leaveKinds,
+} from "./.vercel/generated/calendar-data.js";
 
 const recordKey = /^[a-f0-9]{64}$/;
 const sequence = /^(0|[1-9][0-9]{0,17})$/;
@@ -70,10 +75,12 @@ const categoryContent = new Set([
   "knowledge_card_category",
 ]);
 const isReport = (view) => view === "export" || view === "summary";
-const isProjection = (view) => isReport(view) || isLibraryView(view) || ["settings", "kanban"].includes(view);
+const isProjection = (view) =>
+  isReport(view) || isLibraryView(view) || ["settings", "kanban", "board"].includes(view);
 const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
+const dayMarkPurpose = "/day-mark";
 const appearancePurpose = "/appearance";
 const entryCategoryPurpose = "/entry-category";
 const tagPurpose = "/tag";
@@ -156,6 +163,26 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
+    if (view === "board") {
+      if (record.table === "day_mark") {
+        const value =
+          record.value === null
+            ? null
+            : {
+                date: record.value.date,
+                kind: record.value.kind,
+                label: record.value.label ?? null,
+              };
+        const result = { key: record.key, table: record.table, value };
+        if ((!value || leaveKinds.includes(value.kind)) && Number.isSafeInteger(rev) && rev >= 0)
+          result.edit = seal(session, id, { key: record.key, rev, value: record.value }, dayMarkPurpose);
+        return result;
+      }
+      const result = project(record, session, id, rev, null);
+      if (result?.table === "app_meta" && result.value)
+        result.value.holiday = calendarPreferences(settingsOf(record.value)?.holiday);
+      return result;
+    }
     if (view === "kanban") {
       if (record.table === "item_status_log") {
         if (!upstream.kanbanManagementEnabled) return null;
@@ -236,24 +263,10 @@ export function createWorkspaceAccess(upstream, secret) {
       if (record.value.key !== "settings") return null;
       const prefs = settingsOf(record.value);
       if (report) {
-        const holiday = prefs?.holiday;
         result.value = {
           includeMemo: prefs?.summary?.includeMemo !== false,
           look: prefs?.workspace?.name ? workspaceLook(prefs.workspace) : null,
-          holiday: {
-            krEnabled: holiday?.krEnabled !== false,
-            off: Array.isArray(holiday?.off) ? holiday.off.filter(validDueDate) : [],
-            company: Array.isArray(holiday?.company)
-              ? holiday.company
-                  .filter(
-                    (row) => row && typeof row.date === "string" && /^(?:\d{4}-)?\d{2}-\d{2}$/.test(row.date),
-                  )
-                  .map(({ date, name }) => ({
-                    date,
-                    name: typeof name === "string" ? name.slice(0, 40) : "",
-                  }))
-              : [],
-          },
+          holiday: calendarPreferences(prefs?.holiday),
         };
         return result;
       }
@@ -533,6 +546,44 @@ export function createWorkspaceAccess(upstream, secret) {
       const result = await upstream.moveCard(session, id, opId, base.key, base.rev, to);
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
+    async saveDayMark(session, id, payload) {
+      const { opId, date, kind, label, edit, editedAt } = payload;
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !validDueDate(date) ||
+        (kind !== null && !leaveKinds.includes(kind)) ||
+        (label !== null &&
+          (kind !== "other" ||
+            typeof label !== "string" ||
+            label.length > dayMarkLabelMax ||
+            /[\r\n\0]/.test(label))) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt
+      )
+        throw invalid();
+      const key = hash(["day_mark", [date]]);
+      const base = edit === null ? null : open(session, id, edit, dayMarkPurpose);
+      if ((base && base.key !== key) || (kind === null && !base?.value)) throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const updatedAt = new Date(Math.max(at, (Date.parse(base?.value?.updated_at) || 0) + 1)).toISOString();
+      const value =
+        kind === null
+          ? null
+          : {
+              ...base?.value,
+              date,
+              kind,
+              label: label?.trim() || null,
+              updated_at: updatedAt,
+            };
+      const change = { table: "day_mark", key, baseRev: base?.rev ?? null, value };
+      const saved = await upstream.pushChanges(session, id, opId, [change]);
+      if (saved.applied === false) throw new WebError("DAY_MARK_CONFLICT", 409);
+      if (saved.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async manageKanban(session, id, payload) {

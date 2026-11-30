@@ -90,7 +90,9 @@ export function createDevUpstream({
       params.categoryLifecycle ||
       params.entryStructure ||
       params.entryBulkState ||
-      ["weekly_summary", "app_meta", "category", "entry_item"].includes(params.changes?.[0]?.table)
+      ["weekly_summary", "app_meta", "category", "entry_item", "day_mark"].includes(
+        params.changes?.[0]?.table,
+      )
     ) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
         throw new WebError("SPACE_LIMIT", 409);

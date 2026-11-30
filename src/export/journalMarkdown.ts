@@ -1,7 +1,7 @@
 // 업무일지 마크다운 내보내기(improve-v27 1-6). 순수 함수 — 골든 시험으로 모양을 고정한다.
 // 주(오래된 주부터, D6) → 업무(보드 순서) → 날짜 → 항목(세부는 한 단계 더 들여쓰기). 그림은 넣지 않는다.
 import { buildWeeklySummary, finalVersion } from "../domain/aggregate";
-import { markText } from "../domain/dayMark";
+import { dayMarkLine, markText } from "../domain/dayMark";
 import { shortDateLabel, weekRange, type WeekId } from "../domain/week";
 import type { ExportWeek } from "./excel";
 import { rangeLabel } from "./filename";
@@ -15,6 +15,7 @@ export interface JournalMarkdownOptions {
   memo: boolean;
   /** 주간 요약 자동 집계에 메모 넣기(설정 summary.includeMemo) */
   includeMemo: boolean;
+  includeMarkOnlyDays?: boolean;
   /** 머리 줄 "업무: …" — 전체면 "전체" */
   categoryLabel: string;
   /** 내보낸 날 'YYYY-MM-DD' */
@@ -51,11 +52,14 @@ function weekRecords(w: ExportWeek): string[] {
   return out;
 }
 
-function weekSummary(w: ExportWeek, includeMemo: boolean): string {
+function weekSummary(w: ExportWeek, { includeMemo, includeMarkOnlyDays }: JournalMarkdownOptions): string {
   const v = finalVersion(w.summary);
   if (v === "edited") return w.summary.editedText!.trim();
   if (v === "ai") return w.summary.aiText!.trim();
-  const empty = !w.input.items.some((it) => it.text.trim()) && !(includeMemo && w.input.memo.trim());
+  const empty =
+    !w.input.items.some((it) => it.text.trim()) &&
+    !(includeMemo && w.input.memo.trim()) &&
+    !(includeMarkOnlyDays && w.input.dayMarks?.length);
   return empty ? "" : buildWeeklySummary(w.input, { includeMemo }).trim();
 }
 
@@ -72,8 +76,12 @@ export function buildJournalMarkdown(weeks: ExportWeek[], o: JournalMarkdownOpti
     const body: string[] = [];
     if (o.records) body.push(...weekRecords(w));
     if (o.summary) {
-      const s = weekSummary(w, o.includeMemo);
+      const s = weekSummary(w, o);
       if (s) body.push("", "### 주간 요약", s);
+    }
+    if (o.includeMarkOnlyDays && o.records && (!o.summary || finalVersion(w.summary) !== "auto")) {
+      const marks = dayMarkLine(w.input.dayMarks ?? []);
+      if (marks) body.push("", marks);
     }
     if (o.memo && w.input.memo.trim()) body.push("", "### 주간 메모", w.input.memo.trim());
     if (body.length) lines.push(...body);
