@@ -1,5 +1,6 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { projectUniverseRecord } from "./universe-records.mjs";
 import { WebError } from "./upstream.mjs";
 import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
 import { isSummaryWeek, weekMemoText } from "./.vercel/generated/note-text.mjs";
@@ -96,16 +97,10 @@ const knowledgeFields = [
   "updated_at",
   "created_at",
 ];
-function matchesKnowledgeSelection({ table, key, value }, view, card) {
-  if (view !== "knowledge") return true;
-  if (table === "knowledge_card") return key === card;
-  if (table !== "knowledge_card_category") return true;
-  return card !== null && (!value || hash(["knowledge_card", [value.card_id]]) === card);
-}
 const isProjection = (view) =>
   isReport(view) ||
   isLibraryView(view) ||
-  ["settings", "kanban", "board", "search", "knowledge"].includes(view);
+  ["settings", "kanban", "board", "search", "knowledge", "universe"].includes(view);
 const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
@@ -121,7 +116,7 @@ const maxSummary = 20_000;
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 export const workspaceViews =
-  "day|week|kanban|important|search|summary|notes|cabinet|knowledge|export|settings|more";
+  "day|week|kanban|important|search|summary|notes|cabinet|knowledge|universe|export|settings|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
 
@@ -191,9 +186,19 @@ export function createWorkspaceAccess(upstream, secret) {
     return result;
   }
 
-  function project(record, session, id, rev, view) {
+  function project(record, session, id, rev, view, card = null) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
-    if (view === "search" || view === "knowledge") {
+    if (view === "universe" || (view === "knowledge" && record.table !== "app_meta")) {
+      const mask = (digest) =>
+        typeof digest === "string"
+          ? createHmac("sha256", preferencesKey)
+              .update(context(session, id, "/card-cabinet-source"))
+              .update(digest)
+              .digest("hex")
+          : null;
+      return projectUniverseRecord(record, card, view === "knowledge", mask);
+    }
+    if (view === "search" || (view === "knowledge" && record.table === "app_meta")) {
       const { table, value, key } = record;
       if (table === "knowledge_card" || table === "knowledge_card_category") {
         const fields = table === "knowledge_card" ? knowledgeFields : ["card_id", "category_id"];
@@ -205,7 +210,6 @@ export function createWorkspaceAccess(upstream, secret) {
         };
       }
       if (table === "category" || table === "app_meta") return project(record, session, id, null, null);
-      if (view === "knowledge") return null;
       if (table === "week_note" || table === "cabi_note") {
         const readable = value && projectLibraryRecord(table, value);
         if (table === "week_note" && readable?.boxes) {
@@ -224,6 +228,18 @@ export function createWorkspaceAccess(upstream, secret) {
         : null;
     }
     if (view === "board") {
+      if (record.table === "knowledge_card" || record.table === "knowledge_card_source") {
+        const row = projectUniverseRecord(record, null, false);
+        if (!row?.value) return row;
+        if (row.table === "knowledge_card") {
+          const { id, title } = row.value;
+          row.value = { id, title };
+        } else {
+          const { source_kind, source_id, card_id } = row.value;
+          row.value = source_kind === "entry" ? { source_id, card_id } : null;
+        }
+        return row;
+      }
       if (record.table === "day_mark") {
         const value =
           record.value === null
@@ -566,10 +582,7 @@ export function createWorkspaceAccess(upstream, secret) {
       )
         throw invalidUpstream();
       return {
-        records: page.records
-          .filter((row) => matchesKnowledgeSelection(row, view, card))
-          .map((row) => project(row, session, id, 0, view))
-          .filter(Boolean),
+        records: page.records.map((row) => project(row, session, id, 0, view, card)).filter(Boolean),
         next: page.more ? page.next : null,
       };
     },
@@ -590,10 +603,7 @@ export function createWorkspaceAccess(upstream, secret) {
       )
         throw invalidUpstream();
       return {
-        records: page.changes
-          .filter((row) => matchesKnowledgeSelection(row, view, card))
-          .map((row) => project(row, session, id, row.rev, view))
-          .filter(Boolean),
+        records: page.changes.map((row) => project(row, session, id, row.rev, view, card)).filter(Boolean),
         next: page.next,
         ...(upstream.entryTransferEnabled ||
         upstream.entryStructureEnabled ||

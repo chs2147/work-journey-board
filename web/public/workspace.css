@@ -2243,3 +2243,131 @@ body {
   margin: 0;
   accent-color: var(--accent);
 }
+
+.journal[data-view="universe"] .journal-tools {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.universe-filters {
+  width: 100%;
+  min-width: 0;
+}
+
+.universe-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: var(--sp-3);
+  margin-block: var(--sp-2);
+}
+
+.universe-filter-fields > label {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.universe-filter-fields :is(input, select) {
+  min-width: 0;
+  font-size: max(16px, var(--fs-md));
+}
+
+#universe-calendar {
+  grid-column: 1 / -1;
+  max-width: 32rem;
+}
+
+.universe-range-status {
+  margin: 0;
+}
+
+.universe-list,
+.universe-occurrences,
+.universe-edges,
+.universe-occurrence,
+.universe-edge {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.universe-list,
+.journal-knowledge {
+  padding: var(--sp-4);
+}
+
+.journal[data-layout="split"] .has-detail .universe-list {
+  padding-inline: 0;
+}
+
+.universe-occurrences h4,
+.source-comparison h4 {
+  margin: 0;
+}
+
+.universe-fold {
+  min-width: 0;
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--line);
+  background: var(--surface-card);
+  overflow-wrap: anywhere;
+}
+
+.universe-fold > summary {
+  display: list-item;
+  min-height: 44px;
+  padding-block: var(--sp-3);
+  cursor: pointer;
+}
+
+.universe-fold[open] {
+  padding-bottom: var(--sp-3);
+}
+
+.universe-edge {
+  padding-block: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+
+.journal .universe-edge-link {
+  justify-self: start;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-sources .source-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--sp-3);
+  margin-block: var(--sp-3);
+}
+
+.source-comparison > section {
+  min-width: 0;
+  padding: var(--sp-3);
+  background: var(--surface-sub);
+}
+
+.source-state {
+  margin-inline-start: var(--sp-2);
+}
+
+@media (max-width: 599px) {
+  .universe-filter-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .universe-filter-fields > label:has(input) {
+    grid-column: 1 / -1;
+  }
+
+  .universe-list .material-row {
+    scroll-margin-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+}

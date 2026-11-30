@@ -38,6 +38,12 @@ const id = journal.dataset.id;
 const view = journal.dataset.view;
 const address = new URLSearchParams(location.search);
 const fromSearch = address.get("from") === "search";
+const fromUniverse = address.get("from") === "universe";
+const fromOriginalLink = fromSearch || fromUniverse;
+const universeData = ["universe", "knowledge"].includes(view)
+  ? await import("/assets/universe-data.js")
+  : null;
+const universeUi = universeData ? await import("/assets/universe.js") : null;
 const showSearchUi = fromSearch || view === "search" || view === "knowledge";
 const searchUi = showSearchUi ? await import("/assets/search.js") : null;
 const searchData = view === "search" ? await import("/assets/search-data.js") : null;
@@ -51,11 +57,21 @@ const kanbanTools = view === "kanban" ? await import("/assets/kanban-tools.js") 
 const cabinetUi = view === "cabinet" ? await import("/assets/cabinet-tools.js") : null;
 const sectionWorkColors = { violet: "c7", amber: "c4", teal: "c3", rose: "c5" };
 const core = ["day", "week", "kanban"].includes(view);
-const hasRecordPanel = core || ["important", "search", "cabinet"].includes(view);
-const selectionParam = view === "cabinet" ? "material" : "record";
+const hasRecordPanel = core || ["important", "search", "cabinet", "universe"].includes(view);
+const selectionParam = { cabinet: "material", universe: "node" }[view] ?? "record";
 const projection = hasCalendar
   ? "board"
-  : ["notes", "cabinet", "export", "summary", "settings", "kanban", "search", "knowledge"].includes(view)
+  : [
+        "notes",
+        "cabinet",
+        "export",
+        "summary",
+        "settings",
+        "kanban",
+        "search",
+        "knowledge",
+        "universe",
+      ].includes(view)
     ? view
     : null;
 const mountWeeklySummary =
@@ -72,6 +88,23 @@ const workFilter = pick("secondary-work");
 const searchPeriod = pick("search-period");
 const searchType = pick("search-type");
 const searchTrail = pick("search-trail");
+const universePeriod = pick("universe-period");
+const universeKind = pick("universe-kind");
+const universeQuery = pick("universe-query");
+let universeSnapshot;
+let universeGraph;
+let universeListSize = 40;
+let universeWorkToRestore;
+let boardCardLinks = new Map();
+if (universeKind) {
+  pick("universe-filters").open = matchMedia("(min-width: 600px)").matches;
+  for (const [kind, title] of Object.entries(universeData.universeKinds)) {
+    const option = element("option", title);
+    option.value = kind;
+    universeKind.append(option);
+  }
+  restoreUniverseFilters();
+}
 let searchNavigation;
 let searchScope;
 let searchWorkToRestore;
@@ -175,9 +208,23 @@ if (dateInput) dateInput.value = dateFromAddress();
 function dateFromAddress() {
   const date = new URLSearchParams(location.search).get("date") ?? "";
   const parsed = Date.parse(date);
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(parsed) && dateKey(new Date(parsed)) === date
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    (view !== "universe" || date >= "0100-01-01") &&
+    Number.isFinite(parsed) &&
+    dateKey(new Date(parsed)) === date
     ? date
     : localDate();
+}
+
+function restoreUniverseFilters() {
+  if (!universePeriod) return;
+  const params = new URLSearchParams(location.search);
+  const period = params.get("period");
+  const kind = params.get("kind");
+  universePeriod.value = universeData.isUniversePeriod(period) ? period : "week";
+  universeKind.value = Object.hasOwn(universeData.universeKinds, kind) ? kind : "";
+  universeQuery.value = (params.get("q") ?? "").slice(0, 100);
+  universeWorkToRestore = params.get("work") ?? "";
 }
 
 function recordFromAddress() {
@@ -189,6 +236,17 @@ function updateAddress(push = false) {
   const url = new URL(location.href);
   if (dateInput) url.searchParams.set("date", selectedDate());
   if (view === "notes") url.hash = "";
+  if (universePeriod) {
+    for (const [param, value] of [
+      ["period", universePeriod.value === "week" ? "" : universePeriod.value],
+      ["kind", universeKind.value],
+      ["work", workFilter.value],
+      ["q", universeQuery.value.trim()],
+    ]) {
+      if (value) url.searchParams.set(param, value);
+      else url.searchParams.delete(param);
+    }
+  }
   if (hasRecordPanel) {
     if (selectedRecordKey) url.searchParams.set(selectionParam, selectedRecordKey);
     else url.searchParams.delete(selectionParam);
@@ -306,6 +364,9 @@ function reset({ preserveSearch = false } = {}) {
   tagFilter?.update(undefined, [], []);
   if (tagDetails) tagDetails.open = false;
   keys.clear();
+  universeSnapshot = universeGraph = undefined;
+  universeListSize = 40;
+  boardCardLinks.clear();
   active = null;
   complete = false;
   loading = false;
@@ -1056,7 +1117,7 @@ function recordControl(item, query, excerpt) {
   const entry = element("button", "", `week-entry-control${item.value.depth > 0 ? " sub-record" : ""}`);
   entry.type = "button";
   entry.dataset.recordKey = item.key;
-  if (fromSearch && selectedRecordKey === item.key) entry.classList.add("search-origin");
+  if (fromOriginalLink && selectedRecordKey === item.key) entry.classList.add("search-origin");
   entry.setAttribute("aria-pressed", String(item.key === selectedRecordKey));
   entry.addEventListener("click", () => viewRecord(item.key));
   if (view === "kanban") {
@@ -1094,6 +1155,8 @@ function recordControl(item, query, excerpt) {
   entry.append(
     formatRecord(excerpt === undefined ? item : { ...item, value: { ...item.value, text: excerpt } }, query),
   );
+  const cardCount = boardCardLinks.get(item.value.id)?.length;
+  if (cardCount) entry.append(element("small", `지식 카드 ${cardCount}개`, "record-meta"));
   return entry;
 }
 
@@ -1225,7 +1288,7 @@ function renderDayList(week, groups, memoText, writable, marks) {
       (view === "day" &&
         recordedOnly &&
         !hasRecordedText(items) &&
-        !(fromSearch && items.some((item) => item.key === selectedRecordKey)))
+        !(fromOriginalLink && items.some((item) => item.key === selectedRecordKey)))
     )
       continue;
     const section = element("section", "", "week-work-group work-stripe");
@@ -1418,8 +1481,8 @@ function renderImportantGroup(title, items, categories, completed = false) {
 
 function updateWorkFilter(categories) {
   if (!workFilter) return;
-  const selected = searchWorkToRestore ?? workFilter.value;
-  searchWorkToRestore = undefined;
+  const selected = universeWorkToRestore ?? searchWorkToRestore ?? workFilter.value;
+  universeWorkToRestore = searchWorkToRestore = undefined;
   const options = [...categories.values()].sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "ko"),
   );
@@ -1802,10 +1865,64 @@ function showSectionPeriod(key, title) {
   sectionPeriodChoice.focus();
 }
 
+function currentUniverse() {
+  if (universeSnapshot !== keys) {
+    universeSnapshot = keys;
+    universeGraph = universeData.buildUniverse(keys.values());
+  }
+  return universeGraph;
+}
+
+function renderUniverse(categories) {
+  const graph = currentUniverse();
+  const anchor = selectedDate();
+  const range = universeData.universeRange(anchor, universePeriod.value);
+  pick("period-range").textContent = anchor;
+  pick("universe-calendar").hidden = universePeriod.value === "all";
+  pick("universe-range-status").textContent = range.label;
+  const { sorted, groups } = universeData.browseUniverse(graph, {
+    range,
+    kind: universeKind.value,
+    work: workFilter.value,
+    query: universeQuery.value,
+  });
+  universeUi.renderUniverseList(content, sorted, selectedRecordKey, viewRecord, categories, {
+    size: universeListSize,
+    expanded: (size) => {
+      universeListSize = size;
+    },
+  });
+  const selected = groups.get(selectedRecordKey) ?? graph.nodes.get(selectedRecordKey);
+  if (!selected) return closePanel();
+  const restoreFocus = preview.contains(document.activeElement);
+  heading.textContent = "연결 상세";
+  preview.replaceChildren(
+    universeUi.renderUniverseDetail(selected, graph, {
+      workspace: id,
+      anchor,
+      select: viewRecord,
+      categories,
+    }),
+  );
+  preview.hidden = false;
+  showPanel();
+  if (restoreFocus) heading.focus();
+}
+
 function render() {
   if (!complete || !active) return;
   if (fromSearch) searchNavigation?.renderTrail(searchTrail);
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
+  if (hasCalendar) {
+    const cards = new Map(records("knowledge_card").map((row) => [row.value.id, row]));
+    boardCardLinks = new Map();
+    for (const { value } of records("knowledge_card_source")) {
+      const card = cards.get(value.card_id);
+      if (!card) continue;
+      if (!boardCardLinks.has(value.source_id)) boardCardLinks.set(value.source_id, []);
+      boardCardLinks.get(value.source_id).push(card);
+    }
+  }
   if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
   if (categoryButton) categoryButton.hidden = active.schema !== 20 || !categories.size;
   content.className = `journal-${view}`;
@@ -1934,6 +2051,7 @@ function render() {
   updateWorkFilter(categories);
   if (view === "cabinet") return showCabinet(categories);
   if (view === "search") return renderSearch(categories);
+  if (view === "universe") return renderUniverse(categories);
   if (view === "knowledge") {
     const row = keys.get("knowledge_card:" + knowledgeKey);
     const works = row
@@ -1942,6 +2060,15 @@ function render() {
           .map(({ value }) => categories.get(value.category_id)?.name)
       : [];
     const heading = searchUi.renderKnowledgeCard(content, row, works);
+    if (heading)
+      universeUi.renderCardSources(
+        heading.parentElement,
+        currentUniverse(),
+        knowledgeKey,
+        id,
+        selectedDate(),
+        categories,
+      );
     if (heading && knowledgeKey !== focusedKnowledge) {
       heading.focus();
       focusedKnowledge = knowledgeKey;
@@ -2007,7 +2134,7 @@ function render() {
       records("category_tag").map(({ value }) => value),
     );
   }
-  const openedCategory = fromSearch
+  const openedCategory = fromOriginalLink
     ? keys.get("entry_item:" + selectedRecordKey)?.value.category_id
     : undefined;
   const weekly = items.filter(
@@ -2055,6 +2182,7 @@ function renderMore() {
     ["notes", "주간 메모"],
     ["settings", "공간 설정"],
     ["cabinet", "Cabi.NET"],
+    ["universe", "Universe"],
     ["/spaces", "온라인 워크스페이스"],
     ["/settings/account", "계정 설정"],
     ["/terms", "이용약관"],
@@ -2346,6 +2474,12 @@ function renderRecordPanel(categories, query) {
   preview.replaceChildren(meta, formatRecord(item, query, true), actions, message);
   prependModalSearchTrail();
   if (view === "kanban" && active.canManageKanban) preview.append(kanbanHistory(item.value.id));
+  const cards = (boardCardLinks.get(item.value.id) ?? []).map(({ key, value }) => ({
+    title: value.title,
+    href: `/app/${id}/knowledge?date=${item.value.date}&card=${key}`,
+  }));
+  const relatedCards = renderRelatedList("관련 지식 카드", cards);
+  if (relatedCards) preview.append(relatedCards);
   const related = linkedMaterials(item.value.id);
   if (related) preview.append(related);
   preview.hidden = false;
@@ -2473,9 +2607,10 @@ function dismissRecord() {
 }
 
 function changeDate(date) {
-  if (!date || !canLeaveRecord()) return false;
+  if (!date || (universePeriod && date < "0100-01-01") || !canLeaveRecord()) return false;
   dateInput.value = date;
-  if (core || view === "important") discardPanelSelection();
+  if (universePeriod) universeListSize = 40;
+  if (core || view === "important" || universePeriod) discardPanelSelection();
   else updateAddress();
   render();
   return true;
@@ -2608,6 +2743,7 @@ addEventListener("popstate", () => {
   const previous = selectedRecordKey;
   closeEditor();
   if (dateInput) dateInput.value = dateFromAddress();
+  restoreUniverseFilters();
   if (hasRecordPanel) selectedRecordKey = recordFromAddress();
   render();
   if (dialog.open) heading.focus();
@@ -2619,7 +2755,10 @@ for (const direction of [
   ["period-next", 1],
 ]) {
   pick(direction[0])?.addEventListener("click", () => {
-    changeDate(shift(selectedDate(), direction[1] * (view === "day" ? 1 : 7)));
+    const date = universePeriod
+      ? universeData.shiftUniverseDate(selectedDate(), universePeriod.value, direction[1])
+      : shift(selectedDate(), direction[1] * (view === "day" ? 1 : 7));
+    if (!universePeriod || (/^\d{4}-/.test(date) && date >= "0100-01-01")) changeDate(date);
   });
 }
 dateInput?.addEventListener("change", () => {
@@ -2633,7 +2772,17 @@ if (hasRecordPanel) {
   new ResizeObserver(updateLayout).observe(content.closest(".journal-body"));
 }
 if (
-  ["important", "search", "summary", "notes", "cabinet", "knowledge", "export", "settings"].includes(view)
+  [
+    "important",
+    "search",
+    "summary",
+    "notes",
+    "cabinet",
+    "knowledge",
+    "universe",
+    "export",
+    "settings",
+  ].includes(view)
 ) {
   const compactNav = matchMedia("(max-width: 1159px)");
   const more = journal.querySelector('.journal-nav [data-view-link="more"]');
@@ -2643,6 +2792,19 @@ if (
   };
   compactNav.addEventListener("change", updateCurrent);
   updateCurrent();
+}
+if (universePeriod) {
+  function updateUniverseFilters() {
+    universeListSize = 40;
+    discardPanelSelection();
+    render();
+  }
+  for (const field of [universePeriod, universeKind, workFilter])
+    field.addEventListener("change", updateUniverseFilters);
+  universeQuery.addEventListener("input", (event) => {
+    if (!event.isComposing) updateUniverseFilters();
+  });
+  universeQuery.addEventListener("compositionend", updateUniverseFilters);
 }
 function updateResults() {
   if (selectedRecordKey) discardPanelSelection();
@@ -2758,6 +2920,7 @@ sessionEvents?.addEventListener("message", (event) => {
 addEventListener("pagehide", () => reset({ preserveSearch: true }));
 addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
+  restoreUniverseFilters();
   if (hasRecordPanel) selectedRecordKey = recordFromAddress();
   if (dateInput) dateInput.value = dateFromAddress();
   load(true);

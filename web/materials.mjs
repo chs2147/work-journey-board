@@ -12,7 +12,7 @@ const imageTypes = new Set(["image/webp", "image/png", "image/jpeg", "image/gif"
 export const isLibraryView = (value) => Object.hasOwn(libraryTables, value);
 export const libraryHas = (view, table) => libraryTables[view]?.has(table) ?? false;
 
-function webUrl(value) {
+export function webUrl(value) {
   if (typeof value !== "string" || !/^https?:\/\//i.test(value)) return null;
   try {
     const url = new URL(value);

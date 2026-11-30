@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { chromium } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
+import { fingerprint } from "../src/domain/knowledgeCard.ts";
 import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
 import { deleteAt, indentAt, moveItem, moveRows, outdentAt } from "../src/domain/items.ts";
 import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
@@ -4131,5 +4132,219 @@ test(
     const all = await page.locator(".material-row > span").allTextContents();
     assert.ok(all.indexOf("검토 자료 폴더") < all.indexOf("스마트폰에서 등록"));
     assert.ok(all.indexOf("스마트폰에서 등록") < all.indexOf("검토 링크"));
+  },
+);
+
+const universeAnchor = "2026-01-20";
+const universeOld = "2026-01-05";
+const universeEntryKey = hash(["entry_item", ["universe-new"]]);
+const universeChildKey = hash(["entry_item", ["universe-child"]]);
+const universeCardKey = hash(["knowledge_card", ["universe-guide"]]);
+const universeTitle = "반복 운영 점검";
+
+function universeRecords() {
+  const row = (table, pk, value) => ({ table, key: hash([table, pk]), value });
+  const entry = (id, date, text, extra = {}) =>
+    row("entry_item", [id], { ...entryFixture, id, date, text, ...extra });
+  const source = (kind, id, excerpt, text, location, order, week = null) =>
+    row("knowledge_card_source", [kind + id], {
+      card_id: "universe-guide",
+      source_kind: kind,
+      source_id: id,
+      source_week: week,
+      excerpt,
+      content_fp: fingerprint(text),
+      location_fp: fingerprint(location),
+      sort_order: order,
+      captured_at: "2026-01-01T00:00:00Z",
+      locator_json: '{"path":"fixture-private"}',
+    });
+  return [
+    entry("universe-new", universeAnchor, universeTitle),
+    entry("universe-old", universeOld, universeTitle),
+    entry("universe-other", universeAnchor, universeTitle, { category_id: "category-b" }),
+    entry("universe-child", universeAnchor, "최신 세부 점검", { seq: 2, depth: 1 }),
+    row("universe_relation", ["relation-notes"], {
+      from_kind: "entry",
+      from_id: "universe-new",
+      to_kind: "note",
+      to_id: "text-box",
+      to_week: "2026-W01",
+      relation_type: "supports",
+      note: "지난 주 검토 내용이 근거",
+    }),
+    row("universe_relation", ["hidden-relation"], {
+      from_kind: "entry",
+      from_id: "universe-old",
+      to_kind: "entry",
+      to_id: "universe-new",
+      relation_type: "follow-up",
+      note: "삭제된 관계",
+      deleted_at: "2026-01-10",
+    }),
+    row("knowledge_card", ["universe-guide"], {
+      id: "universe-guide",
+      title: "운영 점검 길잡이",
+      card_type: "guide",
+      status: "reviewed",
+      summary: "같은 운영을 다시 할 때",
+      conditions: "매주 운영 점검 시",
+      body: "원문과 점검 결과를 비교합니다.",
+      updated_at: universeAnchor + "T01:00:00Z",
+    }),
+    row("knowledge_card_category", ["universe-guide", "category-a"], {
+      card_id: "universe-guide",
+      category_id: "category-a",
+    }),
+    source("entry", "universe-new", universeTitle, `0|${universeTitle}|`, universeOld + "|category-a", 0),
+    source(
+      "entry",
+      "universe-child",
+      "이전 세부 점검",
+      `1|이전 세부 점검|${universeTitle}`,
+      universeAnchor + "|category-a",
+      1,
+    ),
+    source("entry", "removed-entry", "보존된 발췌", "0|보존된 발췌|", universeOld + "|category-a", 2),
+    source("note", "text-box", "주간 검토 메모", "text|주간 검토 메모||entry-a", "2026-W01", 3, "2026-W01"),
+    source("cabinet", "cab-folder", "검토 자료 폴더", "검토 자료 폴더|C:\\fixture-private", "", 4),
+    row("knowledge_card_source", ["older-source"], {
+      card_id: "search-older",
+      source_kind: "entry",
+      source_id: "universe-child",
+      excerpt: "다른 카드 출처",
+      content_fp: "internal-source-hash",
+      sort_order: 0,
+    }),
+  ];
+}
+
+test("Universe and card projections scope cross-week links, excerpts and board badges", async (t) => {
+  const { request } = await fixture(t, {
+    weeklyLayout: true,
+    additionalBoardRecords: [...universeRecords(), ...unifiedSearchRecords()],
+  });
+  async function signIn(address) {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  }
+  const owner = await signIn(email);
+  const foreign = await signIn(secondEmail);
+  const endpoint = `/api/spaces/${spaceId}/records?manifest=${manifest}`;
+  assert.equal((await request(`${endpoint}&view=universe`)).status, 401);
+  assert.equal((await request(`${endpoint}&view=universe`, { cookies: foreign })).status, 404);
+  const load = async (view) => {
+    const page = await (await request(`${endpoint}&view=${view}`, { cookies: owner })).json();
+    const next = await (
+      await request(`${endpoint}&view=${view}&table=${page.next[0]}&key=${page.next[1]}`, { cookies: owner })
+    ).json();
+    return [...page.records, ...next.records];
+  };
+  const universe = await load("universe");
+  const json = JSON.stringify(universe);
+  assert.match(json, /지난 주 검토 내용이 근거/);
+  assert.doesNotMatch(
+    json,
+    /삭제된 관계|다른 카드 출처|fixture-private|locator_json|dataRef|"edit"|"excerpt"/,
+  );
+  const card = await load("knowledge&card=" + universeCardKey);
+  const cardJson = JSON.stringify(card);
+  assert.match(cardJson, /보존된 발췌|이전 세부 점검/);
+  assert.doesNotMatch(cardJson, /다른 카드 출처|fixture-private|locator_json|dataRef|"edit"/);
+  assert.equal(card.filter(({ table, value }) => table === "knowledge_card_source" && value).length, 5);
+  const board = JSON.stringify(await load("board"));
+  assert.match(board, /운영 점검 길잡이/);
+  assert.doesNotMatch(board, /보존된 발췌|content_fp|locator_json/);
+});
+
+test(
+  "Chromium explores grouped Universe records and compares source states at phone and split widths",
+  {
+    skip: !process.env.WJB_TEST_CHROMIUM,
+  },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true, additionalBoardRecords: universeRecords() });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 750 }, hasTouch: true });
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (error) => t.diagnostic(String(error)));
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(`${origin}/app/${spaceId}/more?date=${universeAnchor}`);
+    await page.getByRole("link", { name: "Universe", exact: true }).tap();
+    const filters = page.getByText("기간·검색 필터", { exact: true });
+    await filters.tap();
+    const period = page.getByLabel("표시 기간", { exact: true });
+    await period.selectOption("day");
+    await page.getByRole("button", { name: "다음 기간", exact: true }).tap();
+    await page.getByText("2026-01-21", { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: "이전 기간", exact: true }).tap();
+    await period.selectOption("month");
+    await page.getByText("2026년 1월", { exact: true }).waitFor();
+    await period.selectOption("year");
+    await page.getByText("2026년", { exact: true }).waitFor();
+    await period.selectOption("all");
+    await page.getByLabel("자료 유형").selectOption("entry");
+    await page.getByLabel("업무", { exact: true }).selectOption("category-a");
+    await page.getByLabel("연결 검색").fill("세부 점검");
+    const list = page.getByRole("region", { name: "Universe 연결 목록" });
+    const group = list.getByRole("button", { name: /반복 운영 점검/ });
+    await group.waitFor();
+    assert.equal(await group.count(), 1);
+    await page.getByLabel("연결 검색").fill("");
+    await filters.tap();
+    const selected = list.getByRole("button", { name: /반복 운영 점검.*기록 2개/ });
+    await selected.tap();
+    const detail = page.getByRole("dialog", { name: "연결 상세" });
+    await detail.getByRole("heading", { name: "날짜별 기록 2개" }).waitFor();
+    assert.equal(await detail.evaluate((dialog) => dialog.matches(":modal")), true);
+    const recent = detail
+      .locator("details")
+      .filter({ has: page.locator("summary", { hasText: universeAnchor }) })
+      .first();
+    await recent.locator(":scope > summary").tap();
+    await recent.getByText("세부 항목 1개", { exact: true }).tap();
+    assert.equal(
+      await recent.getByRole("link", { name: "세부 항목 원본 열기" }).getAttribute("href"),
+      `/app/${spaceId}/day?date=${universeAnchor}&record=${universeChildKey}&from=universe`,
+    );
+    await recent.getByText("지난 주 검토 내용이 근거", { exact: true }).waitFor();
+    await recent.getByRole("button", { name: "주간 검토 메모", exact: true }).tap();
+    await detail.getByRole("heading", { name: "주간 검토 메모" }).waitFor();
+    const memo = detail.getByRole("link", { name: "원본 열기" });
+    assert.equal(await memo.getAttribute("href"), `/app/${spaceId}/notes?date=2025-12-29#memo-text-box`);
+    await detail.getByRole("button", { name: "닫기", exact: true }).tap();
+    await detail.waitFor({ state: "hidden" });
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+
+    await page.setViewportSize({ width: 768, height: 840 });
+    await selected.click();
+    await detail.getByRole("heading", { name: "날짜별 기록 2개" }).waitFor();
+    assert.equal(await detail.evaluate((dialog) => dialog.matches(":modal")), false);
+    assert.equal(await list.isVisible(), true);
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 768);
+    await page.goto(`${origin}/app/${spaceId}/knowledge?date=${universeAnchor}&card=${universeCardKey}`);
+    const sources = page.locator(".knowledge-sources");
+    await sources.getByRole("heading", { name: "출처 5개" }).waitFor();
+    const expected = ["위치 변경", "내용 변경", "원문 없음", "일치", "비교 제한"];
+    assert.deepEqual(await sources.locator(".source-state").allTextContents(), expected);
+    await sources.getByText("내용 변경", { exact: true }).click();
+    await sources.getByText("이전 세부 점검", { exact: true }).waitFor();
+    await sources.getByText("최신 세부 점검", { exact: true }).last().waitFor();
+    await sources.getByRole("link", { name: "원본 열기", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("record") === universeChildKey);
+    const record = page.getByRole("dialog", { name: "기록 상세" });
+    await record.getByText("최신 세부 점검", { exact: true }).waitFor();
+    await record.getByRole("link", { name: "운영 점검 길잡이" }).waitFor();
+    assert.equal(
+      (await page.locator(`[data-record-key="${universeEntryKey}"]`).textContent()).includes("지식 카드"),
+      true,
+    );
   },
 );
