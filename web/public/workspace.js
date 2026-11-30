@@ -13,6 +13,7 @@ import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
+import { mountCategoryOrder } from "/assets/category-order.js";
 import { mountTagFilter } from "/assets/tag-filter.js";
 import { mountTagManagement } from "/assets/tag-management.js";
 import { hash } from "/assets/sync-key.js";
@@ -115,6 +116,7 @@ let loadJob;
 let focusedMemo;
 let workspaceSettings;
 let tagManagement;
+let categoryOrder;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -230,6 +232,7 @@ function reset() {
   workspaceSettings = undefined;
   tagManagement?.reset();
   tagManagement = undefined;
+  categoryOrder = undefined;
   quickEntry?.reset();
   entryTransfer?.reset();
   categorySettings?.reset();
@@ -1248,6 +1251,14 @@ function render() {
       edit: row?.edit ?? null,
       writable: active.schema === 20 && (!row || Boolean(row.edit)),
     });
+    if (active.canReorderCategories && syncHead !== undefined) {
+      categoryOrder ??= mountCategoryOrder(pick("category-order"), {
+        send: (payload) => request("/category-order", payload),
+        reload: reloadWorkspace,
+        recover,
+      });
+      categoryOrder.update(records("category"), syncHead);
+    }
     if (active.canManageTags && syncHead !== undefined) {
       tagManagement ??= mountTagManagement(pick("tag-management"), {
         send: (payload) => request("/tags", payload),

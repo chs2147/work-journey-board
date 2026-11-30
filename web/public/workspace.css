@@ -98,6 +98,11 @@ body {
   color: var(--text-1);
 }
 
+.journal-settings-link {
+  flex: none;
+  white-space: nowrap;
+}
+
 .journal .primary {
   background: var(--primary-bg);
   color: var(--primary-fg);
@@ -878,15 +883,18 @@ body {
   cursor: grab;
 }
 
-.kanban-card[data-dragging="true"] {
+.kanban-card[data-dragging="true"],
+.category-order-list li[data-dragging="true"] {
   opacity: 0.65;
 }
 
-.kanban-card[data-drop-edge="before"] {
+.kanban-card[data-drop-edge="before"],
+.category-order-list li[data-drop-edge="before"] {
   box-shadow: 0 -3px var(--accent);
 }
 
-.kanban-card[data-drop-edge="after"] {
+.kanban-card[data-drop-edge="after"],
+.category-order-list li[data-drop-edge="after"] {
   box-shadow: 0 3px var(--accent);
 }
 
@@ -1516,7 +1524,7 @@ body {
 }
 
 .delete-panel .delete-action,
-.tag-management .delete-action {
+.workspace-settings-section .delete-action {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -1533,14 +1541,14 @@ body {
   flex: none;
 }
 
-.tag-management {
+.workspace-settings-section {
   margin-top: var(--sp-6);
   padding-block: var(--sp-4);
   border-top: 1px solid var(--line-strong);
 }
 
-.tag-management-heading,
-.tag-management-list li {
+.workspace-settings-heading,
+.workspace-settings-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1548,11 +1556,11 @@ body {
   gap: var(--sp-3);
 }
 
-.tag-management-heading h2 {
+.workspace-settings-heading h2 {
   margin: 0;
 }
 
-.tag-management-list {
+.workspace-settings-list {
   display: grid;
   gap: var(--sp-3);
   margin: var(--sp-3) 0;
@@ -1560,20 +1568,31 @@ body {
   list-style: none;
 }
 
-.tag-management-list li {
+.workspace-settings-list li {
   padding: var(--sp-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
 
-.tag-management-list small {
+.workspace-settings-list small {
   display: block;
   margin-top: var(--sp-1);
   color: var(--text-2);
 }
 
-.tag-management .actions {
+.category-order-list li {
+  justify-content: flex-start;
+  border-left: 4px solid var(--work-color, var(--line-strong));
+  border-radius: 0;
+}
+
+.category-order-list strong {
+  flex: 1;
+  min-width: min(100px, 30%);
+}
+
+.workspace-settings-section .actions {
   flex-wrap: wrap;
   align-items: center;
 }

@@ -147,6 +147,8 @@ export function createWorkspaceAccess(upstream, secret) {
     if (view === "settings") {
       if (upstream.tagManagementEnabled && ["tag", "category_tag"].includes(record.table))
         return project(record, session, id, rev, null);
+      if (upstream.categoryOrderEnabled && record.table === "category")
+        return project(record, session, id, null, null);
       return projectAppearance(record, session, id, rev);
     }
     const report = isReport(view);
@@ -395,6 +397,8 @@ export function createWorkspaceAccess(upstream, secret) {
       if (upstream.entryTransferEnabled && info.schema === 20) result.canTransferEntries = true;
       if (upstream.tagManagementEnabled && view === "settings" && info.schema === 20)
         result.canManageTags = true;
+      if (upstream.categoryOrderEnabled && view === "settings" && info.schema === 20)
+        result.canReorderCategories = true;
       if (view === "kanban") {
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))
@@ -452,7 +456,7 @@ export function createWorkspaceAccess(upstream, secret) {
       return {
         records: page.changes.map((row) => project(row, session, id, row.rev, view)).filter(Boolean),
         next: page.next,
-        ...(upstream.entryTransferEnabled || upstream.tagManagementEnabled
+        ...(upstream.entryTransferEnabled || upstream.tagManagementEnabled || upstream.categoryOrderEnabled
           ? { head: page.head !== undefined && BigInt(page.head) > BigInt(page.next) ? page.head : page.next }
           : {}),
         more: page.more,
@@ -593,6 +597,26 @@ export function createWorkspaceAccess(upstream, secret) {
       const revision = result.records?.find(({ key }) => key === base.key)?.rev;
       if (result.applied !== true || !Number.isSafeInteger(revision) || revision <= base.rev)
         throw invalidUpstream();
+      return { saved: true };
+    },
+    async reorderCategories(session, id, payload) {
+      if (!upstream.categoryOrderEnabled) throw new WebError("CATEGORY_ORDER_UNAVAILABLE", 503);
+      const { opId, key, before, head } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        typeof key !== "string" ||
+        !recordKey.test(key) ||
+        (before !== null && (typeof before !== "string" || !recordKey.test(before))) ||
+        key === before ||
+        typeof head !== "string" ||
+        !sequence.test(head)
+      )
+        throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const outcome = await upstream.reorderCategories(session, id, opId, { key, before, head });
+      if (outcome.applied === false) throw new WebError("CATEGORY_ORDER_CONFLICT", 409);
+      if (outcome.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async manageTag(session, id, payload) {

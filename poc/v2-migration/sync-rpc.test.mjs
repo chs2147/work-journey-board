@@ -41,6 +41,14 @@ test("sync params: shapes and limits checked before any request", () => {
   assert.equal(checkSyncParams("push", { ...kanban, changes: [change] }), false);
   assert.equal(checkSyncParams("push", transfer), true);
   assert.equal(checkSyncParams("push", { ...transfer, changes: [change] }), false);
+  const categoryOrder = { key: change.key, before: null, head: "42" };
+  const order = { workspaceId: WS, opId: OP, categoryOrder };
+  assert.equal(checkSyncParams("push", order), true);
+  for (const invalid of [{ key: null }, { before: change.key }, { before: "short" }, { head: 42 }])
+    assert.equal(
+      checkSyncParams("push", { ...order, categoryOrder: { ...categoryOrder, ...invalid } }),
+      false,
+    );
   for (const tagManage of [
     { action: "create", head: "0", name: "신규" },
     { action: "rename", head: "1", key: change.key, name: "변경" },

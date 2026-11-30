@@ -195,14 +195,14 @@ function categoryDialog() {
 }
 
 function tagManagement() {
-  return `<section id="tag-management" class="tag-management" aria-labelledby="tag-management-title" hidden>
+  return `<section id="tag-management" class="workspace-settings-section" aria-labelledby="tag-management-title" hidden>
     <template id="tag-trash-icon">${trashIcon}</template>
-    <div class="tag-management-heading">
+    <div class="workspace-settings-heading">
       <h2 id="tag-management-title">태그 관리</h2>
       <button type="button" class="quiet" id="tag-create">태그 추가</button>
     </div>
     <p class="status" id="tag-management-status" role="status"></p>
-    <ul class="tag-management-list" id="tag-management-list"></ul>
+    <ul class="workspace-settings-list" id="tag-management-list"></ul>
     <button type="button" class="quiet" id="tag-retry" hidden>같은 요청 다시 시도</button>
     <dialog id="tag-management-dialog" class="record-dialog" aria-labelledby="tag-dialog-title">
       <header class="record-panel-header"><h2 id="tag-dialog-title"></h2></header>
@@ -235,6 +235,7 @@ export function pageFor(path, version, workspace) {
           </a>
           <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-space-mark" hidden></span><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
           <output class="journal-sync" id="journal-sync" aria-live="off">연결 중</output>
+          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings">공간 설정</a>`}
           <button type="button" class="quiet journal-refresh" id="journal-refresh" aria-label="새로고침" title="새로고침">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-1.6 5"/></svg>
           </button>
@@ -301,6 +302,12 @@ export function pageFor(path, version, workspace) {
             </div>
             <p id="appearance-status" class="status" role="status"></p>
           </form>
+          <section id="category-order" class="workspace-settings-section" aria-labelledby="category-order-title" hidden>
+            <div class="workspace-settings-heading"><h2 id="category-order-title" tabindex="-1">업무 순서</h2></div>
+            <p class="status" role="status" id="category-order-status"></p>
+            <ol class="workspace-settings-list category-order-list" id="category-order-list"></ol>
+            <button type="button" class="quiet" id="category-order-retry" hidden>같은 요청 다시 시도</button>
+          </section>
           ${tagManagement()}
           ${deletePanel()}
         </template>`

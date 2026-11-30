@@ -39,6 +39,7 @@ const assets = new Map(
     ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
     ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
     ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
+    ["/assets/category-order.js", ["text/javascript; charset=utf-8", "./public/category-order.js"]],
     ["/assets/tag-filter.js", ["text/javascript; charset=utf-8", "./public/tag-filter.js"]],
     ["/assets/tag-management.js", ["text/javascript; charset=utf-8", "./public/tag-management.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
@@ -153,7 +154,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|tags|text|state|move|transfer|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|tags|text|state|move|transfer|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -437,6 +438,7 @@ export function createWebHandler({
         const write = {
           entries: workspaces.createEntries,
           category: workspaces.saveCategory,
+          "category-order": workspaces.reorderCategories,
           tags: workspaces.manageTag,
           text: workspaces.saveEntry,
           state: workspaces.setEntryState,
@@ -488,6 +490,7 @@ export function createConfiguredWebHandler(env) {
     publicKey: env.WJB_SUPABASE_DEV_PUBLISHABLE_KEY,
     entryTransferEnabled: env.WJB_WEB_ENTRY_TRANSFER_ENABLED === "1",
     tagManagementEnabled: env.WJB_WEB_TAG_MANAGEMENT_ENABLED === "1",
+    categoryOrderEnabled: env.WJB_WEB_CATEGORY_ORDER_ENABLED === "1",
     fetch,
   });
   const sql = connectWebDatabase(env.WJB_WEB_DATABASE_URL, {

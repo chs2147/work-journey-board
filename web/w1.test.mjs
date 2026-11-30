@@ -40,6 +40,7 @@ const categoryFixture = {
   nudge_snoozed_until: "2027-01-01",
   created_at: "2026-01-01T00:00:00.000Z",
 };
+const otherCategory = { id: "category-b", name: "운영", color: "c2", sort_order: 1 };
 const appearanceKey = hash(["app_meta", ["settings"]]);
 const initialAppearance = { name: "검증 일지", color: "c4", icon: "briefcase", updatedAt: 1 };
 const initialPreferences = { workspace: initialAppearance, nudgeWeeks: 7 };
@@ -211,6 +212,7 @@ async function fixture(
     importantItems = false,
     dateTransfer = false,
     tagManagement = false,
+    categoryOrderEnabled = false,
     categoryName = categoryFixture.name,
   } = {},
 ) {
@@ -345,6 +347,7 @@ async function fixture(
     now: () => clock,
     entryTransferEnabled: dateTransfer,
     tagManagementEnabled: tagManagement,
+    categoryOrderEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -502,7 +505,7 @@ async function fixture(
                         {
                           table: "category",
                           key: categoryBKey,
-                          value: { id: "category-b", name: "운영", color: "c2", sort_order: 1 },
+                          value: otherCategory,
                         },
                         {
                           table: "entry_item",
@@ -596,7 +599,35 @@ async function fixture(
               next: String(seq),
             });
           }
-          const { opId, changes, kanbanMove, entryTransfer, tagManage } = body.params;
+          const { opId, changes, kanbanMove, entryTransfer, tagManage, categoryOrder } = body.params;
+          if (categoryOrder) {
+            assert.ok(categoryOrderEnabled && weeklyLayout);
+            if (operations.has(opId)) {
+              assert.deepEqual(categoryOrder, operations.get(opId));
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (categoryOrder.head !== String(seq)) return Response.json({ applied: false });
+            const state = new Map([
+              [categoryKey, categoryFixture],
+              [categoryBKey, otherCategory],
+            ]);
+            for (const [key, row] of entryWrites) if (row.table === "category") state.set(key, row.value);
+            const rows = [...state.keys()].sort((a, b) => state.get(a).sort_order - state.get(b).sort_order);
+            const index = rows.indexOf(categoryOrder.key);
+            if (index < 0) return Response.json({ applied: false });
+            rows.splice(index, 1);
+            const destination =
+              categoryOrder.before === null ? rows.length : rows.indexOf(categoryOrder.before);
+            if (destination < 0) return Response.json({ applied: false });
+            rows.splice(destination, 0, categoryOrder.key);
+            rows.forEach((key, index) => {
+              const rev = (entryWrites.get(key)?.rev ?? 0) + 1;
+              const value = { ...state.get(key), sort_order: index + 1 };
+              entryWrites.set(key, { table: "category", key, value, rev, seq: String(++seq) });
+            });
+            operations.set(opId, categoryOrder);
+            return Response.json({ applied: true });
+          }
           if (tagManage) {
             assert.ok(tagManagement && weeklyLayout);
             if (operations.has(opId)) {
@@ -2643,5 +2674,65 @@ test(
     await page.getByRole("checkbox", { name: "태그 없음", exact: true }).check();
     const table = page.getByRole("table", { name: "업무와 요일별 주간 기록" });
     await table.getByRole("rowheader", { name: "운영", exact: true }).waitFor();
+  },
+);
+
+test(
+  "Chromium changes shared work order using touch, keyboard and drag",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, changeFromDesktop } = await fixture(t, {
+      weeklyLayout: true,
+      categoryOrderEnabled: true,
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
+    await page.setViewportSize({ width: 320, height: 844 });
+    const shortcut = page.locator(".journal-header").getByRole("link", { name: "공간 설정", exact: true });
+    await shortcut.waitFor();
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await shortcut.tap();
+    await page.waitForURL(`**/app/${spaceId}/settings`);
+    const panel = page.getByRole("region", { name: "업무 순서", exact: true });
+    const rows = panel.locator("li");
+    await panel.getByRole("button", { name: "운영 위로", exact: true }).tap();
+    await rows.first().getByText("운영", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "운영 순서 이동", exact: true }).press("ArrowDown");
+    await rows.first().getByText("프로젝트", { exact: true }).waitFor();
+
+    changeFromDesktop("다른 기기의 새 기록");
+    await panel.getByRole("button", { name: "프로젝트 아래로", exact: true }).tap();
+    await panel.getByText(/다른 기기에서 업무가 바뀌었습니다/).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+
+    const grip = panel.getByRole("button", { name: "프로젝트 순서 이동", exact: true });
+    const target = rows.filter({ hasText: "운영" });
+    await target.scrollIntoViewIfNeeded();
+    await grip.scrollIntoViewIfNeeded();
+    const [from, to] = await Promise.all([grip.boundingBox(), target.boundingBox()]);
+    assert.ok(from && to);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height * 0.8, { steps: 12 });
+    await page.mouse.up();
+    await rows.first().getByText("운영", { exact: true }).waitFor();
+    await panel.getByText("업무 순서를 저장했습니다.", { exact: true }).waitFor();
+
+    await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
+    const headers = page.getByRole("table", { name: "업무와 요일별 주간 기록" }).getByRole("rowheader");
+    await headers.first().getByText("운영", { exact: true }).waitFor();
+    assert.ok((await headers.allTextContents()).join(" ").indexOf("프로젝트") > 0);
   },
 );

@@ -110,15 +110,17 @@ export function reorderVisibleCards(all, visible, source, target, after) {
   return all.map((key) => (displayed.has(key) ? front[index++] : key));
 }
 
-export function enableCardReordering(list, reorder) {
+export function enableCardReordering(list, reorder, row = "data-kanban-card", grip = "data-kanban-handle") {
   let drag = null;
-  const cardAt = (event) =>
-    document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-kanban-card]");
+  const rowSelector = `[${row}]`;
+  const handleSelector = `[${grip}]`;
+  const keyOf = (item) => item.getAttribute(row);
+  const cardAt = (event) => document.elementFromPoint(event.clientX, event.clientY)?.closest(rowSelector);
 
   list.addEventListener("pointerdown", (event) => {
-    const handle = event.target.closest("[data-kanban-handle]");
+    const handle = event.target.closest(handleSelector);
     if (!handle || drag || !event.isPrimary || event.button !== 0) return;
-    const card = handle.closest("[data-kanban-card]");
+    const card = handle.closest(rowSelector);
     drag = { pointer: event.pointerId, handle, card, x: event.clientX, y: event.clientY };
     handle.setPointerCapture(event.pointerId);
   });
@@ -141,18 +143,18 @@ export function enableCardReordering(list, reorder) {
     card.removeAttribute("data-dragging");
     target?.removeAttribute("data-drop-edge");
     if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-    if (apply && target) reorder(card.dataset.kanbanCard, target.dataset.kanbanCard, after);
+    if (apply && target) reorder(keyOf(card), keyOf(target), after);
   }
   list.addEventListener("pointerup", (event) => stop(event, true));
   list.addEventListener("pointercancel", (event) => stop(event, false));
   list.addEventListener("lostpointercapture", (event) => stop(event, false));
 
   list.addEventListener("keydown", (event) => {
-    const handle = event.target.closest("[data-kanban-handle]");
+    const handle = event.target.closest(handleSelector);
     if (!handle || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-    const card = handle.closest("[data-kanban-card]");
+    const card = handle.closest(rowSelector);
     const target = event.key === "ArrowUp" ? card.previousElementSibling : card.nextElementSibling;
     event.preventDefault();
-    if (target) reorder(card.dataset.kanbanCard, target.dataset.kanbanCard, event.key === "ArrowDown");
+    if (target) reorder(keyOf(card), keyOf(target), event.key === "ArrowDown");
   });
 }
