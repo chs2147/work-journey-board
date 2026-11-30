@@ -14,6 +14,7 @@ import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
 import { mountCategoryOrder } from "/assets/category-order.js";
+import { mountCategoryLifecycle } from "/assets/category-lifecycle.js";
 import { mountTagFilter } from "/assets/tag-filter.js";
 import { mountTagManagement } from "/assets/tag-management.js";
 import { hash } from "/assets/sync-key.js";
@@ -117,6 +118,7 @@ let focusedMemo;
 let workspaceSettings;
 let tagManagement;
 let categoryOrder;
+let categoryLifecycle;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -233,6 +235,8 @@ function reset() {
   tagManagement?.reset();
   tagManagement = undefined;
   categoryOrder = undefined;
+  categoryLifecycle?.reset();
+  categoryLifecycle = undefined;
   quickEntry?.reset();
   entryTransfer?.reset();
   categorySettings?.reset();
@@ -1258,6 +1262,32 @@ function render() {
         recover,
       });
       categoryOrder.update(records("category"), syncHead);
+    }
+    if (active.canChangeCategoryLifecycle && syncHead !== undefined) {
+      pick("category-lifecycle-jump").hidden = false;
+      categoryLifecycle ??= mountCategoryLifecycle(pick("category-lifecycle"), {
+        send: (payload) => request("/category-lifecycle", payload),
+        reload: reloadWorkspace,
+        recover,
+        today: localDate,
+      });
+      const open = new Set(
+        records("category_period")
+          .filter(({ value }) => value.end_date === null)
+          .map(({ value }) => value.category_id),
+      );
+      const occupied = new Set([...keys.values()].flatMap(({ value }) => value?.categoryIds ?? []));
+      categoryLifecycle.update(
+        records("category").map(({ key, value }) => ({
+          key,
+          name: value.name,
+          color: value.color,
+          order: value.sort_order,
+          active: open.has(value.id),
+          empty: !occupied.has(value.id),
+        })),
+        syncHead,
+      );
     }
     if (active.canManageTags && syncHead !== undefined) {
       tagManagement ??= mountTagManagement(pick("tag-management"), {

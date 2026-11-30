@@ -59,6 +59,14 @@ const relatedFields = new Map([
   ["cabinet_item", ["id", "title", "kind"]],
 ]);
 const libraryEntryFields = ["id", "date", "category_id", "text"];
+const categoryContent = new Set([
+  "entry_item",
+  "recurrence",
+  "cabi_note",
+  "cabi_board",
+  "cabinet_link",
+  "knowledge_card_category",
+]);
 const isReport = (view) => view === "export" || view === "summary";
 const isProjection = (view) => isReport(view) || isLibraryView(view) || view === "settings";
 const summaryPurpose = "/weekly-summary";
@@ -147,8 +155,21 @@ export function createWorkspaceAccess(upstream, secret) {
     if (view === "settings") {
       if (upstream.tagManagementEnabled && ["tag", "category_tag"].includes(record.table))
         return project(record, session, id, rev, null);
-      if (upstream.categoryOrderEnabled && record.table === "category")
+      if ((upstream.categoryOrderEnabled || upstream.categoryLifecycleEnabled) && record.table === "category")
         return project(record, session, id, null, null);
+      if (upstream.categoryLifecycleEnabled) {
+        if (record.table === "category_period") return project(record, session, id, null, null);
+        if (categoryContent.has(record.table) || record.table === "universe_relation") {
+          const value = record.value;
+          const ids = categoryContent.has(record.table)
+            ? [value?.category_id]
+            : value && !value.deleted_at
+              ? [value.from_kind === "category" && value.from_id, value.to_kind === "category" && value.to_id]
+              : [];
+          const categoryIds = ids.filter((id) => typeof id === "string" && id.length > 0);
+          return { key: record.key, table: record.table, value: categoryIds.length ? { categoryIds } : null };
+        }
+      }
       return projectAppearance(record, session, id, rev);
     }
     const report = isReport(view);
@@ -399,6 +420,8 @@ export function createWorkspaceAccess(upstream, secret) {
         result.canManageTags = true;
       if (upstream.categoryOrderEnabled && view === "settings" && info.schema === 20)
         result.canReorderCategories = true;
+      if (upstream.categoryLifecycleEnabled && view === "settings" && info.schema === 20)
+        result.canChangeCategoryLifecycle = true;
       if (view === "kanban") {
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))
@@ -456,7 +479,10 @@ export function createWorkspaceAccess(upstream, secret) {
       return {
         records: page.changes.map((row) => project(row, session, id, row.rev, view)).filter(Boolean),
         next: page.next,
-        ...(upstream.entryTransferEnabled || upstream.tagManagementEnabled || upstream.categoryOrderEnabled
+        ...(upstream.entryTransferEnabled ||
+        upstream.tagManagementEnabled ||
+        upstream.categoryOrderEnabled ||
+        upstream.categoryLifecycleEnabled
           ? { head: page.head !== undefined && BigInt(page.head) > BigInt(page.next) ? page.head : page.next }
           : {}),
         more: page.more,
@@ -597,6 +623,30 @@ export function createWorkspaceAccess(upstream, secret) {
       const revision = result.records?.find(({ key }) => key === base.key)?.rev;
       if (result.applied !== true || !Number.isSafeInteger(revision) || revision <= base.rev)
         throw invalidUpstream();
+      return { saved: true };
+    },
+    async changeCategoryLifecycle(session, id, payload) {
+      if (!upstream.categoryLifecycleEnabled) throw new WebError("CATEGORY_LIFECYCLE_UNAVAILABLE", 503);
+      const { opId, key, action, head, date } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        typeof key !== "string" ||
+        !recordKey.test(key) ||
+        !["archive", "restart", "delete"].includes(action) ||
+        typeof head !== "string" ||
+        !sequence.test(head) ||
+        !validDueDate(date)
+      )
+        throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const outcome = await upstream.changeCategoryLifecycle(session, id, opId, { key, action, head, date });
+      if (outcome.applied === false) {
+        if (outcome.reason === "not-empty") throw new WebError("CATEGORY_NOT_EMPTY", 409);
+        if (outcome.reason === "date") throw new WebError("CATEGORY_DATE_INVALID", 409);
+        throw new WebError("CATEGORY_LIFECYCLE_CONFLICT", 409);
+      }
+      if (outcome.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async reorderCategories(session, id, payload) {

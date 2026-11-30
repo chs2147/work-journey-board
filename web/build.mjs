@@ -31,6 +31,7 @@ const runtimeFiles = [
   "public/entry-transfer.js",
   "public/category-settings.js",
   "public/category-order.js",
+  "public/category-lifecycle.js",
   "public/tag-filter.js",
   "public/tag-management.js",
   "create-space.mjs",

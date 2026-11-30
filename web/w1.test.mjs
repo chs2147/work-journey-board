@@ -41,6 +41,19 @@ const categoryFixture = {
   created_at: "2026-01-01T00:00:00.000Z",
 };
 const otherCategory = { id: "category-b", name: "운영", color: "c2", sort_order: 1 };
+const emptyCategoryKey = hash(["category", ["category-empty"]]);
+const lifecycleRecords = [
+  {
+    table: "category",
+    key: emptyCategoryKey,
+    value: { id: "category-empty", name: "검증용 빈 업무", color: "c3", sort_order: 2 },
+  },
+  ...["category-a", "category-b", "category-empty"].map((id) => ({
+    table: "category_period",
+    key: hash(["category_period", ["period-" + id]]),
+    value: { id: "period-" + id, category_id: id, start_date: "2026-01-01", end_date: null },
+  })),
+];
 const appearanceKey = hash(["app_meta", ["settings"]]);
 const initialAppearance = { name: "검증 일지", color: "c4", icon: "briefcase", updatedAt: 1 };
 const initialPreferences = { workspace: initialAppearance, nudgeWeeks: 7 };
@@ -213,6 +226,7 @@ async function fixture(
     dateTransfer = false,
     tagManagement = false,
     categoryOrderEnabled = false,
+    categoryLifecycleEnabled = false,
     categoryName = categoryFixture.name,
   } = {},
 ) {
@@ -348,6 +362,7 @@ async function fixture(
     entryTransferEnabled: dateTransfer,
     tagManagementEnabled: tagManagement,
     categoryOrderEnabled,
+    categoryLifecycleEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -551,6 +566,7 @@ async function fixture(
                   value: { ...categoryFixture, name: categoryName },
                 },
                 { table: "entry_item", key: itemKey, value: entryFixture },
+                ...(categoryLifecycleEnabled ? lifecycleRecords : []),
                 ...(importantItems
                   ? [
                       {
@@ -599,7 +615,32 @@ async function fixture(
               next: String(seq),
             });
           }
-          const { opId, changes, kanbanMove, entryTransfer, tagManage, categoryOrder } = body.params;
+          const { opId, changes, kanbanMove, entryTransfer, tagManage, categoryOrder, categoryLifecycle } =
+            body.params;
+          if (categoryLifecycle) {
+            assert.ok(categoryLifecycleEnabled && weeklyLayout);
+            if (operations.has(opId)) {
+              assert.deepEqual(categoryLifecycle, operations.get(opId));
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (categoryLifecycle.head !== String(seq)) return Response.json({ applied: false });
+            const { key, action, date } = categoryLifecycle;
+            if (action === "delete" && key !== emptyCategoryKey)
+              return Response.json({ applied: false, reason: "not-empty" });
+            const category =
+              key === categoryKey ? "category-a" : key === categoryBKey ? "category-b" : "category-empty";
+            const period = lifecycleRecords.find(
+              ({ table, value }) => table === "category_period" && value.category_id === category,
+            );
+            const current = entryWrites.get(period.key) ?? { ...period, rev: 0 };
+            if (action === "delete")
+              entryWrites.set(key, { table: "category", key, value: null, rev: 1, seq: String(++seq) });
+            const value =
+              action === "delete" ? null : { ...current.value, end_date: action === "archive" ? date : null };
+            entryWrites.set(period.key, { ...period, value, rev: current.rev + 1, seq: String(++seq) });
+            operations.set(opId, categoryLifecycle);
+            return Response.json({ applied: true });
+          }
           if (categoryOrder) {
             assert.ok(categoryOrderEnabled && weeklyLayout);
             if (operations.has(opId)) {
@@ -2734,5 +2775,69 @@ test(
     const headers = page.getByRole("table", { name: "업무와 요일별 주간 기록" }).getByRole("rowheader");
     await headers.first().getByText("운영", { exact: true }).waitFor();
     assert.ok((await headers.allTextContents()).join(" ").indexOf("프로젝트") > 0);
+  },
+);
+
+test(
+  "Chromium closes and restarts work and confirms deletion of an empty task",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, changeFromDesktop } = await fixture(t, {
+      weeklyLayout: true,
+      categoryLifecycleEnabled: true,
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
+    await page.locator(".journal-header").getByRole("link", { name: "공간 설정", exact: true }).tap();
+    await page.getByRole("link", { name: "업무 관리", exact: true }).tap();
+    await page.waitForURL("**/settings#category-lifecycle");
+    const panel = page.getByRole("region", { name: "업무 관리", exact: true });
+    const dialog = panel.getByRole("dialog");
+    const project = panel.getByText("프로젝트", { exact: true }).locator("xpath=ancestor::li");
+    await project.getByText("진행 중", { exact: true }).waitFor();
+    assert.equal(await project.getByRole("button", { name: /빈 업무 삭제/ }).count(), 0);
+
+    const projection = await page.request.get(
+      `${origin}/api/spaces/${spaceId}/records?view=settings&manifest=${manifest}`,
+    );
+    const snapshot = (await projection.json()).records;
+    assert.deepEqual(snapshot.find(({ key }) => key === itemKey).value, { categoryIds: ["category-a"] });
+
+    const archive = panel.getByRole("button", { name: "프로젝트 업무 종료", exact: true });
+    await archive.tap();
+    changeFromDesktop("종료 전의 다른 기기 수정");
+    await dialog.getByRole("button", { name: "업무 종료", exact: true }).tap();
+    await panel.getByText(/다른 기기에서 업무가 바뀌었습니다/).waitFor();
+    await archive.tap();
+    await dialog.getByRole("button", { name: "업무 종료", exact: true }).tap();
+    await project.getByText("종료", { exact: true }).waitFor();
+
+    await panel.getByRole("button", { name: "프로젝트 업무 재시작", exact: true }).tap();
+    await dialog.getByRole("button", { name: "업무 재시작", exact: true }).tap();
+    await project.getByText("진행 중", { exact: true }).waitFor();
+
+    const remove = panel.getByRole("button", { name: "검증용 빈 업무 빈 업무 삭제", exact: true });
+    await remove.tap();
+    await dialog.getByText(/삭제한 업무는 복구할 수 없습니다/).waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    await dialog.getByRole("button", { name: "취소", exact: true }).tap();
+    await remove.tap();
+    await dialog.getByRole("button", { name: "빈 업무 삭제", exact: true }).tap();
+    await panel.getByText("빈 업무를 삭제했습니다.", { exact: true }).waitFor();
+    await remove.waitFor({ state: "detached" });
+    await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
+    await page.getByText("종료 전의 다른 기기 수정", { exact: true }).waitFor();
   },
 );

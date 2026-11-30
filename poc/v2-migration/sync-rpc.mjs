@@ -16,6 +16,7 @@ const errors = new Set([
   "SYNC_LIMIT",
   "SYNC_TAG_CONFLICT",
   "SYNC_CATEGORY_ORDER_CONFLICT",
+  "SYNC_CATEGORY_LIFECYCLE_CONFLICT",
   // G 운영 준비(96): 기록 한도·안전선·정지 — 보낸 것은 서버에 들어가지 않고 이 기기 대기열에 남는다
   "QUOTA_ACCOUNT_RECORDS",
   "QUOTA_ACCOUNT_IMAGES",
@@ -49,6 +50,21 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "categoryLifecycle"])) {
+      const change = p.categoryLifecycle;
+      return (
+        typeof p.opId === "string" &&
+        uuid.test(p.opId) &&
+        keys(change, ["key", "action", "head", "date"]) &&
+        typeof change.key === "string" &&
+        sha.test(change.key) &&
+        ["archive", "restart", "delete"].includes(change.action) &&
+        typeof change.head === "string" &&
+        /^(0|[1-9][0-9]{0,17})$/.test(change.head) &&
+        typeof change.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(change.date)
+      );
+    }
     if (keys(p, ["workspaceId", "opId", "categoryOrder"])) {
       const order = p.categoryOrder;
       return (

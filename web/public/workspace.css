@@ -1592,6 +1592,11 @@ body {
   min-width: min(100px, 30%);
 }
 
+.category-lifecycle-name {
+  flex: 1;
+  min-width: min(100px, 30%);
+}
+
 .workspace-settings-section .actions {
   flex-wrap: wrap;
   align-items: center;

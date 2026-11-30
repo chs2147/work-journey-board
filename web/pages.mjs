@@ -221,6 +221,26 @@ function tagManagement() {
   </section>`;
 }
 
+function categoryLifecycle() {
+  return `<section id="category-lifecycle" class="workspace-settings-section" aria-labelledby="category-lifecycle-title" hidden>
+    <template>${trashIcon}</template>
+    <div class="workspace-settings-heading"><h2 id="category-lifecycle-title" tabindex="-1">업무 관리</h2></div>
+    <p class="status" role="status" id="category-lifecycle-status"></p>
+    <ul class="workspace-settings-list category-order-list" id="category-lifecycle-list"></ul>
+    <dialog class="record-dialog" aria-labelledby="category-lifecycle-confirm-title">
+      <header class="record-panel-header"><h2 id="category-lifecycle-confirm-title"></h2></header>
+      <form class="record-editor">
+        <p id="category-lifecycle-description"></p>
+        <p class="status" role="status"></p>
+        <div class="actions">
+          <button type="submit" class="primary"></button>
+          <button type="button" class="quiet" id="category-lifecycle-cancel">취소</button>
+        </div>
+      </form>
+    </dialog>
+  </section>`;
+}
+
 export function pageFor(path, version, workspace) {
   if (workspace) {
     const [, id, view] = workspace;
@@ -256,7 +276,7 @@ export function pageFor(path, version, workspace) {
             ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet">Cabi.NET</a>` : ""}
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export">내보내기</a>` : ""}
             ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
-            ${view === "settings" ? `<a class="journal-tool-link" href="/app/${id}/day" data-view-link="day">데일리 보드</a>` : ""}
+            ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a><a class="journal-tool-link" href="/app/${id}/day" data-view-link="day">데일리 보드</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
@@ -308,6 +328,7 @@ export function pageFor(path, version, workspace) {
             <ol class="workspace-settings-list category-order-list" id="category-order-list"></ol>
             <button type="button" class="quiet" id="category-order-retry" hidden>같은 요청 다시 시도</button>
           </section>
+          ${categoryLifecycle()}
           ${tagManagement()}
           ${deletePanel()}
         </template>`

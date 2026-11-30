@@ -44,6 +44,14 @@ test("sync params: shapes and limits checked before any request", () => {
   const categoryOrder = { key: change.key, before: null, head: "42" };
   const order = { workspaceId: WS, opId: OP, categoryOrder };
   assert.equal(checkSyncParams("push", order), true);
+  const categoryLifecycle = { key: change.key, action: "archive", date: "2026-11-30", head: "42" };
+  const lifecycle = { workspaceId: WS, opId: OP, categoryLifecycle };
+  assert.equal(checkSyncParams("push", lifecycle), true);
+  for (const invalid of [{ action: "remove" }, { date: "2026/11/30" }, { head: 42 }, { name: "unsafe" }])
+    assert.equal(
+      checkSyncParams("push", { ...lifecycle, categoryLifecycle: { ...categoryLifecycle, ...invalid } }),
+      false,
+    );
   for (const invalid of [{ key: null }, { before: change.key }, { before: "short" }, { head: 42 }])
     assert.equal(
       checkSyncParams("push", { ...order, categoryOrder: { ...categoryOrder, ...invalid } }),
