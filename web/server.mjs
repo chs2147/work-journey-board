@@ -189,6 +189,7 @@ export function createWebHandler({
   store,
   now = Date.now,
   revision = "local",
+  openBeta = false,
   workspaceKey = randomBytes(32),
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
@@ -415,7 +416,7 @@ export function createWebHandler({
           return json(res, 200, {
             status: "ok",
             app: "work-journey-board-web",
-            channel: "development",
+            channel: openBeta ? "open-beta" : "development",
             revision,
             version: appVersion,
           });
@@ -464,7 +465,7 @@ export function createWebHandler({
           if (path === "/spaces" && !active) return redirect(res, "/login");
           if (path === "/login" && active) return redirect(res, "/spaces");
         }
-        const page = pageFor(path, termsVersion, view, { version: appVersion, revision });
+        const page = pageFor(path, termsVersion, view, { version: appVersion, revision, openBeta });
         if (page) {
           res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
           return res.end(page);
@@ -567,6 +568,7 @@ export function createConfiguredWebHandler(env) {
     upstream,
     store,
     revision,
+    openBeta: env.VERCEL_ENV === "production",
     workspaceKey,
   });
 }

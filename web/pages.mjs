@@ -1,6 +1,10 @@
 const teaser = "https://chs2147.github.io/work-journey-board/";
 
-function layout(title, content, { script = false, workspace = false, entry = false } = {}) {
+function renderLayout(
+  title,
+  content,
+  { script = false, workspace = false, entry = false, openBeta = false } = {},
+) {
   return `<!doctype html>
 <html lang="ko"${workspace || entry ? ' data-theme="signature"' : ""}>
 <head>
@@ -21,7 +25,7 @@ function layout(title, content, { script = false, workspace = false, entry = fal
     <a class="brand" href="/">
       <img src="/assets/icon.svg" alt="" width="32" height="32">
       <span class="brand-wordmark" role="img" aria-label="Work Journey Board"></span>
-      <span class="channel">DEV</span>
+      <span class="channel">${openBeta ? "Open Beta" : "DEV"}</span>
     </a>
     <nav aria-label="안내">
       <a href="${teaser}">소개 사이트</a>
@@ -412,6 +416,8 @@ function categoryLifecycle() {
 }
 
 export function pageFor(path, version, workspace, release) {
+  const layout = (title, content, options) =>
+    renderLayout(title, content, { ...options, openBeta: release.openBeta });
   if (workspace) {
     const [, id, view] = workspace;
     return layout(
@@ -743,11 +749,13 @@ export function pageFor(path, version, workspace, release) {
       { script: true, entry: true },
     );
 
-  if (path === "/settings/web") return webSettingsPage(release);
-  if (path === "/help") return helpPage();
+  if (path === "/settings/web") return webSettingsPage(layout, release);
+  if (path === "/help") return helpPage(layout);
 
   if (path === "/terms")
     return policyPage(
+      layout,
+      release.openBeta,
       "이용약관",
       version,
       `
@@ -761,6 +769,8 @@ export function pageFor(path, version, workspace, release) {
 
   if (path === "/privacy")
     return policyPage(
+      layout,
+      release.openBeta,
       "개인정보 처리방침",
       version,
       `
@@ -769,13 +779,13 @@ export function pageFor(path, version, workspace, release) {
     <h2>쿠키와 보유 기간</h2>
     <p>인증 요청 쿠키는 최대 60분, 로그인 쿠키는 최대 12시간 유지됩니다. 같은 브라우저 기기를 재사용하기 위한 식별 쿠키는 최대 365일 유지됩니다. 인증 토큰은 서버에서 암호화하여 보관합니다. DEV 동의 이력은 최대 365일 보관합니다.</p>
     <h2>서비스 제공과 이용자 권리</h2>
-    <p>Supabase의 DEV 인증 및 게이트웨이를 사용합니다. 호스트와 세션 저장소 운영 정보는 확정 후 반영합니다. 계정 삭제를 요청하면 로그인 접근 권한이 회수되고 서버에서 데이터 정리가 진행됩니다. 계정과 개인정보 관련 문의는 운영자에게 전달해 주세요.</p>`,
+    <p>Supabase의 DEV 인증 및 게이트웨이를 사용합니다. 웹 화면과 API는 Vercel에서 제공하며 웹 세션은 Supabase에 저장합니다. 계정 삭제를 요청하면 로그인 접근 권한이 회수되고 서버에서 데이터 정리가 진행됩니다. 계정과 개인정보 관련 문의는 운영자에게 전달해 주세요.</p>`,
     );
 
   return null;
 }
 
-function webSettingsPage({ version, revision }) {
+function webSettingsPage(layout, { version, revision, openBeta }) {
   const published = /^[a-f0-9]{40}$/.test(revision);
   const source =
     "https://github.com/chs2147/work-journey-board/" +
@@ -823,6 +833,7 @@ function webSettingsPage({ version, revision }) {
       <section aria-labelledby="web-about-title" class="web-settings-section">
         <h2 id="web-about-title">웹 정보</h2>
         <p id="web-version">${shownVersion}</p>
+        ${openBeta ? '<p class="record-meta">Open Beta</p>' : ""}
         <div class="actions">
           <a class="journal-tool-link" href="/help">웹 이용 가이드</a>
           <a class="journal-tool-link" href="${source}">변경 내역</a>
@@ -847,7 +858,7 @@ function webSettingsPage({ version, revision }) {
   );
 }
 
-function helpPage() {
+function helpPage(layout) {
   return layout(
     "웹 이용 가이드",
     `
@@ -908,13 +919,13 @@ function helpPage() {
   );
 }
 
-function policyPage(title, version, content) {
+function policyPage(layout, openBeta, title, version, content) {
   return layout(
     title,
     `
     <main class="policy card">
       <h1>${title}</h1>
-      <p>DEV 검토 문안 · ${version}</p>
+      <p>${openBeta ? "Open Beta" : "DEV 검토 문안"} · ${version}</p>
       ${content}
       <p><a href="/login">로그인으로 돌아가기</a></p>
     </main>`,

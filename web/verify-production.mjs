@@ -43,7 +43,11 @@ if (process.env.VERCEL_ENV === "production") {
     assert.equal(root.headers.get("location"), "/login");
     const login = await request("/login");
     assert.equal(login.status, 200);
-    assert.match(await login.text(), /인증번호 받기/);
+    const loginHtml = await login.text();
+    assert.match(loginHtml, /인증번호 받기/);
+    assert.match(loginHtml, /class="channel">Open Beta</);
+    const health = await (await request("/healthz")).json();
+    assert.equal(health.channel, "open-beta");
     const wrongOrigin = await request("/api/auth/code", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "https://example.invalid" },
