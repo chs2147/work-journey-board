@@ -32,6 +32,7 @@
 !/src/shared/os.ts
 !/src/shared/sectionIcons.ts
 !/src/shared/tokens.css
+!/src/shared/theme.ts
 !/src/shared/category-colors.json
 !/src/shared/fonts/
 /src/shared/fonts/*
