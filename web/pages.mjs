@@ -202,7 +202,7 @@ function entryStructureDialog() {
   </dialog>`;
 }
 
-function entryBulkDialog() {
+function entryBulkDialog(kanban = false) {
   return `<dialog id="entry-bulk" class="record-dialog" aria-labelledby="entry-bulk-title">
     <header class="record-panel-header">
       <h2 id="entry-bulk-title" tabindex="-1">일괄 상태 변경</h2>
@@ -210,8 +210,8 @@ function entryBulkDialog() {
     </header>
     <div class="record-editor">
       <p class="record-meta" id="entry-bulk-cell"></p>
-      <label class="entry-bulk-all"><input type="checkbox" id="entry-bulk-select-all">이 칸 전체 선택</label>
-      <fieldset id="entry-bulk-list" class="entry-bulk-list" aria-label="이 칸의 기록"></fieldset>
+      <label class="entry-bulk-all"><input type="checkbox" id="entry-bulk-select-all">${kanban ? "표시된 카드 전체 선택" : "이 칸 전체 선택"}</label>
+      <fieldset id="entry-bulk-list" class="entry-bulk-list" aria-label="${kanban ? "표시된 카드와 세부 항목" : "이 칸의 기록"}"></fieldset>
       <div class="actions" role="group" aria-label="선택한 기록의 상태 변경">
         <button type="button" class="quiet" data-bulk-action="complete">선택 완료</button>
         <button type="button" class="quiet" data-bulk-action="reopen">선택 완료 취소</button>
@@ -227,6 +227,52 @@ function entryBulkDialog() {
       <button type="button" class="quiet" id="entry-bulk-refresh" hidden>최신 기록 불러오기</button>
       <button type="button" class="quiet" id="entry-bulk-retry" hidden>같은 요청 다시 시도</button>
     </div>
+  </dialog>`;
+}
+
+function kanbanDialogs() {
+  return `<dialog id="kanban-sections" class="record-dialog" aria-labelledby="kanban-sections-title">
+    <header class="record-panel-header"><h2 id="kanban-sections-title" tabindex="-1">섹션 관리</h2>
+      <button type="button" class="quiet" data-close>닫기</button></header>
+    <div class="record-editor">
+      <ol id="kanban-section-list" class="entry-structure-list" aria-label="섹션 순서"></ol>
+      <div id="kanban-section-actions" class="actions">
+        <button type="button" class="quiet" data-section-action="up">위로</button>
+        <button type="button" class="quiet" data-section-action="down">아래로</button>
+        <button type="button" class="quiet" data-section-action="edit">편집</button>
+        <button type="button" class="delete-action" data-section-action="delete">${trashIcon}섹션 삭제</button>
+        <button type="button" class="primary" data-section-action="create">섹션 추가</button>
+      </div>
+      <form id="kanban-section-form" class="kanban-editor" hidden>
+        <p id="kanban-section-form-title" class="record-meta"></p>
+        <label>섹션 이름<input name="name" maxlength="20" required></label>
+        <label>색상<select name="color"></select></label>
+        <label>아이콘<select name="icon"></select></label>
+        <div id="kanban-icon-preview" class="kanban-section-label"></div>
+        <div class="actions"><button type="submit" class="primary">저장</button>
+          <button type="button" class="quiet" data-back>취소</button></div>
+      </form>
+      <form id="kanban-section-delete" class="kanban-editor" hidden>
+        <p id="kanban-section-delete-note"></p>
+        <div class="actions"><button type="submit" class="delete-action">${trashIcon}섹션 삭제 확인</button>
+          <button type="button" class="quiet" data-back>취소</button></div>
+      </form>
+      <p class="status" role="status"></p>
+      <button type="button" class="quiet" data-retry hidden>같은 요청 다시 시도</button>
+    </div>
+  </dialog>
+  <dialog id="kanban-add-card" class="record-dialog" aria-labelledby="kanban-add-title">
+    <header class="record-panel-header"><h2 id="kanban-add-title" tabindex="-1">카드 추가</h2>
+      <button type="button" class="quiet" data-close>닫기</button></header>
+    <form class="record-editor kanban-editor">
+      <p class="record-meta" id="kanban-add-section"></p>
+      <label>날짜<input type="date" name="date" min="0100-01-01" max="9999-12-31" required></label>
+      <label>업무<select name="category" required></select></label>
+      <label>본문<input name="text" maxlength="2000" required></label>
+      <p class="status" role="status"></p>
+      <div class="actions"><button type="submit" class="primary">카드 저장</button>
+        <button type="button" class="quiet" data-retry hidden>같은 요청 다시 시도</button></div>
+    </form>
   </dialog>`;
 }
 
@@ -352,7 +398,19 @@ export function pageFor(path, version, workspace) {
                   ? '<div class="secondary-filters"><label class="visually-hidden" for="cabinet-search">자료 검색</label><input type="search" id="cabinet-search" maxlength="100" autocomplete="off" placeholder="자료 제목 또는 본문"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="cabinet-kind" aria-label="자료 유형"><option value="">전체 유형</option><option value="note">업무노트</option><option value="folder">폴더</option><option value="link">링크</option></select></div>'
                   : '<div class="journal-period"><button type="button" class="quiet period-step" id="period-prev" aria-label="이전 기간">‹</button><div class="period-picker"><span id="period-range" aria-hidden="true"></span><input type="date" id="journal-date" aria-label="기준일"></div><button type="button" class="quiet period-step" id="period-next" aria-label="다음 기간">›</button><button type="button" class="quiet" id="journal-today">오늘</button></div>'
           }
-          ${view === "kanban" ? '<label for="board-period">표시 기간</label><select id="board-period"><option value="week">선택한 주</option><option value="all">전체 기간</option></select>' : ""}
+          ${
+            view === "kanban"
+              ? `<details class="journal-tag-filter" id="kanban-filters" open>
+            <summary class="journal-tool-link">필터·정렬</summary>
+            <div class="kanban-filters">
+              <label>표시 기간<select id="board-period"><option value="week">선택한 주</option><option value="all">전체 기간</option></select></label>
+              <label>업무<select id="secondary-work"><option value="">전체 업무</option></select></label>
+              <label>정렬<select id="kanban-sort"><option value="">기존 순서</option><option value="new">최신 기록</option><option value="old">오래된 기록</option><option value="due">마감 임박</option></select></label>
+            </div></details>
+            <button type="button" class="quiet" id="kanban-manage" hidden>섹션 관리</button>
+            <button type="button" class="quiet" id="kanban-bulk" hidden>일괄 상태 변경</button>`
+              : ""
+          }
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
           ${view === "summary" ? '<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy">요약 복사</button><button type="button" class="quiet" id="journal-download">Markdown 다운로드</button></div>' : ""}
           ${
@@ -370,6 +428,7 @@ export function pageFor(path, version, workspace) {
           </div>
         </div>
         <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
+        ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-move-retry" hidden>같은 이동 다시 시도</button>' : ""}
         ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
         <div class="journal-columns">
         <div id="journal-content" aria-busy="true"></div>
@@ -444,7 +503,9 @@ export function pageFor(path, version, workspace) {
         </dialog>
         ${
           view === "kanban"
-            ? `<dialog id="section-period-dialog" class="record-dialog section-period-dialog" aria-labelledby="section-period-title">
+            ? kanbanDialogs() +
+              entryBulkDialog(true) +
+              `<dialog id="section-period-dialog" class="record-dialog section-period-dialog" aria-labelledby="section-period-title">
           <header class="record-panel-header"><h2 id="section-period-title">섹션 기간</h2></header>
           <form id="section-period-form">
             <label for="section-period-choice">표시 기간</label><select id="section-period-choice"></select>

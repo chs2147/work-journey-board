@@ -14,6 +14,8 @@ import {
   workspaceLook,
 } from "./.vercel/generated/workspace-look.mjs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
+import { checkKanbanCommand } from "../poc/v2-migration/kanban-command.mjs";
+import { SECTION_ICONS } from "./.vercel/generated/kanban-data.js";
 
 const recordKey = /^[a-f0-9]{64}$/;
 const sequence = /^(0|[1-9][0-9]{0,17})$/;
@@ -68,7 +70,9 @@ const categoryContent = new Set([
   "knowledge_card_category",
 ]);
 const isReport = (view) => view === "export" || view === "summary";
-const isProjection = (view) => isReport(view) || isLibraryView(view) || view === "settings";
+const isProjection = (view) => isReport(view) || isLibraryView(view) || ["settings", "kanban"].includes(view);
+const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
+const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
 const appearancePurpose = "/appearance";
 const entryCategoryPurpose = "/entry-category";
@@ -152,6 +156,25 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
+    if (view === "kanban") {
+      if (record.table === "item_status_log") {
+        if (!upstream.kanbanManagementEnabled) return null;
+        const value =
+          record.value === null
+            ? null
+            : Object.fromEntries(historyFields.map((field) => [field, record.value[field]]));
+        return { table: record.table, key: record.key, value };
+      }
+      if (record.table === "app_meta" && record.value?.key === "settings") {
+        const result = project(record, session, id, rev, null);
+        const icons = settingsOf(record.value)?.ui?.kanbanColumns?.icons;
+        result.value.icons = Object.fromEntries(
+          Object.entries(icons ?? {}).filter(([, icon]) => sectionIconIds.has(icon)),
+        );
+        return result;
+      }
+      return project(record, session, id, rev, null);
+    }
     if (view === "settings") {
       if (upstream.tagManagementEnabled && ["tag", "category_tag"].includes(record.table))
         return project(record, session, id, rev, null);
@@ -426,6 +449,7 @@ export function createWorkspaceAccess(upstream, secret) {
       if (upstream.categoryLifecycleEnabled && view === "settings" && info.schema === 20)
         result.canChangeCategoryLifecycle = true;
       if (view === "kanban") {
+        if (upstream.kanbanManagementEnabled && info.schema === 20) result.canManageKanban = true;
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/kanban"))
           .digest("hex");
@@ -485,6 +509,7 @@ export function createWorkspaceAccess(upstream, secret) {
         ...(upstream.entryTransferEnabled ||
         upstream.entryStructureEnabled ||
         upstream.entryBoardToolsEnabled ||
+        upstream.kanbanManagementEnabled ||
         upstream.tagManagementEnabled ||
         upstream.categoryOrderEnabled ||
         upstream.categoryLifecycleEnabled
@@ -510,9 +535,36 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
+    async manageKanban(session, id, payload) {
+      if (!upstream.kanbanManagementEnabled) throw new WebError("KANBAN_UNAVAILABLE", 503);
+      const { opId, ...command } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !checkKanbanCommand(command) ||
+        (command.icon != null && !sectionIconIds.has(command.icon))
+      )
+        throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const result = await upstream.manageKanban(session, id, opId, command);
+      if (result.applied === false) {
+        const reason = {
+          name: "KANBAN_NAME_EXISTS",
+          limit: "KANBAN_SECTION_LIMIT",
+          category: "ENTRY_TARGET_CHANGED",
+        };
+        throw new WebError(reason[result.reason] ?? "ENTRY_CONFLICT", 409);
+      }
+      if (result.applied !== true) throw invalidUpstream();
+      if (command.action === "card-create" && !recordKey.test(result.key)) throw invalidUpstream();
+      return { key: result.key, section: result.section };
+    },
     async changeEntryBulkState(session, id, payload) {
-      if (!upstream.entryBoardToolsEnabled) throw new WebError("ENTRY_BULK_UNAVAILABLE", 503);
-      const { opId, action, head, keys } = payload;
+      const { opId, action, head, keys, scope } = payload;
+      const kanban = scope === "kanban";
+      if (scope !== undefined && !kanban) throw invalid();
+      if (!(kanban ? upstream.kanbanManagementEnabled : upstream.entryBoardToolsEnabled))
+        throw new WebError("ENTRY_BULK_UNAVAILABLE", 503);
       if (
         typeof opId !== "string" ||
         !uuid.test(opId) ||
@@ -527,7 +579,12 @@ export function createWorkspaceAccess(upstream, secret) {
       )
         throw invalid();
       if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
-      const outcome = await upstream.changeEntryBulkState(session, id, opId, { action, head, keys });
+      const outcome = await upstream.changeEntryBulkState(session, id, opId, {
+        action,
+        head,
+        keys,
+        ...(kanban ? { scope } : {}),
+      });
       if (outcome.applied === false) {
         if (outcome.reason === "position") throw new WebError("ENTRY_POSITION_UNAVAILABLE", 409);
         throw new WebError("ENTRY_CONFLICT", 409);

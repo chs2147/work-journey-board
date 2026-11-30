@@ -116,12 +116,12 @@ export function enableCardReordering(
   row = "data-kanban-card",
   grip = "data-kanban-handle",
   moveByKey,
+  crossLane,
 ) {
   let drag = null;
   const rowSelector = `[${row}]`;
   const handleSelector = `[${grip}]`;
   const keyOf = (item) => item.getAttribute(row);
-  const cardAt = (event) => document.elementFromPoint(event.clientX, event.clientY)?.closest(rowSelector);
 
   list.addEventListener("pointerdown", (event) => {
     const handle = event.target.closest(handleSelector);
@@ -135,7 +135,17 @@ export function enableCardReordering(
     if (!drag.card.dataset.dragging && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
     drag.card.dataset.dragging = "true";
     drag.target?.removeAttribute("data-drop-edge");
-    const candidate = cardAt(event);
+    drag.destination?.removeAttribute("data-kanban-drop");
+    drag.destination = null;
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const destination = crossLane?.target(hit, keyOf(drag.card));
+    if (destination) {
+      drag.target = null;
+      drag.destination = destination;
+      destination.dataset.kanbanDrop = "true";
+      return;
+    }
+    const candidate = hit?.closest(rowSelector);
     drag.target = candidate?.parentElement === list && candidate !== drag.card ? candidate : null;
     if (!drag.target) return;
     const box = candidate.getBoundingClientRect();
@@ -144,12 +154,14 @@ export function enableCardReordering(
   });
   function stop(event, apply) {
     if (!drag || drag.pointer !== event.pointerId) return;
-    const { card, target, after, handle } = drag;
+    const { card, target, after, handle, destination } = drag;
     drag = null;
     card.removeAttribute("data-dragging");
     target?.removeAttribute("data-drop-edge");
+    destination?.removeAttribute("data-kanban-drop");
     if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-    if (apply && target) reorder(keyOf(card), keyOf(target), after);
+    if (apply && destination) crossLane.move(keyOf(card), destination, event.pointerType);
+    else if (apply && target) reorder(keyOf(card), keyOf(target), after);
   }
   list.addEventListener("pointerup", (event) => stop(event, true));
   list.addEventListener("pointercancel", (event) => stop(event, false));

@@ -31,6 +31,8 @@ const assets = new Map(
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
     ["/assets/kanban.js", ["text/javascript; charset=utf-8", "./public/kanban.js"]],
+    ["/assets/kanban-tools.js", ["text/javascript; charset=utf-8", "./public/kanban-tools.js"]],
+    ["/assets/kanban-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/kanban-data.js"]],
     ["/assets/journal-export.js", ["text/javascript; charset=utf-8", "./public/journal-export.js"]],
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
     ["/assets/space-display.js", ["text/javascript; charset=utf-8", "./public/space-display.js"]],
@@ -50,6 +52,10 @@ const assets = new Map(
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
+    [
+      "/assets/fluent-emoji-license.txt",
+      ["text/plain; charset=utf-8", "../public/licenses/FluentEmoji-MIT.txt"],
+    ],
     [
       "/assets/gowun-dodum-license.txt",
       ["text/plain; charset=utf-8", "../public/licenses/GowunDodum-OFL-1.1.txt"],
@@ -160,7 +166,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|transfer|entry-structure|entry-bulk-state|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|transfer|entry-structure|entry-bulk-state|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -453,6 +459,7 @@ export function createWebHandler({
           "entry-structure": workspaces.changeEntryStructure,
           "entry-bulk-state": workspaces.changeEntryBulkState,
           move: workspaces.moveCard,
+          "kanban-manage": workspaces.manageKanban,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
           delete: deleteSpace,
@@ -462,6 +469,7 @@ export function createWebHandler({
             entries: 300000,
             category: 300000,
             "entry-bulk-state": 40000,
+            "kanban-manage": 15000,
             summary: 250000,
             appearance: 400000,
             delete: jsonLimit,
@@ -504,6 +512,7 @@ export function createConfiguredWebHandler(env) {
     categoryLifecycleEnabled: env.WJB_WEB_CATEGORY_LIFECYCLE_ENABLED === "1",
     entryStructureEnabled: env.WJB_WEB_ENTRY_STRUCTURE_ENABLED === "1",
     entryBoardToolsEnabled: env.WJB_WEB_ENTRY_BOARD_TOOLS_ENABLED === "1",
+    kanbanManagementEnabled: env.WJB_WEB_KANBAN_MANAGEMENT_ENABLED === "1",
     fetch,
   });
   const sql = connectWebDatabase(env.WJB_WEB_DATABASE_URL, {

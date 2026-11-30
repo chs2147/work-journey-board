@@ -9,7 +9,10 @@ export function bulkCandidates(rows, selected, action) {
   const keys = rows.filter((row) => selected.has(row.key) && eligible(row)).map((row) => row.key);
   const explicit = new Set(keys);
   let includedParent;
+  let previousCell;
   const affected = rows.filter((row) => {
+    if (row.cell !== previousCell) includedParent = undefined;
+    previousCell = row.cell;
     if (row.depth === 0) includedParent = explicit.has(row.key) ? row : undefined;
     return (
       eligible(row) &&
@@ -45,7 +48,7 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
   function controls() {
     const locked = busy || stale || Boolean(pending);
     list.disabled = locked || Boolean(staged);
-    const editableCount = current?.rows.filter((row) => row.edit).length ?? 0;
+    const editableCount = current?.rows.filter((row) => row.edit && row.selectable !== false).length ?? 0;
     all.checked = Boolean(editableCount && selected.size === editableCount);
     all.indeterminate = selected.size > 0 && !all.checked;
     all.disabled = !editableCount || locked || Boolean(staged);
@@ -63,7 +66,7 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
   }
 
   function draw() {
-    label.textContent = `${current.name} · ${current.date}`;
+    label.textContent = current.date ? `${current.name} · ${current.date}` : current.name;
     list.replaceChildren(
       ...current.rows.map((row) => {
         const label = document.createElement("label");
@@ -72,9 +75,15 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
         input.type = "checkbox";
         input.value = row.key;
         input.checked = selected.has(row.key);
-        input.disabled = !row.edit;
+        input.disabled = !row.edit || row.selectable === false;
         const text = document.createElement("span");
         text.textContent = row.text;
+        if (row.context) {
+          const context = document.createElement("small");
+          context.className = "entry-bulk-context";
+          context.textContent = row.context;
+          text.prepend(context);
+        }
         const state = document.createElement("small");
         state.textContent = row.doneAt && !row.flagged ? "완료" : "미완료";
         label.append(input, text, state);
@@ -160,7 +169,11 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
     selectUpdated();
   });
   all.addEventListener("change", () => {
-    selected = new Set(all.checked ? current.rows.filter((row) => row.edit).map((row) => row.key) : []);
+    selected = new Set(
+      all.checked
+        ? current.rows.filter((row) => row.edit && row.selectable !== false).map((row) => row.key)
+        : [],
+    );
     draw();
     selectUpdated();
   });
@@ -169,7 +182,13 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
       const action = button.dataset.bulkAction;
       const { keys, affected } = bulkCandidates(current.rows, selected, action);
       if (!keys.length || selected.size > maxSelection) return;
-      staged = { action, keys, head: current.head, opId: crypto.randomUUID() };
+      staged = {
+        action,
+        keys,
+        head: current.head,
+        opId: crypto.randomUUID(),
+        ...(current.scope ? { scope: current.scope } : {}),
+      };
       const parents = affected.filter((row) => row.depth === 0).length;
       scope.textContent = `본 항목 ${parents}개와 세부 항목 ${affected.length - parents}개를 ${action === "complete" ? "완료" : "완료 취소"}합니다.`;
       submit.textContent = labels[action];
@@ -214,7 +233,8 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
       if (dialog.open) return;
       current = sourceFor(key);
       if (!current) return;
-      selected.add(key);
+      if (key && current.rows.some((row) => row.key === key && row.edit && row.selectable !== false))
+        selected.add(key);
       status.textContent = "";
       draw();
       dialog.showModal();

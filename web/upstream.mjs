@@ -23,6 +23,7 @@ export function createDevUpstream({
   categoryLifecycleEnabled = false,
   entryStructureEnabled = false,
   entryBoardToolsEnabled = false,
+  kanbanManagementEnabled = false,
 }) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
@@ -82,6 +83,7 @@ export function createDevUpstream({
     if (result.value?.error === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
     if (
       params.kanbanMove ||
+      params.kanbanManage ||
       params.entryTransfer ||
       params.tagManage ||
       params.categoryOrder ||
@@ -119,6 +121,7 @@ export function createDevUpstream({
     categoryLifecycleEnabled,
     entryStructureEnabled,
     entryBoardToolsEnabled,
+    kanbanManagementEnabled,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -268,6 +271,8 @@ export function createDevUpstream({
       workspaceCall(session, "/sync/push", { workspaceId, opId, entryStructure }),
     changeEntryBulkState: (session, workspaceId, opId, entryBulkState) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, entryBulkState }),
+    manageKanban: (session, workspaceId, opId, kanbanManage) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, kanbanManage }),
     async logout(access) {
       await request("/auth/v1/logout?scope=local", { access });
     },

@@ -1,6 +1,7 @@
 // E-2 서버 동기화 전송(서버 전용, docs/v2-design/90) — wjb_v2_workspace_sync(push/pull/asset_declare). 환경변수를 읽지 않는다.
 import { GatewayError, readLimited, serverKeyHeaders, serverKeyKind } from "../v2-gateway/io.mjs";
 import { isAllowedProjectRef } from "../v2-cloud/cloud-environment.mjs";
+import { checkKanbanCommand } from "./kanban-command.mjs";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha = /^[0-9a-f]{64}$/;
 const errors = new Set([
@@ -19,6 +20,7 @@ const errors = new Set([
   "SYNC_CATEGORY_LIFECYCLE_CONFLICT",
   "SYNC_ENTRY_STRUCTURE_CONFLICT",
   "SYNC_ENTRY_BULK_STATE_CONFLICT",
+  "SYNC_KANBAN_MANAGE_CONFLICT",
   // G 운영 준비(96): 기록 한도·안전선·정지 — 보낸 것은 서버에 들어가지 않고 이 기기 대기열에 남는다
   "QUOTA_ACCOUNT_RECORDS",
   "QUOTA_ACCOUNT_IMAGES",
@@ -52,12 +54,15 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "kanbanManage"]))
+      return typeof p.opId === "string" && uuid.test(p.opId) && checkKanbanCommand(p.kanbanManage);
     if (keys(p, ["workspaceId", "opId", "entryBulkState"])) {
       const command = p.entryBulkState;
       return (
         typeof p.opId === "string" &&
         uuid.test(p.opId) &&
-        keys(command, ["action", "head", "keys"]) &&
+        (keys(command, ["action", "head", "keys"]) ||
+          (command?.scope === "kanban" && keys(command, ["action", "head", "keys", "scope"]))) &&
         ["complete", "reopen"].includes(command.action) &&
         typeof command.head === "string" &&
         /^(0|[1-9][0-9]{0,17})$/.test(command.head) &&

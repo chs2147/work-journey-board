@@ -65,6 +65,22 @@ test("sync params: shapes and limits checked before any request", () => {
   const entryBulkState = { action: "complete", head: "42", keys: [change.key, "b".repeat(64)] };
   const bulk = { workspaceId: WS, opId: OP, entryBulkState };
   assert.equal(checkSyncParams("push", bulk), true);
+  assert.equal(
+    checkSyncParams("push", { ...bulk, entryBulkState: { ...entryBulkState, scope: "kanban" } }),
+    true,
+  );
+  assert.equal(
+    checkSyncParams("push", { ...bulk, entryBulkState: { ...entryBulkState, scope: "board" } }),
+    false,
+  );
+  const kanbanManage = { action: "section-create", name: "검토", color: "violet", icon: "eyes", head: "42" };
+  const manage = { workspaceId: WS, opId: OP, kanbanManage };
+  assert.equal(checkSyncParams("push", manage), true);
+  for (const invalid of [{ name: "TODO" }, { color: "red" }, { head: 42 }, { category: null }])
+    assert.equal(
+      checkSyncParams("push", { ...manage, kanbanManage: { ...kanbanManage, ...invalid } }),
+      false,
+    );
   for (const invalid of [
     { action: "delete" },
     { head: 42 },

@@ -1,4 +1,4 @@
-/* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator */
+/* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator, structuredClone */
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -231,6 +231,7 @@ async function fixture(
     categoryLifecycleEnabled = false,
     entryStructureEnabled = false,
     entryBoardToolsEnabled = false,
+    kanbanManagementEnabled = false,
     additionalBoardRecords = [],
     categoryName = categoryFixture.name,
   } = {},
@@ -245,6 +246,8 @@ async function fixture(
   let loseStatusReply = false;
   let loseTransferReply = false;
   let settingsChange;
+  const writeKanbanFixture = (table, key, value, rev = 0) =>
+    entryWrites.set(key, { table, key, value, rev: rev + 1, seq: String(++seq) });
   const creations = new Map();
   const deletedSpaces = new Set();
   const lifecycleCalls = [];
@@ -370,6 +373,7 @@ async function fixture(
     categoryLifecycleEnabled,
     entryStructureEnabled,
     entryBoardToolsEnabled,
+    kanbanManagementEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -633,7 +637,80 @@ async function fixture(
             categoryLifecycle,
             entryStructure,
             entryBulkState,
+            kanbanManage,
           } = body.params;
+          if (kanbanManage) {
+            assert.ok(kanbanManagementEnabled && weeklyLayout);
+            if (operations.has(opId)) {
+              const { command, result } = operations.get(opId);
+              assert.deepEqual(kanbanManage, command);
+              return Response.json({ ...result, replayed: true });
+            }
+            if (kanbanManage.head !== String(seq)) return Response.json({ applied: false });
+            const { action } = kanbanManage;
+            const section = action === "section-create" ? opId : kanbanManage.section;
+            const key = hash(["kanban_section", [section]]);
+            const current = entryWrites.get(key);
+            const result = { applied: true, section };
+            if (action === "card-create") {
+              const { category, date, text } = kanbanManage;
+              result.key = hash(["entry_item", [opId]]);
+              writeKanbanFixture("entry_item", result.key, {
+                ...entryFixture,
+                id: opId,
+                text,
+                date,
+                category_id: category,
+                seq: seq + 1,
+                kanban_section_id: section === "todo" || section === "done" ? null : section,
+                flag_done_at: section === "done" ? new Date().toISOString() : null,
+              });
+            } else {
+              const prefs = structuredClone(
+                settingsChange ? JSON.parse(settingsChange.value.value) : initialPreferences,
+              );
+              const columns = ((prefs.ui ??= {}).kanbanColumns ??= { order: [], icons: {} });
+              if (action === "section-create" || action === "section-edit")
+                writeKanbanFixture(
+                  "kanban_section",
+                  key,
+                  {
+                    id: section,
+                    name: kanbanManage.name,
+                    color: kanbanManage.color,
+                    sort_order: current?.value.sort_order ?? 2,
+                  },
+                  current?.rev,
+                );
+              if (action === "section-order") columns.order = kanbanManage.order;
+              if (Object.hasOwn(kanbanManage, "icon")) {
+                if (kanbanManage.icon) columns.icons[section] = kanbanManage.icon;
+                else delete columns.icons[section];
+              }
+              if (action === "section-delete") {
+                writeKanbanFixture("kanban_section", key, null, current.rev);
+                columns.order = columns.order.filter((id) => id !== section);
+                delete columns.icons[section];
+                for (const entry of entryWrites.values()) {
+                  if (entry.value?.kanban_section_id === section)
+                    writeKanbanFixture(
+                      "entry_item",
+                      entry.key,
+                      { ...entry.value, kanban_section_id: null },
+                      entry.rev,
+                    );
+                }
+              }
+              settingsChange = {
+                ...initialSettings,
+                rev: (settingsChange?.rev ?? 0) + 1,
+                seq: String(++seq),
+                value: { key: "settings", value: JSON.stringify(prefs) },
+              };
+            }
+            operations.set(opId, { command: kanbanManage, result });
+            return Response.json(result);
+          }
           if (entryStructure || entryBulkState) {
             const state = new Map([
               [itemKey, { table: "entry_item", key: itemKey, value: row, rev: entrySeq }],
@@ -650,7 +727,10 @@ async function fixture(
                 .sort((a, b) => a.seq - b.seq);
 
             if (entryBulkState) {
-              assert.ok(entryBoardToolsEnabled && weeklyLayout);
+              assert.ok(
+                (entryBulkState.scope === "kanban" ? kanbanManagementEnabled : entryBoardToolsEnabled) &&
+                  weeklyLayout,
+              );
               if (operations.has(opId)) {
                 const { command, count } = operations.get(opId);
                 assert.deepEqual(entryBulkState, command);
@@ -658,24 +738,36 @@ async function fixture(
               }
               if (entryBulkState.head !== String(seq)) return Response.json({ applied: false });
               const { action, keys } = entryBulkState;
-              const source = state.get(keys[0]).value;
-              const currentRows = cell(source.date, source.category_id).map((record) => ({
-                ...record,
-                edit: true,
-                doneAt: record.flag_done_at,
-              }));
-              const { affected } = bulkCandidates(currentRows, new Set(keys), action);
+              const selected = new Set(keys);
+              const sources = new Map(
+                keys.map((key) => {
+                  const { date, category_id: work } = state.get(key).value;
+                  return [JSON.stringify([date, work]), { date, work }];
+                }),
+              );
+              if (entryBulkState.scope !== "kanban" && sources.size !== 1)
+                return Response.json({ applied: false });
+              const currentRows = [...sources].flatMap(([group, { date, work }]) =>
+                cell(date, work).map((record) => ({
+                  ...record,
+                  edit: true,
+                  doneAt: record.flag_done_at,
+                  cell: group,
+                })),
+              );
+              const { affected } = bulkCandidates(currentRows, selected, action);
               for (const { key } of affected) {
                 const record = state.get(key);
                 const value = { ...record.value };
                 if (action === "complete") {
                   value.completion_was_flagged = value.flagged;
                   value.flagged = 0;
-                  value.flag_done_at = "2026-11-30T08:00:00.000Z";
+                  value.flag_done_at = new Date().toISOString();
                 } else {
                   value.flagged = value.completion_was_flagged ?? 1;
                   value.flag_done_at = null;
                 }
+                if (value.depth === 0) value.kanban_section_id = null;
                 entryWrites.set(key, { ...record, value, rev: record.rev + 1, seq: String(++seq) });
               }
               operations.set(opId, { command: entryBulkState, count: affected.length });
@@ -905,6 +997,37 @@ async function fixture(
             return Response.json(receipt);
           }
           if (kanbanMove) {
+            if (kanbanManagementEnabled) {
+              const { key, to, baseRev } = kanbanMove;
+              const entry = entryWrites.get(key) ?? { value: row, rev: entrySeq };
+              if (baseRev !== entry.rev) return Response.json({ applied: false });
+              const target = [...entryWrites.values()].find(
+                ({ table, value }) => table === "kanban_section" && value?.id === to,
+              );
+              const from = [...entryWrites.values()].find(
+                ({ table, value }) =>
+                  table === "kanban_section" && value?.id === entry.value.kanban_section_id,
+              );
+              const done = entry.value.flag_done_at && !entry.value.flagged;
+              writeKanbanFixture(
+                "entry_item",
+                key,
+                {
+                  ...entry.value,
+                  flagged: to === "done" ? 0 : entry.value.flagged,
+                  kanban_section_id: target ? to : null,
+                  flag_done_at: to === "done" ? new Date().toISOString() : null,
+                },
+                entry.rev,
+              );
+              writeKanbanFixture("item_status_log", hash(["log", [opId]]), {
+                item_id: entry.value.id,
+                from_name: done ? "DONE" : (from?.value.name ?? "TODO"),
+                to_name: target?.value.name ?? to.toUpperCase(),
+                changed_at: new Date().toISOString(),
+              });
+              return Response.json({ applied: true });
+            }
             assert.equal(kanbanMove.key, itemKey);
             if (operations.has(opId)) {
               assert.deepEqual(operations.get(opId), kanbanMove);
@@ -3273,5 +3396,139 @@ test(
     await dispatch("touchEnd", []);
     await original.locator(`[data-record-key="${parent}"]`).waitFor();
     await original.locator(`[data-record-key="${child}"]`).waitFor();
+  },
+);
+
+test(
+  "Chromium manages Kanban sections and cards with touch filters, cross-lane drag, history and bulk state",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin, changeFromDesktop } = await fixture(t, {
+      weeklyLayout: true,
+      kanbanManagementEnabled: true,
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 880 }, hasTouch: true });
+    page.setDefaultTimeout(7000);
+    page.on("pageerror", (error) => t.diagnostic(String(error)));
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(`${origin}/app/${spaceId}/kanban?date=${fixtureDate}`);
+
+    await page.getByRole("button", { name: "섹션 관리", exact: true }).tap();
+    const sections = page.getByRole("dialog", { name: "섹션 관리" });
+    await sections.getByRole("button", { name: "섹션 추가", exact: true }).tap();
+    await sections.getByLabel("섹션 이름").fill("리뷰");
+    await sections.getByLabel("색상").selectOption("teal");
+    await sections.getByLabel("아이콘").selectOption("eyes");
+    await sections.getByRole("button", { name: "저장", exact: true }).tap();
+    await sections.getByRole("button", { name: "리뷰", exact: true }).waitFor();
+    await sections.getByRole("button", { name: "위로", exact: true }).tap();
+    await sections.getByRole("button", { name: "리뷰", exact: true }).waitFor();
+    const sectionRows = sections.locator("[data-structure-pick]");
+    await sectionRows.nth(1).getByText("리뷰", { exact: true }).waitFor();
+    await sections.getByRole("button", { name: "편집", exact: true }).tap();
+    await sections.getByLabel("섹션 이름").fill("새 검토");
+    await sections.getByLabel("아이콘").selectOption("bell");
+    changeFromDesktop("다른 장치에서 수정");
+    await sections.getByRole("button", { name: "저장", exact: true }).tap();
+    await sections.getByText(/갱신된 내용을 확인/).waitFor();
+    assert.equal(await sections.getByLabel("섹션 이름").inputValue(), "새 검토");
+    await sections.getByRole("button", { name: "저장", exact: true }).tap();
+    const editedSection = sections.getByRole("button", { name: "새 검토", exact: true });
+    await editedSection.locator('[data-icon="bell"]').waitFor();
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await sections.getByRole("button", { name: "닫기", exact: true }).tap();
+
+    const tabs = page.getByRole("group", { name: "표시할 칸반 섹션" });
+    const reviewTab = tabs.getByRole("button", { name: /^새 검토 / });
+    const doneTab = tabs.getByRole("button", { name: /^DONE / });
+    await reviewTab.tap();
+    const review = page
+      .locator(".kanban-lane")
+      .filter({ has: page.getByRole("heading", { name: "새 검토", exact: true }) });
+    const todo = page.locator('[data-kanban-lane="todo"]');
+    const done = page.locator('[data-kanban-lane="done"]');
+    const add = page.getByRole("dialog", { name: "카드 추가", exact: true });
+    const card = (lane, name) => lane.getByRole("button", { name, exact: true });
+    const addCard = async (text, date, category) => {
+      await review.getByRole("button", { name: "새 검토 카드 추가" }).tap();
+      await add.getByLabel("날짜").fill(date);
+      await add.getByLabel("업무").selectOption(category);
+      await add.getByLabel("본문").fill(text);
+      await add.getByRole("button", { name: "카드 저장" }).tap();
+      await card(review, text).waitFor();
+    };
+    await addCard("칸반 확인 A", fixtureDate, "category-a");
+    await addCard("칸반 확인 B", otherFixtureDate, "category-b");
+    const filter = page.getByRole("combobox", { name: "업무", exact: true });
+    await filter.selectOption("category-a");
+    await card(review, "칸반 확인 A").waitFor();
+    assert.equal(await card(review, "칸반 확인 B").count(), 0);
+    await filter.selectOption("");
+    await page.getByRole("combobox", { name: "정렬" }).selectOption("old");
+    await review
+      .locator("[data-kanban-card]")
+      .first()
+      .getByRole("button", {
+        name: fixtureDate < otherFixtureDate ? "칸반 확인 A" : "칸반 확인 B",
+        exact: true,
+      })
+      .waitFor();
+
+    const grip = review.getByRole("button", { name: "순서 이동 · 칸반 확인 A" });
+    await grip.scrollIntoViewIfNeeded();
+    await doneTab.scrollIntoViewIfNeeded();
+    const [from, to] = await Promise.all([grip.boundingBox(), doneTab.boundingBox()]);
+    assert.ok(from && to);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    await touch("touchStart", [{ x: from.x + from.width / 2, y: from.y + from.height / 2 }]);
+    await touch("touchMove", [{ x: to.x + to.width / 2, y: to.y + to.height / 2 }]);
+    assert.equal(await doneTab.getAttribute("data-kanban-drop"), "true");
+    await touch("touchEnd", []);
+    await cdp.detach();
+    await page.getByText("카드를 이동했습니다.", { exact: true }).waitFor();
+    await done.locator("[data-record-key]").filter({ hasText: "칸반 확인 A" }).tap();
+    const preview = page.locator("#record-preview");
+    await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
+    await preview.getByText("상태 변경 이력", { exact: true }).tap();
+    await preview.getByText("새 검토 → DONE", { exact: true }).waitFor();
+    await page.locator("#record-close").tap();
+
+    await page.getByRole("button", { name: "일괄 상태 변경", exact: true }).tap();
+    const bulk = page.getByRole("dialog", { name: "일괄 상태 변경" });
+    const applyBulk = async (action, count) => {
+      await bulk.locator(`[data-bulk-action="${action}"]`).tap();
+      await bulk.getByText(new RegExp(`본 항목 ${count}개와 세부 항목 0개를`)).waitFor();
+      await bulk.locator("#entry-bulk-confirm button[type=submit]").tap();
+      await bulk
+        .getByText(`${count}개 기록을 ${action === "complete" ? "완료" : "완료 취소"}했습니다.`)
+        .waitFor();
+    };
+    await bulk.getByRole("checkbox", { name: /칸반 확인 A/ }).check();
+    await applyBulk("reopen", 1);
+    await bulk.getByRole("checkbox", { name: /칸반 확인 A/ }).check();
+    await bulk.getByRole("checkbox", { name: /칸반 확인 B/ }).check();
+    await applyBulk("complete", 2);
+    await bulk.getByRole("button", { name: "닫기", exact: true }).tap();
+
+    await reviewTab.tap();
+    await addCard("삭제 후 남을 카드", otherFixtureDate, "category-b");
+    await page.getByRole("button", { name: "섹션 관리", exact: true }).tap();
+    await sections.getByRole("button", { name: "새 검토", exact: true }).tap();
+    await sections.getByRole("button", { name: "섹션 삭제", exact: true }).tap();
+    await sections.getByText(/미완료 카드 1개가 TODO로 이동/).waitFor();
+    await sections.getByRole("button", { name: "섹션 삭제 확인" }).tap();
+    await editedSection.waitFor({ state: "detached" });
+    await sections.getByRole("button", { name: "닫기", exact: true }).tap();
+    await tabs.getByRole("button", { name: /^TODO / }).tap();
+    await card(todo, "삭제 후 남을 카드").waitFor();
   },
 );

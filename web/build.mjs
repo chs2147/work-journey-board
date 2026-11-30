@@ -22,6 +22,7 @@ const runtimeFiles = [
   "public/workspace.js",
   "public/materials.js",
   "public/kanban.js",
+  "public/kanban-tools.js",
   "public/journal-export.js",
   "public/weekly-summary.js",
   "public/space-display.js",
@@ -63,6 +64,7 @@ await Promise.all(
     ["../src/domain/categories.ts", ".vercel/generated/category-data.js", "browser", "esm"],
     ["../src/domain/links.ts", ".vercel/generated/entry-links.js", "browser", "esm"],
     ["../src/domain/tags.ts", ".vercel/generated/tag-data.js", "browser", "esm"],
+    ["kanban-data.mjs", ".vercel/generated/kanban-data.js", "browser", "esm"],
     ["../poc/v2-sync/hash-core.mjs", ".vercel/generated/sync-key.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
     ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
@@ -102,9 +104,11 @@ for (const file of runtimeFiles) copy(file, "web/" + file);
 for (const file of ["icon.svg", "wordmark.svg"]) copy("../site/" + file, "site/" + file);
 for (const file of ["tokens.css", "category-colors.json", "fonts/GowunDodum-Regular.woff2"])
   copy("../src/shared/" + file, "src/shared/" + file);
-copy("../public/licenses/GowunDodum-OFL-1.1.txt", "public/licenses/GowunDodum-OFL-1.1.txt");
+for (const file of ["GowunDodum-OFL-1.1.txt", "FluentEmoji-MIT.txt"])
+  copy("../public/licenses/" + file, "public/licenses/" + file);
 copy("../poc/v2-cloud/cloud-environment.mjs", "poc/v2-cloud/cloud-environment.mjs");
 copy("../poc/v2-sync/hash-core.mjs", "poc/v2-sync/hash-core.mjs");
+copy("../poc/v2-migration/kanban-command.mjs", "poc/v2-migration/kanban-command.mjs");
 cpSync(new URL("./node_modules/postgres/", import.meta.url), new URL("web/node_modules/postgres/", bundle), {
   recursive: true,
 });

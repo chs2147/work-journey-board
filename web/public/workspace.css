@@ -851,6 +851,72 @@ body {
   border-top-color: var(--kanban-done);
 }
 
+.kanban-lane[data-work-color] {
+  border-top-color: var(--work-color);
+}
+.kanban-lane[data-section-color="gray"] {
+  border-top-color: var(--line-strong);
+}
+
+.kanban-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-section-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+[data-kanban-drop] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--surface-focus);
+}
+
+.kanban-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.kanban-filters label,
+.kanban-editor label {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.kanban-editor {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+:is(#kanban-sections, #kanban-add-card) .actions {
+  flex-wrap: wrap;
+}
+
+.kanban-history {
+  border-top: 1px solid var(--line);
+  padding-block: var(--sp-3);
+}
+
+.kanban-history ol {
+  display: grid;
+  gap: var(--sp-2);
+  padding-inline-start: var(--sp-5);
+}
+
+.kanban-history small,
+.entry-bulk-context {
+  display: block;
+}
+
 .kanban-lane-head {
   display: flex;
   flex-wrap: wrap;
@@ -934,6 +1000,7 @@ body {
 .kanban-card-content > .week-entry-control {
   margin-top: var(--sp-2);
   width: 100%;
+  touch-action: manipulation;
 }
 
 .journal .kanban-handle {
