@@ -35,6 +35,13 @@ import {
 const journal = document.querySelector("#journal");
 const id = journal.dataset.id;
 const view = journal.dataset.view;
+const address = new URLSearchParams(location.search);
+const fromSearch = address.get("from") === "search";
+const showSearchUi = fromSearch || view === "search" || view === "knowledge";
+const searchUi = showSearchUi ? await import("/assets/search.js") : null;
+const searchData = view === "search" ? await import("/assets/search-data.js") : null;
+const initialKnowledge = address.get("card");
+const knowledgeKey = /^[a-f0-9]{64}$/.test(initialKnowledge) ? initialKnowledge : null;
 const hasCalendar = view === "day" || view === "week";
 const calendar = hasCalendar ? await import("/assets/calendar-data.js") : null;
 const dayMarkUi = hasCalendar ? await import("/assets/day-mark.js") : null;
@@ -46,7 +53,7 @@ const hasRecordPanel = core || ["important", "search", "cabinet"].includes(view)
 const selectionParam = view === "cabinet" ? "material" : "record";
 const projection = hasCalendar
   ? "board"
-  : ["notes", "cabinet", "export", "summary", "settings", "kanban"].includes(view)
+  : ["notes", "cabinet", "export", "summary", "settings", "kanban", "search", "knowledge"].includes(view)
     ? view
     : null;
 const mountWeeklySummary =
@@ -61,6 +68,15 @@ const queryInput = pick("journal-search");
 const cabinetQuery = pick("cabinet-search");
 const workFilter = pick("secondary-work");
 const searchPeriod = pick("search-period");
+const searchType = pick("search-type");
+const searchTrail = pick("search-trail");
+let searchNavigation;
+let searchScope;
+let searchWorkToRestore;
+let searchIndexedRows;
+let searchIndex = [];
+let searchHits = [];
+let focusedKnowledge;
 const cabinetKind = pick("cabinet-kind");
 const editor = pick("record-editor");
 const dialog = pick("record-dialog");
@@ -252,7 +268,7 @@ async function showSpaces() {
   }
 }
 
-function reset() {
+function reset({ preserveSearch = false } = {}) {
   generation++;
   exportForm?.cancel();
   exportForm = undefined;
@@ -304,6 +320,14 @@ function reset() {
   if (cabinetQuery) cabinetQuery.value = "";
   if (workFilter) workFilter.value = "";
   if (searchPeriod) searchPeriod.value = "all";
+  if (searchType) searchType.value = "";
+  if (!preserveSearch) searchNavigation?.clear();
+  searchNavigation = searchScope = searchWorkToRestore = searchIndexedRows = undefined;
+  searchIndex = searchHits = [];
+  if (searchTrail) {
+    searchTrail.hidden = true;
+    searchTrail.replaceChildren();
+  }
   if (cabinetKind) cabinetKind.value = "";
   content.replaceChildren();
   content.setAttribute("aria-busy", "true");
@@ -349,6 +373,7 @@ async function sync(steps, snapshot) {
   do {
     const params = new URLSearchParams({ after: snapshot.cursor });
     if (projection) params.set("view", projection);
+    if (view === "knowledge" && knowledgeKey) params.set("card", knowledgeKey);
     const page = await request("/changes?" + params);
     if (steps !== generation) return;
     apply(snapshot, page.records);
@@ -393,6 +418,7 @@ async function loadSnapshot(full) {
       while (view !== "more") {
         const params = new URLSearchParams({ manifest: nextHeader.manifest });
         if (projection) params.set("view", projection);
+        if (view === "knowledge" && knowledgeKey) params.set("card", knowledgeKey);
         if (next) {
           params.set("table", next[0]);
           params.set("key", next[1]);
@@ -418,6 +444,17 @@ async function loadSnapshot(full) {
     cursor = snapshot.cursor;
     syncHead = snapshot.syncHead;
     active = nextHeader;
+    if (searchUi && active.searchScope !== searchScope) {
+      searchScope = active.searchScope;
+      searchNavigation = searchUi.openSearchNavigation(id, searchScope);
+      const filters = queryInput && searchNavigation.filters();
+      if (filters) {
+        queryInput.value = typeof filters.query === "string" ? filters.query.slice(0, 100) : "";
+        searchType.value = filters.type ?? "";
+        searchPeriod.value = filters.period === "week" ? "week" : "all";
+        searchWorkToRestore = filters.work;
+      }
+    }
     if (view === "kanban" && kanbanScope !== (active.kanbanPreferenceScope ?? null)) {
       kanbanScope = active.kanbanPreferenceScope ?? null;
       kanbanPreferences = openKanbanPreferences(kanbanScope);
@@ -981,10 +1018,11 @@ function formatRecord(item, query, linkable = false) {
 
 const editable = (item) => active?.schema === 20 && Boolean(item?.edit);
 
-function recordControl(item, query) {
+function recordControl(item, query, excerpt) {
   const entry = element("button", "", `week-entry-control${item.value.depth > 0 ? " sub-record" : ""}`);
   entry.type = "button";
   entry.dataset.recordKey = item.key;
+  if (fromSearch && selectedRecordKey === item.key) entry.classList.add("search-origin");
   entry.setAttribute("aria-pressed", String(item.key === selectedRecordKey));
   entry.addEventListener("click", () => viewRecord(item.key));
   if (view === "kanban") {
@@ -1019,7 +1057,9 @@ function recordControl(item, query) {
       { passive: false },
     );
   }
-  entry.append(formatRecord(item, query));
+  entry.append(
+    formatRecord(excerpt === undefined ? item : { ...item, value: { ...item.value, text: excerpt } }, query),
+  );
   return entry;
 }
 
@@ -1148,7 +1188,10 @@ function renderDayList(week, groups, memoText, writable, marks) {
     const items = dates.get(date) ?? [];
     if (
       (!items.length && !canShowEmpty(state)) ||
-      (view === "day" && recordedOnly && !hasRecordedText(items))
+      (view === "day" &&
+        recordedOnly &&
+        !hasRecordedText(items) &&
+        !(fromSearch && items.some((item) => item.key === selectedRecordKey)))
     )
       continue;
     const section = element("section", "", "week-work-group work-stripe");
@@ -1173,6 +1216,8 @@ function renderDayList(week, groups, memoText, writable, marks) {
   }
   if (memoText) {
     const memo = element("section", "", "week-memo");
+    memo.id = "day-memo";
+    memo.tabIndex = -1;
     memo.append(element("h2", "데일리 메모"), element("p", memoText, "summary-text"));
     list.append(memo);
   }
@@ -1218,51 +1263,52 @@ function groupByWork(items, categories, start, end) {
   );
 }
 
-function renderSearch(items, categories) {
+function rememberSearchTrail(hits = searchHits) {
+  searchNavigation?.rememberTrail(selectedDate(), hits.slice(0, searchUi.searchResultLimit));
+}
+
+function prependModalSearchTrail() {
+  if (!fromSearch || !searchNavigation) return;
+  const navigation = element("nav", "", "search-trail search-trail-in-panel");
+  navigation.setAttribute("aria-label", "검색 결과 이동");
+  searchNavigation.renderTrail(navigation);
+  if (!navigation.hidden) preview.prepend(navigation);
+}
+
+function renderSearch(categories) {
   const week = days();
   searchPeriod.options[1].textContent = `선택한 주 (${shortDate(week[0])}–${shortDate(week[6])})`;
-  const query = queryInput.value.trim().toLocaleLowerCase();
+  const query = queryInput.value.trim();
   if (!query) {
+    searchHits = [];
     content.append(element("p", "검색어를 입력해 주세요.", "week-empty"));
     renderRecordPanel(categories);
     return;
   }
-  const tags = new Map(records("tag").map(({ value }) => [value.id, value.name]));
-  const byCategory = new Map();
-  for (const { value } of records("category_tag")) {
-    if (!byCategory.has(value.category_id)) byCategory.set(value.category_id, []);
-    byCategory.get(value.category_id).push(tags.get(value.tag_id));
+  if (searchIndexedRows !== keys) {
+    searchIndex = searchData.buildSearchIndex(id, keys.values());
+    searchIndexedRows = keys;
   }
-  const matches = items.filter(
-    ({ value }) =>
-      (!workFilter.value || workFilter.value === value.category_id) &&
-      (searchPeriod.value !== "week" || week.includes(value.date)) &&
-      [
-        value.text,
-        categories.get(value.category_id)?.name,
-        ...(byCategory.get(value.category_id) ?? []),
-      ].some((term) => typeof term === "string" && term.toLocaleLowerCase().includes(query)),
-  );
-  const count = element("p", `검색 결과 ${matches.length}건`, "record-meta");
-  count.setAttribute("role", "status");
-  content.append(count);
-  if (!matches.length) content.append(element("p", "검색어 또는 필터를 바꿔 보세요.", "week-empty"));
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
-  const list = element("ul", "", "record-list search-results");
-  for (const item of matches.slice(0, 100)) {
-    const category = workCategory(categories, item.value.category_id);
-    const result = element("li", "", "search-result work-stripe");
-    result.dataset.workColor = category.color;
-    const meta = element("p", `${category.name} · ${item.value.date}`, "record-meta");
-    const matchedTag = byCategory
-      .get(item.value.category_id)
-      ?.find((tag) => tag?.toLocaleLowerCase().includes(query));
-    if (matchedTag) meta.append(" · 태그 ", highlightedText(matchedTag, pattern));
-    result.append(meta, recordControl(item, pattern));
-    list.append(result);
-  }
-  if (matches.length) content.append(list);
-  if (matches.length > 100) content.append(element("p", "검색어를 좁혀 추가 기록을 확인해 주세요."));
+  const { hits, terms, pattern } = searchData.findSearchHits(searchIndex, query, {
+    type: searchType.value,
+    work: workFilter.value,
+    range: searchPeriod.value === "week" ? [week[0], week[6]] : null,
+  });
+  searchHits = hits;
+  searchUi.renderSearchResults(content, {
+    hits,
+    terms,
+    pattern,
+    findContext: searchData.matchedSearchFields,
+    highlight: highlightedText,
+    renderRecord(key) {
+      const item = keys.get("entry_item:" + key);
+      const excerpt =
+        item.value.text?.length > 160 ? searchData.snippet(item.value.text, terms, 160) : undefined;
+      return recordControl(item, pattern, excerpt);
+    },
+    onOrigin: rememberSearchTrail,
+  });
   renderRecordPanel(categories, pattern);
 }
 
@@ -1338,7 +1384,8 @@ function renderImportantGroup(title, items, categories, completed = false) {
 
 function updateWorkFilter(categories) {
   if (!workFilter) return;
-  const selected = workFilter.value;
+  const selected = searchWorkToRestore ?? workFilter.value;
+  searchWorkToRestore = undefined;
   const options = [...categories.values()].sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "ko"),
   );
@@ -1412,6 +1459,8 @@ function showCabinet(categories) {
 
   const selected = entries.find(({ key }) => key === selectedRecordKey);
   if (!selected) return closePanel();
+  if (fromSearch)
+    content.querySelector(`[data-record-key="${selected.key}"]`)?.classList.add("search-origin");
   const restoreFocus = preview.contains(document.activeElement);
   heading.textContent = "자료 상세";
   const connections =
@@ -1423,6 +1472,7 @@ function showCabinet(categories) {
     .map(({ value }) => recordSource(entriesByKey.get(value.entry_id), categories))
     .filter(Boolean);
   preview.replaceChildren(renderMaterial(selected, related));
+  prependModalSearchTrail();
   preview.hidden = false;
   showPanel();
   if (restoreFocus) heading.focus();
@@ -1708,6 +1758,7 @@ function showSectionPeriod(key, title) {
 
 function render() {
   if (!complete || !active) return;
+  if (fromSearch) searchNavigation?.renderTrail(searchTrail);
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
   if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
   if (categoryButton) categoryButton.hidden = active.schema !== 20 || !categories.size;
@@ -1836,7 +1887,21 @@ function render() {
   if (view === "more") return renderMore();
   updateWorkFilter(categories);
   if (view === "cabinet") return showCabinet(categories);
-  if (view === "search") return renderSearch(items, categories);
+  if (view === "search") return renderSearch(categories);
+  if (view === "knowledge") {
+    const row = keys.get("knowledge_card:" + knowledgeKey);
+    const works = row
+      ? records("knowledge_card_category")
+          .filter(({ value }) => value.card_id === row.value.id)
+          .map(({ value }) => categories.get(value.category_id)?.name)
+      : [];
+    const heading = searchUi.renderKnowledgeCard(content, row, works);
+    if (heading && knowledgeKey !== focusedKnowledge) {
+      heading.focus();
+      focusedKnowledge = knowledgeKey;
+    }
+    return;
+  }
 
   const week = days();
   const start = week[0];
@@ -1865,15 +1930,17 @@ function render() {
         .map(({ value }) => [value.id, `${base}/note-image/${value.token}`]),
     );
     content.append(renderNotes(week, note, oldMemos, images, memoRecords(week, categories)));
-    if (location.hash.startsWith("#memo-") && focusedMemo !== location.hash + week) {
-      const card = note?.boxes?.find(
-        ({ id }) => id && "#" + encodeURIComponent(noteAnchor(id)) === location.hash,
+    if (location.hash.startsWith("#memo-")) {
+      const target = [...content.querySelectorAll(".note-card[id]")].find(
+        ({ id }) => "#" + encodeURIComponent(id) === location.hash,
       );
-      const target = card && pick(noteAnchor(card.id));
       if (target) {
-        focusedMemo = location.hash + week;
-        target.focus();
-        target.scrollIntoView({ block: "start" });
+        if (fromSearch) target.classList.add("search-origin");
+        if (focusedMemo !== location.hash + week) {
+          focusedMemo = location.hash + week;
+          target.focus();
+          target.scrollIntoView({ block: "start" });
+        }
       }
     }
     return;
@@ -1892,8 +1959,13 @@ function render() {
       records("category_tag").map(({ value }) => value),
     );
   }
+  const openedCategory = fromSearch
+    ? keys.get("entry_item:" + selectedRecordKey)?.value.category_id
+    : undefined;
   const weekly = items.filter(
-    ({ value }) => inWeek(value.date) && (tagFilter?.matches(value.category_id) ?? true),
+    ({ value }) =>
+      inWeek(value.date) &&
+      (value.category_id === openedCategory || (tagFilter?.matches(value.category_id) ?? true)),
   );
   const memos = new Map(records("day_memo").map(({ value }) => [value.date, value.text]));
   const groups = groupByWork(weekly, categories, start, end);
@@ -1911,6 +1983,17 @@ function render() {
   if (view === "week" && journal.dataset.layout === "wide") {
     renderWeekGrid(week, groups, memos, writable, marks);
   } else renderDayList(week, groups, memos.get(date), writable, marks);
+  if (fromSearch && view === "day" && location.hash === "#day-memo") {
+    const memo = pick("day-memo");
+    if (memo) {
+      memo.classList.add("search-origin");
+      if (focusedMemo !== date) {
+        focusedMemo = date;
+        memo.focus();
+        memo.scrollIntoView({ block: "start" });
+      }
+    }
+  }
   renderRecordPanel(categories);
 }
 
@@ -2166,7 +2249,9 @@ function renderRecordPanel(categories, query) {
   const actions = element("div", "", "actions record-panel-actions");
   if (["search", "important"].includes(view)) {
     const source = element("a", "원래 날짜에서 열기", "journal-tool-link");
-    source.href = recordSource(item, categories).href;
+    const matched = view === "search" && searchHits.find(({ recordKey }) => recordKey === item.key);
+    source.href = matched ? matched.href : recordSource(item, categories).href;
+    if (matched) source.addEventListener("click", () => rememberSearchTrail());
     actions.append(source);
   }
   if (editable(item)) {
@@ -2211,6 +2296,7 @@ function renderRecordPanel(categories, query) {
   message.setAttribute("role", "status");
   const restoreFocus = preview.contains(document.activeElement);
   preview.replaceChildren(meta, formatRecord(item, query, true), actions, message);
+  prependModalSearchTrail();
   if (view === "kanban" && active.canManageKanban) preview.append(kanbanHistory(item.value.id));
   const related = linkedMaterials(item.value.id);
   if (related) preview.append(related);
@@ -2498,7 +2584,9 @@ if (hasRecordPanel) {
   updateLayout();
   new ResizeObserver(updateLayout).observe(content.closest(".journal-body"));
 }
-if (["important", "search", "summary", "notes", "cabinet", "export", "settings"].includes(view)) {
+if (
+  ["important", "search", "summary", "notes", "cabinet", "knowledge", "export", "settings"].includes(view)
+) {
   const compactNav = matchMedia("(max-width: 1159px)");
   const more = journal.querySelector('.journal-nav [data-view-link="more"]');
   const updateCurrent = () => {
@@ -2520,9 +2608,32 @@ function selectImportantView(done) {
 }
 pendingImportant?.addEventListener("click", () => selectImportantView(false));
 doneImportant?.addEventListener("click", () => selectImportantView(true));
-queryInput?.addEventListener("input", updateResults);
+function updateSearch() {
+  searchNavigation?.rememberFilters({
+    query: queryInput.value,
+    type: searchType.value,
+    work: workFilter.value,
+    period: searchPeriod.value,
+  });
+  updateResults();
+}
+if (queryInput) {
+  queryInput.addEventListener("input", (event) => {
+    if (!event.isComposing) updateSearch();
+  });
+  queryInput.addEventListener("compositionend", updateSearch);
+  for (const filter of [searchType, workFilter, searchPeriod])
+    filter.addEventListener("change", updateSearch);
+  pick("search-reset").addEventListener("click", () => {
+    queryInput.value = workFilter.value = searchType.value = "";
+    searchPeriod.value = "all";
+    searchNavigation?.clear();
+    updateResults();
+    queryInput.focus();
+  });
+}
 cabinetQuery?.addEventListener("input", updateResults);
-for (const filter of [view === "kanban" ? null : workFilter, searchPeriod, cabinetKind])
+for (const filter of [cabinetQuery ? workFilter : null, cabinetKind])
   filter?.addEventListener("change", updateResults);
 if (view === "kanban") {
   for (const filter of [pick("board-period"), workFilter, pick("kanban-sort")]) {
@@ -2591,7 +2702,7 @@ sessionEvents?.addEventListener("message", (event) => {
     location.replace("/spaces?notice=space-removed");
   }
 });
-addEventListener("pagehide", reset);
+addEventListener("pagehide", () => reset({ preserveSearch: true }));
 addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
   if (hasRecordPanel) selectedRecordKey = recordFromAddress();

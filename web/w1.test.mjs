@@ -2211,7 +2211,7 @@ test(
     await other.getByText("모바일에서 바꾼 기록").waitFor();
     await other.getByRole("link", { name: "더 보기", exact: true }).tap();
     await other.getByRole("link", { name: "검색", exact: true }).tap();
-    const search = other.getByRole("searchbox", { name: "기록 검색" });
+    const search = other.getByRole("searchbox", { name: "통합 검색" });
     await search.fill("모바일");
     await other.getByText("모바일에서 바꾼 기록").waitFor();
     await other.locator(".search-result mark").getByText("모바일", { exact: true }).waitFor();
@@ -2232,6 +2232,7 @@ test(
       .getByRole("dialog", { name: "기록 상세" })
       .getByText("모바일에서 바꾼 기록", { exact: true })
       .waitFor();
+    await original.locator(`[data-record-key="${itemKey}"].search-origin`).waitFor({ state: "attached" });
     await original.close();
     assert.doesNotMatch(decodeURIComponent(other.url()), /모바일/);
     await other.goBack();
@@ -3760,5 +3761,249 @@ test(
     const markdown = await readFile(await (await exportFile()).path(), "utf8");
     assert.match(markdown, /### 주간 요약[\s\S]*교육/);
     assert.match(markdown, /창립기념일/);
+  },
+);
+
+const searchDate = "2026-12-22";
+const searchWeek = "2026-W52";
+const unifiedEntryKey = "a5".repeat(32);
+const unifiedCardKey = hash(["knowledge_card", ["search-guide"]]);
+const olderCardKey = hash(["knowledge_card", ["search-older"]]);
+const hiddenCardKey = hash(["knowledge_card", ["search-deleted"]]);
+const unifiedNoteKey = hash(["cabi_note", ["search-note"]]);
+
+function unifiedSearchRecords() {
+  const card = {
+    id: "search-guide",
+    card_type: "guide",
+    status: "reviewed",
+    title: "재처리 절차",
+    summary: "업무 리포트를 다시 만드는 절차",
+    conditions: "운영 기준을 확인하세요.",
+    body: "먼저 정산 입력을 정리합니다.",
+    updated_at: searchDate + "T10:00:00.000Z",
+    created_at: searchDate + "T01:00:00.000Z",
+  };
+  const content = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "정산 결정 사항" }] }],
+  };
+  return [
+    {
+      table: "entry_item",
+      key: unifiedEntryKey,
+      value: {
+        ...entryFixture,
+        id: "unified-search-entry",
+        date: searchDate,
+        text: "주간 정산 작업",
+      },
+    },
+    {
+      table: "week_note",
+      key: hash(["week_note", [searchWeek]]),
+      value: {
+        week_id: searchWeek,
+        doc: JSON.stringify({
+          v: 1,
+          boxes: [{ id: "matching-memo", kind: "text", x: 40, y: 30, content }],
+          edges: [],
+        }),
+      },
+    },
+    {
+      table: "note_entry_link",
+      key: hash(["note_entry_link", [searchWeek, "matching-memo", "unified-search-entry"]]),
+      value: { note_week_id: searchWeek, box_id: "matching-memo", entry_id: "unified-search-entry" },
+    },
+    {
+      table: "day_memo",
+      key: hash(["day_memo", [searchDate]]),
+      value: { date: searchDate, text: "정산 당일 회고" },
+    },
+    {
+      table: "cabi_note",
+      key: unifiedNoteKey,
+      value: {
+        id: "search-note",
+        category_id: "category-a",
+        title: "업무 검토 문서",
+        plain_text: "이전 단계 ".repeat(60) + "정산 문서의 본문",
+        content: JSON.stringify({ ...content, attrs: { private: "search-private-metadata" } }),
+        updated_at: searchDate + "T12:00:00.000Z",
+      },
+    },
+    { table: "knowledge_card", key: unifiedCardKey, value: { ...card, internal: "search-private-metadata" } },
+    {
+      table: "knowledge_card_category",
+      key: hash(["knowledge_card_category", ["search-guide", "category-a"]]),
+      value: { card_id: "search-guide", category_id: "category-a" },
+    },
+    {
+      table: "knowledge_card",
+      key: olderCardKey,
+      value: {
+        ...card,
+        id: "search-older",
+        title: "지난 정산 카드",
+        updated_at: "2026-01-05T00:00:00.000Z",
+      },
+    },
+    {
+      table: "knowledge_card",
+      key: hiddenCardKey,
+      value: {
+        ...card,
+        id: "search-deleted",
+        title: "삭제된 정산 카드",
+        deleted_at: searchDate + "T12:00:00.000Z",
+      },
+    },
+  ];
+}
+
+test("unified search projection keeps document data and card selection within the authorized space", async (t) => {
+  const { request } = await fixture(t, {
+    weeklyLayout: true,
+    additionalBoardRecords: unifiedSearchRecords(),
+  });
+  async function signIn(address) {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  }
+  const owner = await signIn(email);
+  const outsider = await signIn(secondEmail);
+  const root = `/api/spaces/${spaceId}`;
+  const page = root + "/records?manifest=" + manifest;
+  assert.equal((await request(`${page}&view=search`)).status, 401);
+  assert.equal((await request(`${page}&view=search`, { cookies: outsider })).status, 404);
+  assert.equal(
+    (await request(`/app/${spaceId}/knowledge?card=${unifiedCardKey}`)).headers.get("location"),
+    "/login",
+  );
+  const search = await (await request(`${page}&view=search`, { cookies: owner })).json();
+  assert.doesNotMatch(
+    JSON.stringify(search),
+    /search-private-metadata|삭제된 정산 카드|"(?:deleted_at|imageId|dataRef|locator_json)"/,
+  );
+  assert.equal(
+    search.records.find(({ key }) => key === unifiedCardKey).value.conditions,
+    "운영 기준을 확인하세요.",
+  );
+  assert.ok(search.records.find(({ key }) => key === unifiedEntryKey).edit);
+  assert.equal(
+    search.records.find(({ key }) => key === unifiedNoteKey).value.text.endsWith("정산 문서의 본문"),
+    true,
+  );
+  const next = await (
+    await request(`${page}&view=search&table=${search.next[0]}&key=${search.next[1]}`, { cookies: owner })
+  ).json();
+  assert.doesNotMatch(JSON.stringify(next), /fixture-private|delete_locked|imageId|"note_asset"/);
+  const knowledge = await (
+    await request(`${page}&view=knowledge&card=${unifiedCardKey}`, { cookies: owner })
+  ).json();
+  assert.deepEqual(
+    knowledge.records.filter(({ table }) => table === "knowledge_card").map(({ key }) => key),
+    [unifiedCardKey],
+  );
+  assert.equal((await request(`${page}&view=knowledge&card=invalid`, { cookies: owner })).status, 400);
+  const removed = await (
+    await request(`${page}&view=knowledge&card=${hiddenCardKey}`, { cookies: owner })
+  ).json();
+  assert.equal(removed.records.find(({ key }) => key === hiddenCardKey).value, null);
+  const foreignScope = await request(`${root}/header`, { cookies: outsider });
+  assert.equal(foreignScope.status, 404);
+});
+
+test(
+  "Chromium filters unified hits, opens exact originals and restores private search state on narrow screens",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin } = await fixture(t, {
+      weeklyLayout: true,
+      additionalBoardRecords: unifiedSearchRecords(),
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 844 }, hasTouch: true });
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (error) => t.diagnostic(String(error)));
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(`${origin}/app/${spaceId}/search?date=${searchDate}`);
+
+    const search = page.getByRole("searchbox", { name: "통합 검색" });
+    const rows = page.locator(".search-result");
+    const type = page.getByRole("combobox", { name: "결과 유형" });
+    const period = page.getByRole("combobox", { name: "검색 기간" });
+    const work = page.getByRole("combobox", { name: "업무", exact: true });
+    const count = (n) => page.getByText(`검색 결과 ${n}건`, { exact: true }).waitFor();
+    await search.fill("정산");
+    await count(6);
+    assert.deepEqual(
+      [...new Set(await rows.evaluateAll((matches) => matches.map((row) => row.dataset.searchKind)))].sort(),
+      ["knowledge", "memo", "note", "record"],
+    );
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    assert.doesNotMatch(decodeURIComponent(page.url()), /정산/);
+    await period.selectOption("week");
+    await count(5);
+    await type.selectOption("memo");
+    await count(2);
+    await work.selectOption("category-a");
+    await count(1);
+    await rows.getByRole("link", { name: "주간 메모" }).tap();
+    const memo = page.locator(".note-card.search-origin");
+    await memo.getByText("정산 결정 사항").waitFor();
+    await page
+      .getByRole("navigation", { name: "검색 결과 이동" })
+      .getByRole("link", { name: "검색으로 돌아가기" })
+      .tap();
+    assert.equal(await search.inputValue(), "정산");
+    await count(1);
+    assert.equal(await type.inputValue(), "memo");
+    assert.equal(await period.inputValue(), "week");
+    assert.equal(await work.inputValue(), "category-a");
+
+    await work.selectOption("");
+    await rows.getByRole("link", { name: "데일리 메모" }).tap();
+    await page.locator("#day-memo.search-origin").getByText("정산 당일 회고").waitFor();
+    await page.goBack();
+    await type.selectOption("");
+    await count(5);
+    const snippets = rows.filter({ has: page.getByRole("link", { name: "업무 검토 문서" }) });
+    await snippets.locator(".search-context mark").getByText("정산", { exact: true }).waitFor();
+    assert.ok((await snippets.locator(".search-context").textContent()).length < 140);
+    await rows.getByRole("link", { name: "업무 검토 문서" }).tap();
+    const material = page.getByRole("dialog", { name: "자료 상세" });
+    await material.getByRole("heading", { name: "업무 검토 문서" }).waitFor();
+    const links = material.getByRole("navigation", { name: "검색 결과 이동" });
+    await links.getByText(/검색 결과 \d+ \/ 5/).waitFor();
+    const step = links.getByRole("link", { name: "다음 결과" });
+    const next = await step.getAttribute("href");
+    await step.tap();
+    await page.waitForURL((url) => url.pathname + url.search + url.hash === next);
+
+    await page.goto(`${origin}/app/${spaceId}/search?date=${searchDate}`);
+    await type.selectOption("knowledge");
+    await search.fill("정산 운영");
+    await count(1);
+    await rows.locator(".search-context mark").getByText("운영", { exact: true }).waitFor();
+    await rows.locator(".search-context mark").getByText("정산", { exact: true }).waitFor();
+    await rows.getByRole("link", { name: "재처리 절차" }).tap();
+    await page.getByRole("heading", { name: "재처리 절차", exact: true }).waitFor();
+    await page.getByText("업무 길잡이 · 검토함 · 프로젝트", { exact: true }).waitFor();
+    await page.getByText("먼저 정산 입력을 정리합니다.", { exact: true }).waitFor();
+    await page.goBack();
+    await page.getByRole("button", { name: "검색 초기화", exact: true }).tap();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await type.inputValue(), "");
+    assert.equal(await period.inputValue(), "all");
+    await page.getByText("검색어를 입력해 주세요.", { exact: true }).waitFor();
   },
 );

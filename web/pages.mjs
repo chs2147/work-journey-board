@@ -89,9 +89,10 @@ const viewTitles = {
   week: "주간 보드",
   kanban: "칸반 보드",
   important: "중요 업무",
-  search: "기록 검색",
+  search: "통합 검색",
   summary: "주간 요약",
   notes: "주간 메모",
+  knowledge: "지식 카드",
   cabinet: "Cabi.NET",
   export: "내보내기",
   settings: "워크스페이스 설정",
@@ -405,16 +406,22 @@ export function pageFor(path, version, workspace) {
             ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes">주간 메모</a>` : ""}
             ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
             ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet">Cabi.NET</a>` : ""}
+            ${view === "knowledge" ? `<a class="journal-tool-link" href="/app/${id}/search" data-view-link="search">통합 검색</a>` : ""}
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export">내보내기</a>` : ""}
             ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
             ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a><a class="journal-tool-link" href="/app/${id}/day" data-view-link="day">데일리 보드</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
-            ["more", "export", "settings"].includes(view)
+            ["more", "export", "settings", "knowledge"].includes(view)
               ? ""
               : view === "search"
-                ? '<div class="secondary-filters"><label class="visually-hidden" for="journal-search">기록 검색</label><input type="search" id="journal-search" maxlength="100" autocomplete="off" placeholder="본문, 업무 또는 태그"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="search-period" aria-label="검색 기간"><option value="all">전체 기간</option><option value="week">선택한 주</option></select></div>'
+                ? `<div class="secondary-filters unified-search-filters">
+                <label class="visually-hidden" for="journal-search">통합 검색</label><input type="search" id="journal-search" maxlength="100" autocomplete="off" placeholder="기록, 메모, 업무노트, 지식 카드">
+                <select id="search-type" aria-label="결과 유형"><option value="">전체 유형</option><option value="record">업무 기록</option><option value="memo">메모</option><option value="note">업무노트</option><option value="knowledge">지식 카드</option></select>
+                <select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select>
+                <select id="search-period" aria-label="검색 기간"><option value="all">전체 기간</option><option value="week">선택한 주</option></select>
+                <button id="search-reset" type="button" class="quiet">검색 초기화</button></div>`
                 : view === "cabinet"
                   ? '<div class="secondary-filters"><label class="visually-hidden" for="cabinet-search">자료 검색</label><input type="search" id="cabinet-search" maxlength="100" autocomplete="off" placeholder="자료 제목 또는 본문"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="cabinet-kind" aria-label="자료 유형"><option value="">전체 유형</option><option value="note">업무노트</option><option value="folder">폴더</option><option value="link">링크</option></select></div>'
                   : '<div class="journal-period"><button type="button" class="quiet period-step" id="period-prev" aria-label="이전 기간">‹</button><div class="period-picker"><span id="period-range" aria-hidden="true"></span><input type="date" id="journal-date" aria-label="기준일"></div><button type="button" class="quiet period-step" id="period-next" aria-label="다음 기간">›</button><button type="button" class="quiet" id="journal-today">오늘</button></div>'
@@ -453,6 +460,7 @@ export function pageFor(path, version, workspace) {
           </div>
         </div>
         <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
+        ${["day", "week", "notes", "cabinet", "knowledge"].includes(view) ? '<nav id="search-trail" class="search-trail" aria-label="검색 결과 이동" hidden></nav>' : ""}
         ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-move-retry" hidden>같은 이동 다시 시도</button>' : ""}
         ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
         <div class="journal-columns">

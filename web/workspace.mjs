@@ -75,8 +75,36 @@ const categoryContent = new Set([
   "knowledge_card_category",
 ]);
 const isReport = (view) => view === "export" || view === "summary";
+const searchTables = new Set([
+  "tag",
+  "category_tag",
+  "entry_item",
+  "day_memo",
+  "note_entry_link",
+  "cabinet_link",
+  "cabinet_item",
+]);
+const knowledgeFields = [
+  "id",
+  "card_type",
+  "status",
+  "title",
+  "summary",
+  "conditions",
+  "body",
+  "updated_at",
+  "created_at",
+];
+function matchesKnowledgeSelection({ table, key, value }, view, card) {
+  if (view !== "knowledge") return true;
+  if (table === "knowledge_card") return key === card;
+  if (table !== "knowledge_card_category") return true;
+  return card !== null && (!value || hash(["knowledge_card", [value.card_id]]) === card);
+}
 const isProjection = (view) =>
-  isReport(view) || isLibraryView(view) || ["settings", "kanban", "board"].includes(view);
+  isReport(view) ||
+  isLibraryView(view) ||
+  ["settings", "kanban", "board", "search", "knowledge"].includes(view);
 const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
@@ -91,7 +119,8 @@ const appearanceTokenLimit = 370_000;
 const maxSummary = 20_000;
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
-export const workspaceViews = "day|week|kanban|important|search|summary|notes|cabinet|export|settings|more";
+export const workspaceViews =
+  "day|week|kanban|important|search|summary|notes|cabinet|knowledge|export|settings|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
 
@@ -163,6 +192,36 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
+    if (view === "search" || view === "knowledge") {
+      const { table, value, key } = record;
+      if (table === "knowledge_card" || table === "knowledge_card_category") {
+        const fields = table === "knowledge_card" ? knowledgeFields : ["card_id", "category_id"];
+        const visible = value && value.deleted_at == null;
+        return {
+          key,
+          table,
+          value: visible ? Object.fromEntries(fields.map((field) => [field, value[field]])) : null,
+        };
+      }
+      if (table === "category" || table === "app_meta") return project(record, session, id, null, null);
+      if (view === "knowledge") return null;
+      if (table === "week_note" || table === "cabi_note") {
+        const readable = value && projectLibraryRecord(table, value);
+        if (table === "week_note" && readable?.boxes) {
+          readable.boxes = readable.boxes.map(({ id, title, body, caption, url }) => ({
+            id,
+            title,
+            body,
+            caption,
+            url,
+          }));
+        }
+        return { key, table, value: readable };
+      }
+      return searchTables.has(table)
+        ? project(record, session, id, table === "entry_item" ? rev : null, null)
+        : null;
+    }
     if (view === "board") {
       if (record.table === "day_mark") {
         const value =
@@ -472,10 +531,15 @@ export function createWorkspaceAccess(upstream, secret) {
           .update(context(session, id, "/board-tags"))
           .digest("hex");
       }
+      result.searchScope = createHmac("sha256", preferencesKey)
+        .update(context(session, id, "/search-navigation"))
+        .digest("hex");
       return result;
     },
     async records(session, id, query) {
       const view = query.get("view");
+      const card = query.get("card");
+      if (view === "knowledge" && card !== null && !recordKey.test(card)) throw invalid();
       const manifest = query.get("manifest");
       const table = query.get("table");
       const cursor = query.get("key");
@@ -498,12 +562,17 @@ export function createWorkspaceAccess(upstream, secret) {
       )
         throw invalidUpstream();
       return {
-        records: page.records.map((row) => project(row, session, id, 0, view)).filter(Boolean),
+        records: page.records
+          .filter((row) => matchesKnowledgeSelection(row, view, card))
+          .map((row) => project(row, session, id, 0, view))
+          .filter(Boolean),
         next: page.more ? page.next : null,
       };
     },
     async changes(session, id, query) {
       const view = query.get("view");
+      const card = query.get("card");
+      if (view === "knowledge" && card !== null && !recordKey.test(card)) throw invalid();
       const after = query.get("after");
       if (!sequence.test(after) || (view !== null && !isProjection(view))) throw invalid();
       const page = await upstream.pull(session, id, after);
@@ -517,7 +586,10 @@ export function createWorkspaceAccess(upstream, secret) {
       )
         throw invalidUpstream();
       return {
-        records: page.changes.map((row) => project(row, session, id, row.rev, view)).filter(Boolean),
+        records: page.changes
+          .filter((row) => matchesKnowledgeSelection(row, view, card))
+          .map((row) => project(row, session, id, row.rev, view))
+          .filter(Boolean),
         next: page.next,
         ...(upstream.entryTransferEnabled ||
         upstream.entryStructureEnabled ||
