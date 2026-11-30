@@ -2,6 +2,7 @@
 import {
   cabinetEntries,
   noteAnchor,
+  noteMarkdown,
   renderCabinet,
   renderMaterial,
   renderNotes,
@@ -47,6 +48,7 @@ const calendar = hasCalendar ? await import("/assets/calendar-data.js") : null;
 const dayMarkUi = hasCalendar ? await import("/assets/day-mark.js") : null;
 const kanbanRules = view === "kanban" ? await import("/assets/kanban-data.js") : null;
 const kanbanTools = view === "kanban" ? await import("/assets/kanban-tools.js") : null;
+const cabinetUi = view === "cabinet" ? await import("/assets/cabinet-tools.js") : null;
 const sectionWorkColors = { violet: "c7", amber: "c4", teal: "c3", rose: "c5" };
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || ["important", "search", "cabinet"].includes(view);
@@ -78,6 +80,9 @@ let searchIndex = [];
 let searchHits = [];
 let focusedKnowledge;
 const cabinetKind = pick("cabinet-kind");
+const notesDownload = pick("notes-markdown");
+let cabinetLinks = [];
+let currentNoteMarkdown = "";
 const editor = pick("record-editor");
 const dialog = pick("record-dialog");
 const preview = pick("record-preview");
@@ -291,6 +296,10 @@ function reset({ preserveSearch = false } = {}) {
   boardDrag?.reset();
   kanbanSections?.reset();
   kanbanAdd?.reset();
+  cabinetTools?.reset();
+  cabinetLinks = [];
+  currentNoteMarkdown = "";
+  if (notesDownload) notesDownload.disabled = true;
   pendingKanbanMove = undefined;
   if (kanbanMoveRetry) kanbanMoveRetry.hidden = true;
   categorySettings?.reset();
@@ -407,7 +416,7 @@ async function loadSnapshot(full) {
   try {
     if (fromBeginning) {
       const params = new URLSearchParams();
-      if (["kanban", "settings"].includes(view)) params.set("view", view);
+      if (["kanban", "settings", "cabinet"].includes(view)) params.set("view", view);
       if (tagDetails) params.set("view", "board");
       if (showSearchUi) params.set("navigation", "search");
       nextHeader = await request("/header" + (params.size ? "?" + params : ""));
@@ -626,6 +635,33 @@ const entryBulk =
   });
 bulkDialog?.addEventListener("close", () => {
   if (!bulkDialog.open) render();
+});
+
+const cabinetTools = cabinetUi?.mountCabinetTools({
+  current: () => ({
+    head: active?.canManageCabinet ? syncHead : undefined,
+    links: cabinetLinks,
+    categories: records("category").sort(
+      (a, b) => a.value.sort_order - b.value.sort_order || a.value.name.localeCompare(b.value.name, "ko"),
+    ),
+    work: workFilter.value,
+  }),
+  send: (payload) => request("/cabinet-manage", payload),
+  reload: reloadWorkspace,
+  recover,
+  select(key, action, loaded) {
+    if (!loaded) {
+      status.textContent = "서버에 저장했습니다. 새로고침으로 최신 자료를 확인해 주세요.";
+      return;
+    }
+    if (action === "create") {
+      cabinetQuery.value = "";
+      workFilter.value = "";
+      cabinetKind.value = "";
+    }
+    viewRecord(key);
+    status.textContent = action === "create" ? "링크를 저장했습니다." : "업무 연결을 저장했습니다.";
+  },
 });
 
 const kanbanActions = {
@@ -1434,10 +1470,17 @@ function showCabinet(categories) {
     notes: records("cabi_note").sort((a, b) =>
       String(b.value.updated_at).localeCompare(String(a.value.updated_at)),
     ),
-    materials: records("cabinet_item").sort((a, b) => a.value.sort_order - b.value.sort_order),
+    materials: records("cabinet_item").sort(
+      (a, b) =>
+        a.value.sort_order - b.value.sort_order ||
+        String(a.value.created_at ?? "").localeCompare(String(b.value.created_at ?? "")) ||
+        a.key.localeCompare(b.key),
+    ),
     bindings: records("cabinet_link"),
     categories,
   });
+  cabinetLinks = entries.filter(({ kind }) => kind === "link");
+  cabinetTools.update();
   const needle = cabinetQuery.value.trim().toLocaleLowerCase();
   const matches = entries.filter(
     ({ kind, value, categories }) =>
@@ -1470,6 +1513,11 @@ function showCabinet(categories) {
     .map(({ value }) => recordSource(entriesByKey.get(value.entry_id), categories))
     .filter(Boolean);
   preview.replaceChildren(renderMaterial(selected, related));
+  if (selected.kind === "link" && active.canManageCabinet && syncHead !== undefined) {
+    const actions = element("div", "", "actions");
+    actions.append(cabinetTools.bindingButton(selected.key));
+    preview.append(actions);
+  }
   prependModalSearchTrail();
   preview.hidden = false;
   showPanel();
@@ -1927,6 +1975,8 @@ function render() {
         .filter(({ value }) => value.weekId === week)
         .map(({ value }) => [value.id, `${base}/note-image/${value.token}`]),
     );
+    currentNoteMarkdown = noteMarkdown(week, note, oldMemos);
+    notesDownload.disabled = !currentNoteMarkdown;
     content.append(renderNotes(week, note, oldMemos, images, memoRecords(week, categories)));
     if (location.hash.startsWith("#memo-")) {
       const target = [...content.querySelectorAll(".note-card[id]")].find(
@@ -2679,17 +2729,22 @@ pick("journal-copy")?.addEventListener("click", async () => {
     status.textContent = "요약을 복사하지 못했습니다. 본문을 선택해 복사할 수 있습니다.";
   }
 });
+function downloadMarkdown(markdown, filename) {
+  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+  const link = element("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 pick("journal-download")?.addEventListener("click", () => {
   if (!summaryPanel) return;
   const data = summaryPanel.current();
-  const url = URL.createObjectURL(
-    new Blob(["# " + data.label + "\n\n" + data.notes + "\n"], { type: "text/markdown;charset=utf-8" }),
-  );
-  const link = element("a");
-  link.href = url;
-  link.download = weekId() + "-summary.md";
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadMarkdown("# " + data.label + "\n\n" + data.notes + "\n", weekId() + "-summary.md");
+});
+notesDownload?.addEventListener("click", () => {
+  if (currentNoteMarkdown) downloadMarkdown(currentNoteMarkdown, weekId() + "-notes.md");
 });
 sessionEvents?.addEventListener("message", (event) => {
   if (event.data === "logout") {

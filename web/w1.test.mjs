@@ -232,6 +232,7 @@ async function fixture(
     entryStructureEnabled = false,
     entryBoardToolsEnabled = false,
     kanbanManagementEnabled = false,
+    cabinetManagementEnabled = false,
     calendarPolicy,
     additionalBoardRecords = [],
     categoryName = categoryFixture.name,
@@ -376,6 +377,7 @@ async function fixture(
     entryStructureEnabled,
     entryBoardToolsEnabled,
     kanbanManagementEnabled,
+    cabinetManagementEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -651,6 +653,7 @@ async function fixture(
             entryStructure,
             entryBulkState,
             kanbanManage,
+            cabinetManage,
           } = body.params;
           if (changes?.[0]?.table === "day_mark") {
             const [change] = changes;
@@ -672,6 +675,43 @@ async function fixture(
               return Response.json({}, { status: 503 });
             }
             return Response.json({ applied: true });
+          }
+          if (cabinetManage) {
+            assert.ok(cabinetManagementEnabled && weeklyLayout);
+            const { action, title, url, categories, before, head } = cabinetManage;
+            if (head !== String(seq)) return Response.json({ applied: false });
+            const key = action === "create" ? hash(["cabinet_item", [opId]]) : cabinetManage.key;
+            if (action === "create")
+              writeFixtureRecord("cabinet_item", key, {
+                id: opId,
+                title,
+                target: url,
+                kind: "link",
+                sort_order: 2,
+              });
+            if (action === "move") {
+              assert.equal(before, linkKey);
+              const first = libraryRows.find((row) => row.key === linkKey).value;
+              const entry = entryWrites.get(key);
+              writeFixtureRecord("cabinet_item", linkKey, { ...first, sort_order: 2 });
+              writeFixtureRecord("cabinet_item", key, { ...entry.value, sort_order: 1 }, entry.rev);
+            } else {
+              const { id } = entryWrites.get(key).value;
+              for (const [linkKey, stored] of entryWrites) {
+                if (stored.table === "cabinet_link" && stored.value?.item_id === id)
+                  writeFixtureRecord("cabinet_link", linkKey, null, stored.rev);
+              }
+              for (const category of categories) {
+                const categoryId = { [categoryKey]: "category-a", [categoryBKey]: "category-b" }[category];
+                assert.ok(categoryId);
+                writeFixtureRecord("cabinet_link", hash(["cabinet_link", [id, categoryId]]), {
+                  item_id: id,
+                  category_id: categoryId,
+                  entry_id: null,
+                });
+              }
+            }
+            return Response.json({ applied: true, key });
           }
           if (kanbanManage) {
             assert.ok(kanbanManagementEnabled && weeklyLayout);
@@ -4011,5 +4051,85 @@ test(
     assert.equal(await type.inputValue(), "");
     assert.equal(await period.inputValue(), "all");
     await page.getByText("검색어를 입력해 주세요.", { exact: true }).waitFor();
+  },
+);
+
+test(
+  "Chromium downloads weekly memo Markdown and manages Cabi.NET links at phone width",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true, cabinetManagementEnabled: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 750 }, hasTouch: true });
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (error) => t.diagnostic(String(error)));
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+
+    await page.goto(`${origin}/app/${spaceId}/notes?date=2025-12-29`);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Markdown 다운로드" }).tap(),
+    ]);
+    assert.equal(download.suggestedFilename(), "2026-W01-notes.md");
+    const markdown = await readFile(await download.path(), "utf8");
+    assert.match(markdown, /^# 2026-W01 주간 메모/);
+    assert.match(markdown, /주간 검토 메모/);
+    assert.match(markdown, /검토 화면 캡처/);
+    assert.match(markdown, /https:\/\/example.invalid\/notes/);
+    assert.doesNotMatch(markdown, /\/note-image\/|fixture-private/);
+    await page.goto(`${origin}/app/${spaceId}/cabinet`);
+    await page.getByRole("combobox", { name: "업무", exact: true }).selectOption("category-a");
+    await page.getByRole("button", { name: "링크 등록", exact: true }).tap();
+    const add = page.getByRole("dialog", { name: "링크 등록" });
+    assert.equal(await add.getByRole("checkbox", { name: "프로젝트" }).isChecked(), true);
+    await add.getByLabel("링크 주소").fill("https://acct@example.invalid/demo");
+    await add.getByRole("button", { name: "저장", exact: true }).tap();
+    await add
+      .getByRole("status")
+      .getByText(/계정 정보가 포함되지 않은/)
+      .waitFor();
+    await add.getByLabel("링크 주소").fill("https://example.invalid/demo");
+    await add.getByLabel("제목").fill("스마트폰에서 등록");
+    await add.getByRole("button", { name: "저장", exact: true }).tap();
+    await add.waitFor({ state: "hidden" });
+    const detail = page.getByRole("dialog", { name: "자료 상세" });
+    await detail.getByRole("heading", { name: "스마트폰에서 등록" }).waitFor();
+    assert.equal(
+      await detail.getByRole("link", { name: "링크 열기" }).getAttribute("href"),
+      "https://example.invalid/demo",
+    );
+    await detail.getByRole("button", { name: "업무 연결" }).tap();
+    const bindings = page.getByRole("dialog", { name: "업무 연결" });
+    assert.equal(await bindings.getByRole("checkbox", { name: "프로젝트" }).isChecked(), true);
+    await bindings.getByRole("checkbox", { name: "프로젝트" }).uncheck();
+    await bindings.getByRole("button", { name: "저장", exact: true }).tap();
+    await bindings.waitFor({ state: "hidden" });
+    assert.equal(await detail.getByText("링크", { exact: true }).count(), 1);
+    await detail.getByRole("button", { name: "닫기" }).tap();
+
+    await page.getByRole("button", { name: "링크 순서", exact: true }).tap();
+    const order = page.getByRole("dialog", { name: "링크 순서" });
+    const rows = order.getByRole("listitem");
+    await rows.first().getByText("검토 링크").waitFor();
+    await order.getByRole("button", { name: "스마트폰에서 등록 위로" }).tap();
+    await rows.first().getByText("스마트폰에서 등록").waitFor();
+    assert.equal(
+      await order
+        .getByRole("button", { name: "스마트폰에서 등록 순서 이동" })
+        .evaluate((node) => node === document.activeElement),
+      true,
+    );
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await order.getByRole("button", { name: "닫기" }).tap();
+    const all = await page.locator(".material-row > span").allTextContents();
+    assert.ok(all.indexOf("검토 자료 폴더") < all.indexOf("스마트폰에서 등록"));
+    assert.ok(all.indexOf("스마트폰에서 등록") < all.indexOf("검토 링크"));
   },
 );

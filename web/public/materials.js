@@ -108,6 +108,29 @@ function relatedMemos(edges, box, boxes) {
   return links;
 }
 
+function noteBoxes(note, memos) {
+  return note
+    ? (note.boxes ?? [])
+    : memos.map(({ date, text }) => ({ kind: "text", title: date, body: text }));
+}
+
+export function noteMarkdown(week, note, memos) {
+  const escape = (text) =>
+    text
+      .replace(/[\\`*_{}[\]<>#!|~&]/g, "\\$&")
+      .replace(/^(\s*(?:\d+[.)]|[+-]))(?= )/gm, (prefix) => prefix.slice(0, -1) + "\\" + prefix.at(-1));
+  const parts = noteBoxes(note, memos)
+    .map(({ kind, title, body, caption, url }) => {
+      const text = escape(body?.trim() || caption?.trim() || "");
+      const link =
+        kind === "link" && url ? `[링크 열기](<${url.replaceAll("<", "%3C").replaceAll(">", "%3E")}>)` : "";
+      const heading = title?.trim().replace(/\s+/gu, " ");
+      return [heading ? "## " + escape(heading) : "", text, link].filter(Boolean).join("\n\n");
+    })
+    .filter(Boolean);
+  return parts.length ? `# ${week} 주간 메모\n\n${parts.join("\n\n")}\n` : "";
+}
+
 export function renderNotes(weekId, note, memos, images, related) {
   const host = element("section", "", "note-cards");
   host.setAttribute("aria-label", weekId + " 주간 메모");
@@ -115,7 +138,7 @@ export function renderNotes(weekId, note, memos, images, related) {
     host.append(element("p", "이 형식의 메모는 데스크탑 앱에서 확인할 수 있습니다.", "week-empty"));
     return host;
   }
-  const boxes = note?.boxes ?? memos.map(({ date, text }) => ({ kind: "text", title: date, body: text }));
+  const boxes = noteBoxes(note, memos);
   const boxesById = new Map(boxes.filter(({ id }) => id).map((box) => [box.id, box]));
   if (!boxes.length) host.append(element("p", "이번 주에 표시할 메모가 없습니다.", "week-empty"));
   for (const box of boxes) {

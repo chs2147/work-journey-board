@@ -24,6 +24,8 @@ const runtimeFiles = [
   "public/search.js",
   "public/kanban.js",
   "public/kanban-tools.js",
+  "public/cabinet-tools.js",
+  "public/sync-save.js",
   "public/journal-export.js",
   "public/weekly-summary.js",
   "public/space-display.js",
@@ -113,6 +115,7 @@ for (const file of ["GowunDodum-OFL-1.1.txt", "FluentEmoji-MIT.txt"])
 copy("../poc/v2-cloud/cloud-environment.mjs", "poc/v2-cloud/cloud-environment.mjs");
 copy("../poc/v2-sync/hash-core.mjs", "poc/v2-sync/hash-core.mjs");
 copy("../poc/v2-migration/kanban-command.mjs", "poc/v2-migration/kanban-command.mjs");
+copy("../poc/v2-migration/cabinet-command.mjs", "poc/v2-migration/cabinet-command.mjs");
 cpSync(new URL("./node_modules/postgres/", import.meta.url), new URL("web/node_modules/postgres/", bundle), {
   recursive: true,
 });

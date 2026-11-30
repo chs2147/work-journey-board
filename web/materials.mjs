@@ -116,6 +116,7 @@ export function projectLibraryRecord(table, value) {
       title: text(value.title),
       kind: value.kind,
       sort_order: value.sort_order,
+      created_at: value.created_at,
       url: value.kind === "link" ? webUrl(value.target) : null,
     };
   }

@@ -24,6 +24,7 @@ export function createDevUpstream({
   entryStructureEnabled = false,
   entryBoardToolsEnabled = false,
   kanbanManagementEnabled = false,
+  cabinetManagementEnabled = false,
 }) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
@@ -84,6 +85,7 @@ export function createDevUpstream({
     if (
       params.kanbanMove ||
       params.kanbanManage ||
+      params.cabinetManage ||
       params.entryTransfer ||
       params.tagManage ||
       params.categoryOrder ||
@@ -124,6 +126,7 @@ export function createDevUpstream({
     entryStructureEnabled,
     entryBoardToolsEnabled,
     kanbanManagementEnabled,
+    cabinetManagementEnabled,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -273,6 +276,8 @@ export function createDevUpstream({
       workspaceCall(session, "/sync/push", { workspaceId, opId, entryStructure }),
     changeEntryBulkState: (session, workspaceId, opId, entryBulkState) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, entryBulkState }),
+    manageCabinet: (session, workspaceId, opId, cabinetManage) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, cabinetManage }),
     manageKanban: (session, workspaceId, opId, kanbanManage) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, kanbanManage }),
     async logout(access) {

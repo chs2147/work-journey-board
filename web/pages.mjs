@@ -252,6 +252,39 @@ function dayMarkDialog() {
   </dialog>`;
 }
 
+function cabinetDialogs() {
+  return `<dialog id="cabinet-link-dialog" class="record-dialog" aria-labelledby="cabinet-link-title">
+    <header class="record-panel-header"><h2 id="cabinet-link-title">링크 등록</h2></header>
+    <form class="record-editor">
+      <div id="cabinet-link-fields" class="cabinet-link-fields">
+        <label>링크 주소<input name="url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="2048" required></label>
+        <label>제목<input name="title" maxlength="200" placeholder="비워두면 사이트 이름을 사용합니다"></label>
+      </div>
+      <fieldset class="cabinet-work">
+        <legend>연결할 업무</legend><div id="cabinet-link-work"></div>
+      </fieldset>
+      <p class="status" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary">저장</button>
+        <button type="button" class="quiet" data-retry hidden>다시 시도</button>
+        <button type="button" class="quiet" data-close>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="cabinet-order-dialog" class="record-dialog" aria-labelledby="cabinet-order-title">
+    <header class="record-panel-header"><h2 id="cabinet-order-title">링크 순서</h2></header>
+    <div class="record-editor">
+      <p class="record-meta">손잡이를 끌거나 위·아래로 이동해 순서를 바꿀 수 있습니다.</p>
+      <ol id="cabinet-order-list" class="workspace-settings-list category-order-list"></ol>
+      <p class="status" role="status"></p>
+      <div class="actions">
+        <button type="button" class="quiet" data-retry hidden>다시 시도</button>
+        <button type="button" class="quiet" data-close>닫기</button>
+      </div>
+    </div>
+  </dialog>`;
+}
+
 function kanbanDialogs() {
   return `<dialog id="kanban-sections" class="record-dialog" aria-labelledby="kanban-sections-title">
     <header class="record-panel-header"><h2 id="kanban-sections-title" tabindex="-1">섹션 관리</h2>
@@ -440,6 +473,8 @@ export function pageFor(path, version, workspace) {
               : ""
           }
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
+          ${view === "notes" ? '<button type="button" class="quiet" id="notes-markdown" disabled>Markdown 다운로드</button>' : ""}
+          ${view === "cabinet" ? '<button type="button" class="primary" id="cabinet-add-link" hidden>링크 등록</button><button type="button" class="quiet" id="cabinet-order-links" hidden>링크 순서</button>' : ""}
           ${view === "summary" ? '<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy">요약 복사</button><button type="button" class="quiet" id="journal-download">Markdown 다운로드</button></div>' : ""}
           ${
             ["day", "week"].includes(view)
@@ -522,6 +557,7 @@ export function pageFor(path, version, workspace) {
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
         ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() + entryStructureDialog() + entryBulkDialog() + dayMarkDialog() : ""}
+        ${view === "cabinet" ? cabinetDialogs() : ""}
         ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>

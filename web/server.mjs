@@ -34,6 +34,8 @@ const assets = new Map(
     ["/assets/search-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/search-data.js"]],
     ["/assets/kanban.js", ["text/javascript; charset=utf-8", "./public/kanban.js"]],
     ["/assets/kanban-tools.js", ["text/javascript; charset=utf-8", "./public/kanban-tools.js"]],
+    ["/assets/cabinet-tools.js", ["text/javascript; charset=utf-8", "./public/cabinet-tools.js"]],
+    ["/assets/sync-save.js", ["text/javascript; charset=utf-8", "./public/sync-save.js"]],
     ["/assets/kanban-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/kanban-data.js"]],
     ["/assets/journal-export.js", ["text/javascript; charset=utf-8", "./public/journal-export.js"]],
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
@@ -170,7 +172,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -466,6 +468,7 @@ export function createWebHandler({
           "entry-bulk-state": workspaces.changeEntryBulkState,
           move: workspaces.moveCard,
           "kanban-manage": workspaces.manageKanban,
+          "cabinet-manage": workspaces.manageCabinet,
           "day-mark": workspaces.saveDayMark,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
@@ -477,6 +480,7 @@ export function createWebHandler({
             category: 300000,
             "entry-bulk-state": 40000,
             "kanban-manage": 15000,
+            "cabinet-manage": 40000,
             summary: 250000,
             appearance: 400000,
             delete: jsonLimit,
@@ -519,6 +523,7 @@ export function createConfiguredWebHandler(env) {
     categoryLifecycleEnabled: env.WJB_WEB_CATEGORY_LIFECYCLE_ENABLED === "1",
     entryStructureEnabled: env.WJB_WEB_ENTRY_STRUCTURE_ENABLED === "1",
     entryBoardToolsEnabled: env.WJB_WEB_ENTRY_BOARD_TOOLS_ENABLED === "1",
+    cabinetManagementEnabled: env.WJB_WEB_CABINET_MANAGEMENT_ENABLED === "1",
     kanbanManagementEnabled: env.WJB_WEB_KANBAN_MANAGEMENT_ENABLED === "1",
     fetch,
   });

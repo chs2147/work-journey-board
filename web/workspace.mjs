@@ -14,6 +14,7 @@ import {
   workspaceLook,
 } from "./.vercel/generated/workspace-look.mjs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
+import { checkCabinetCommand } from "../poc/v2-migration/cabinet-command.mjs";
 import { checkKanbanCommand } from "../poc/v2-migration/kanban-command.mjs";
 import { SECTION_ICONS } from "./.vercel/generated/kanban-data.js";
 import {
@@ -520,6 +521,8 @@ export function createWorkspaceAccess(upstream, secret) {
         result.canReorderCategories = true;
       if (upstream.categoryLifecycleEnabled && view === "settings" && info.schema === 20)
         result.canChangeCategoryLifecycle = true;
+      if (view === "cabinet" && upstream.cabinetManagementEnabled && info.schema === 20)
+        result.canManageCabinet = true;
       if (view === "kanban") {
         if (upstream.kanbanManagementEnabled && info.schema === 20) result.canManageKanban = true;
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
@@ -596,6 +599,7 @@ export function createWorkspaceAccess(upstream, secret) {
         upstream.entryStructureEnabled ||
         upstream.entryBoardToolsEnabled ||
         upstream.kanbanManagementEnabled ||
+        upstream.cabinetManagementEnabled ||
         upstream.tagManagementEnabled ||
         upstream.categoryOrderEnabled ||
         upstream.categoryLifecycleEnabled
@@ -658,6 +662,17 @@ export function createWorkspaceAccess(upstream, secret) {
       if (saved.applied === false) throw new WebError("DAY_MARK_CONFLICT", 409);
       if (saved.applied !== true) throw invalidUpstream();
       return { saved: true };
+    },
+    async manageCabinet(session, id, payload) {
+      if (!upstream.cabinetManagementEnabled) throw new WebError("CABINET_UNAVAILABLE", 503);
+      const { opId, ...command } = payload;
+      if (typeof opId !== "string" || !uuid.test(opId) || !checkCabinetCommand(command)) throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const result = await upstream.manageCabinet(session, id, opId, command);
+      if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
+      if (result.applied !== true || typeof result.key !== "string" || !recordKey.test(result.key))
+        throw invalidUpstream();
+      return { key: result.key };
     },
     async manageKanban(session, id, payload) {
       if (!upstream.kanbanManagementEnabled) throw new WebError("KANBAN_UNAVAILABLE", 503);
