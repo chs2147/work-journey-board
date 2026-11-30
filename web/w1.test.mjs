@@ -9,6 +9,7 @@ import { chromium } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
+import { deleteAt, indentAt, moveItem, moveRows, outdentAt } from "../src/domain/items.ts";
 import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
 import { createDevUpstream } from "./upstream.mjs";
 import { createWebHandler } from "./server.mjs";
@@ -227,6 +228,7 @@ async function fixture(
     tagManagement = false,
     categoryOrderEnabled = false,
     categoryLifecycleEnabled = false,
+    entryStructureEnabled = false,
     additionalBoardRecords = [],
     categoryName = categoryFixture.name,
   } = {},
@@ -364,6 +366,7 @@ async function fixture(
     tagManagementEnabled: tagManagement,
     categoryOrderEnabled,
     categoryLifecycleEnabled,
+    entryStructureEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -617,8 +620,85 @@ async function fixture(
               next: String(seq),
             });
           }
-          const { opId, changes, kanbanMove, entryTransfer, tagManage, categoryOrder, categoryLifecycle } =
-            body.params;
+          const {
+            opId,
+            changes,
+            kanbanMove,
+            entryTransfer,
+            tagManage,
+            categoryOrder,
+            categoryLifecycle,
+            entryStructure,
+          } = body.params;
+          if (entryStructure) {
+            assert.ok(entryStructureEnabled && weeklyLayout);
+            if (operations.has(opId)) {
+              assert.deepEqual(entryStructure, operations.get(opId));
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (entryStructure.head !== String(seq)) return Response.json({ applied: false });
+            const state = new Map([
+              [itemKey, { table: "entry_item", key: itemKey, value: row, rev: entrySeq }],
+            ]);
+            for (const candidate of additionalBoardRecords) {
+              if (candidate.table === "entry_item") state.set(candidate.key, { ...candidate, rev: 0 });
+            }
+            for (const [key, candidate] of entryWrites)
+              if (candidate.table === "entry_item") state.set(key, candidate);
+            const selected = state.get(entryStructure.key);
+            assert.equal(entryStructure.baseRev, selected.rev);
+            const source = selected.value;
+            const cell = (day, category) =>
+              [...state.values()]
+                .filter(({ value }) => value?.date === day && value.category_id === category)
+                .map(({ key, value }) => ({ ...value, key }))
+                .sort((a, b) => a.seq - b.seq);
+            const rows = cell(source.date, source.category_id);
+            const index = rows.findIndex(({ key }) => key === selected.key);
+            const write = (day, category, items) =>
+              items.forEach(({ key, ...value }, index) => {
+                entryWrites.set(key, {
+                  table: "entry_item",
+                  key,
+                  rev: state.get(key).rev + 1,
+                  value: { ...value, date: day, category_id: category, seq: index + 1 },
+                  seq: String(++seq),
+                });
+              });
+            const { action, target } = entryStructure;
+            if (action === "place") {
+              const category = target.category === categoryKey ? "category-a" : "category-b";
+              const same = source.date === target.date && source.category_id === category;
+              const dest = same ? rows : cell(target.date, category);
+              const gap = target.anchor
+                ? dest.findIndex(({ key }) => key === target.anchor) + Number(target.after)
+                : dest.length;
+              const plan = moveRows(rows, index, same ? null : dest, gap);
+              if (!plan) return Response.json({ applied: false, reason: "position" });
+              if (!same) write(source.date, source.category_id, plan.src);
+              write(target.date, category, plan.dst);
+            } else {
+              const operation = action === "delete" ? deleteAt(rows, index) : null;
+              const next =
+                action === "indent"
+                  ? indentAt(rows, index)
+                  : action === "outdent"
+                    ? outdentAt(rows, index)
+                    : (operation?.items ?? moveItem(rows, index, action === "up" ? -1 : 1).items);
+              for (const { key } of operation?.removed ?? []) {
+                entryWrites.set(key, {
+                  table: "entry_item",
+                  key,
+                  rev: state.get(key).rev + 1,
+                  value: null,
+                  seq: String(++seq),
+                });
+              }
+              write(source.date, source.category_id, next);
+            }
+            operations.set(opId, entryStructure);
+            return Response.json({ applied: true });
+          }
           if (categoryLifecycle) {
             assert.ok(categoryLifecycleEnabled && weeklyLayout);
             if (operations.has(opId)) {
@@ -2936,5 +3016,107 @@ test(
     await editor.getByRole("button", { name: "서버에 저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+  },
+);
+
+test(
+  "Chromium organizes a parent block, moves it across work cells and confirms deletion",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const secondKey = "84".repeat(32);
+    const childKey = "85".repeat(32);
+    const additionalBoardRecords = [
+      {
+        table: "entry_item",
+        key: secondKey,
+        value: {
+          ...entryFixture,
+          id: "structure-parent",
+          seq: 2,
+          text: "구조 편집 https://example.invalid/guide",
+        },
+      },
+      {
+        table: "entry_item",
+        key: childKey,
+        value: { ...entryFixture, id: "structure-child", seq: 3, depth: 1, text: "같이 움직이는 세부 항목" },
+      },
+    ];
+    const { origin, changeFromDesktop } = await fixture(t, {
+      weeklyLayout: true,
+      entryStructureEnabled: true,
+      additionalBoardRecords,
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(`${origin}/app/${spaceId}/day?date=${fixtureDate}&record=${secondKey}`);
+    const preview = page.locator("#record-preview");
+    const link = preview.getByRole("link", { name: "https://example.invalid/guide", exact: true });
+    await link.waitFor();
+    assert.equal(await link.getAttribute("href"), "https://example.invalid/guide");
+    assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+    await preview.getByRole("button", { name: "기록 정리", exact: true }).tap();
+    const modal = page.getByRole("dialog", { name: "기록 정리", exact: true });
+    const rows = modal.locator("[data-structure-row]");
+    const selected = rows.filter({ hasText: "구조 편집" });
+    await modal.getByRole("button", { name: "들여쓰기", exact: true }).tap();
+    await modal.locator(`[data-structure-row="${secondKey}"][data-depth="1"]`).waitFor();
+    await modal.getByRole("button", { name: "내어쓰기", exact: true }).tap();
+    await modal.locator(`[data-structure-row="${secondKey}"][data-depth="0"]`).waitFor();
+    const grip = selected.getByRole("button", { name: /순서 이동/ });
+    await grip.press("ArrowUp");
+    await rows
+      .first()
+      .getByText(/구조 편집/)
+      .waitFor();
+    await rows.nth(1).getByText("같이 움직이는 세부 항목", { exact: true }).waitFor();
+
+    await rows.last().scrollIntoViewIfNeeded();
+    await grip.scrollIntoViewIfNeeded();
+    const [from, to] = await Promise.all([grip.boundingBox(), rows.last().boundingBox()]);
+    assert.ok(from && to);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height * 0.85, { steps: 10 });
+    await page.mouse.up();
+    await rows.last().getByText("같이 움직이는 세부 항목", { exact: true }).waitFor();
+
+    changeFromDesktop("다른 기기의 기록 수정");
+    await modal.getByRole("button", { name: "위로", exact: true }).tap();
+    await modal.getByText(/다른 기기에서 기록이 바뀌었습니다/).waitFor();
+    await modal.getByRole("button", { name: "최신 기록 불러오기", exact: true }).tap();
+    await modal.getByText("최신 기록을 불러왔습니다.", { exact: true }).waitFor();
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await modal.getByRole("button", { name: "다른 칸으로 옮기기", exact: true }).tap();
+    await modal.getByLabel("대상 업무", { exact: true }).selectOption(categoryBKey);
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await modal.getByRole("button", { name: "옮기기", exact: true }).tap();
+    await preview.getByText(`운영 · ${fixtureDate}`, { exact: true }).waitFor();
+
+    await preview.getByRole("button", { name: "기록 정리", exact: true }).tap();
+    await modal.getByRole("button", { name: "삭제", exact: true }).tap();
+    await modal.getByText(/본 항목과 세부 항목 1개를 삭제합니다/).waitFor();
+    await modal.getByRole("button", { name: "취소", exact: true }).tap();
+    await rows
+      .first()
+      .getByText(/구조 편집/)
+      .waitFor();
+    await modal.getByRole("button", { name: "삭제", exact: true }).tap();
+    await modal.getByRole("button", { name: "기록 삭제", exact: true }).tap();
+    await modal.getByText("선택한 기록을 삭제했습니다.", { exact: true }).waitFor();
+    await modal.getByRole("button", { name: "닫기", exact: true }).tap();
+    assert.equal(
+      await page.locator(`[data-record-key="${secondKey}"], [data-record-key="${childKey}"]`).count(),
+      0,
+    );
   },
 );

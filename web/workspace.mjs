@@ -416,6 +416,7 @@ export function createWorkspaceAccess(upstream, secret) {
       if (!space) throw new WebError("SPACE_NOT_FOUND", 404);
       const result = { ...info, name: space.name, color: space.color, icon: space.icon };
       if (upstream.entryTransferEnabled && info.schema === 20) result.canTransferEntries = true;
+      if (upstream.entryStructureEnabled && info.schema === 20) result.canOrganizeEntries = true;
       if (upstream.tagManagementEnabled && view === "settings" && info.schema === 20)
         result.canManageTags = true;
       if (upstream.categoryOrderEnabled && view === "settings" && info.schema === 20)
@@ -480,6 +481,7 @@ export function createWorkspaceAccess(upstream, secret) {
         records: page.changes.map((row) => project(row, session, id, row.rev, view)).filter(Boolean),
         next: page.next,
         ...(upstream.entryTransferEnabled ||
+        upstream.entryStructureEnabled ||
         upstream.tagManagementEnabled ||
         upstream.categoryOrderEnabled ||
         upstream.categoryLifecycleEnabled
@@ -503,6 +505,47 @@ export function createWorkspaceAccess(upstream, secret) {
       const result = await upstream.moveCard(session, id, opId, base.key, base.rev, to);
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
+    async changeEntryStructure(session, id, payload) {
+      if (!upstream.entryStructureEnabled) throw new WebError("ENTRY_STRUCTURE_UNAVAILABLE", 503);
+      const { opId, edit, action, head, target } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        typeof head !== "string" ||
+        !sequence.test(head) ||
+        !["indent", "outdent", "up", "down", "place", "delete"].includes(action)
+      )
+        throw invalid();
+      const base = open(session, id, edit);
+      if (![0, 1].includes(base.value?.depth)) throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const command = { key: base.key, baseRev: base.rev, head, action };
+      if (action === "place") {
+        if (
+          !target ||
+          !validDueDate(target.date) ||
+          typeof target.category !== "string" ||
+          !recordKey.test(target.category) ||
+          typeof target.after !== "boolean" ||
+          (target.anchor !== null && (typeof target.anchor !== "string" || !recordKey.test(target.anchor)))
+        )
+          throw invalid();
+        command.target = {
+          date: target.date,
+          category: target.category,
+          anchor: target.anchor,
+          after: target.after,
+        };
+      } else if (target !== undefined) throw invalid();
+      const outcome = await upstream.changeEntryStructure(session, id, opId, command);
+      if (outcome.applied === false) {
+        if (outcome.reason === "category") throw new WebError("ENTRY_TARGET_CHANGED", 409);
+        if (outcome.reason === "position") throw new WebError("ENTRY_POSITION_UNAVAILABLE", 409);
+        throw new WebError("ENTRY_CONFLICT", 409);
+      }
+      if (outcome.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async transferEntry(session, id, payload) {

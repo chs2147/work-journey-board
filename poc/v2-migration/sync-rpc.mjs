@@ -17,6 +17,7 @@ const errors = new Set([
   "SYNC_TAG_CONFLICT",
   "SYNC_CATEGORY_ORDER_CONFLICT",
   "SYNC_CATEGORY_LIFECYCLE_CONFLICT",
+  "SYNC_ENTRY_STRUCTURE_CONFLICT",
   // G 운영 준비(96): 기록 한도·안전선·정지 — 보낸 것은 서버에 들어가지 않고 이 기기 대기열에 남는다
   "QUOTA_ACCOUNT_RECORDS",
   "QUOTA_ACCOUNT_IMAGES",
@@ -50,6 +51,34 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "entryStructure"])) {
+      const command = p.entryStructure;
+      const target = command?.target;
+      const place = command?.action === "place";
+      return (
+        typeof p.opId === "string" &&
+        uuid.test(p.opId) &&
+        keys(
+          command,
+          place ? ["key", "baseRev", "head", "action", "target"] : ["key", "baseRev", "head", "action"],
+        ) &&
+        typeof command.key === "string" &&
+        sha.test(command.key) &&
+        Number.isSafeInteger(command.baseRev) &&
+        command.baseRev >= 0 &&
+        typeof command.head === "string" &&
+        /^(0|[1-9][0-9]{0,17})$/.test(command.head) &&
+        ["indent", "outdent", "up", "down", "delete", "place"].includes(command.action) &&
+        (!place ||
+          (keys(target, ["date", "category", "anchor", "after"]) &&
+            typeof target.date === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(target.date) &&
+            typeof target.category === "string" &&
+            sha.test(target.category) &&
+            (target.anchor === null || (typeof target.anchor === "string" && sha.test(target.anchor))) &&
+            typeof target.after === "boolean"))
+      );
+    }
     if (keys(p, ["workspaceId", "opId", "categoryLifecycle"])) {
       const change = p.categoryLifecycle;
       return (

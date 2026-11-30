@@ -166,6 +166,42 @@ function entryTransferDialog() {
   </dialog>`;
 }
 
+function entryStructureDialog() {
+  return `<dialog id="entry-structure" class="record-dialog" aria-labelledby="entry-structure-title">
+    <header class="record-panel-header">
+      <h2 id="entry-structure-title" tabindex="-1">기록 정리</h2>
+      <button type="button" class="quiet" id="entry-structure-close">닫기</button>
+    </header>
+    <div class="record-editor">
+      <p class="record-meta" id="entry-structure-cell"></p>
+      <ol id="entry-structure-list" class="entry-structure-list" aria-label="현재 칸의 기록 순서"></ol>
+      <div id="entry-structure-actions" class="actions" role="group" aria-label="선택한 기록의 조작">
+        <button type="button" class="quiet" data-action="indent">들여쓰기</button>
+        <button type="button" class="quiet" data-action="outdent">내어쓰기</button>
+        <button type="button" class="quiet" data-action="up">위로</button>
+        <button type="button" class="quiet" data-action="down">아래로</button>
+        <button type="button" class="quiet" data-action="place">다른 칸으로 옮기기</button>
+        <button type="button" class="delete-action" data-action="delete">${trashIcon}삭제</button>
+      </div>
+      <form id="entry-structure-confirm" hidden>
+        <p id="entry-structure-scope"></p>
+        <fieldset id="entry-structure-target" hidden>
+          <legend class="visually-hidden">대상 칸</legend>
+          <label for="entry-structure-date">대상 날짜</label><input id="entry-structure-date" type="date" min="0100-01-01" max="9999-12-31">
+          <label for="entry-structure-category">대상 업무</label><select id="entry-structure-category"></select>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" class="primary"></button>
+          <button type="button" class="quiet" id="entry-structure-cancel">취소</button>
+        </div>
+      </form>
+      <p id="entry-structure-status" role="status" class="status"></p>
+      <button type="button" class="quiet" id="entry-structure-refresh" hidden>최신 기록 불러오기</button>
+      <button type="button" class="quiet" id="entry-structure-retry" hidden>같은 요청 다시 시도</button>
+    </div>
+  </dialog>`;
+}
+
 function categoryDialog() {
   return `<dialog id="category-settings" class="record-dialog" aria-labelledby="category-settings-title">
     <header class="record-panel-header"><h2 id="category-settings-title">업무 설정</h2></header>
@@ -364,7 +400,7 @@ export function pageFor(path, version, workspace) {
         </div>
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
-        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() : ""}
+        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() + entryStructureDialog() : ""}
         ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>

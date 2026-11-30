@@ -21,6 +21,7 @@ export function createDevUpstream({
   tagManagementEnabled = false,
   categoryOrderEnabled = false,
   categoryLifecycleEnabled = false,
+  entryStructureEnabled = false,
 }) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
@@ -84,6 +85,7 @@ export function createDevUpstream({
       params.tagManage ||
       params.categoryOrder ||
       params.categoryLifecycle ||
+      params.entryStructure ||
       ["weekly_summary", "app_meta", "category", "entry_item"].includes(params.changes?.[0]?.table)
     ) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
@@ -113,6 +115,7 @@ export function createDevUpstream({
     tagManagementEnabled,
     categoryOrderEnabled,
     categoryLifecycleEnabled,
+    entryStructureEnabled,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -258,6 +261,8 @@ export function createDevUpstream({
       workspaceCall(session, "/sync/push", { workspaceId, opId, categoryOrder }),
     changeCategoryLifecycle: (session, workspaceId, opId, categoryLifecycle) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, categoryLifecycle }),
+    changeEntryStructure: (session, workspaceId, opId, entryStructure) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, entryStructure }),
     async logout(access) {
       await request("/auth/v1/logout?scope=local", { access });
     },

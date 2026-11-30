@@ -1552,7 +1552,8 @@ body {
 }
 
 .delete-panel .delete-action,
-.workspace-settings-section .delete-action {
+.workspace-settings-section .delete-action,
+#entry-structure .delete-action {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -1563,6 +1564,53 @@ body {
   border-radius: var(--radius-md);
   background: var(--surface-card);
   color: var(--danger);
+}
+
+#entry-structure .record-editor,
+#entry-structure-confirm:not([hidden]),
+#entry-structure-target:not([hidden]) {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+#entry-structure .actions {
+  flex-wrap: wrap;
+}
+
+.entry-structure-list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-structure-list li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: var(--sp-2);
+}
+
+.entry-structure-list li[data-depth="1"] {
+  margin-inline-start: var(--sp-4);
+}
+
+.entry-structure-list [data-structure-pick] {
+  justify-self: stretch;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.entry-structure-list [aria-pressed="true"] {
+  outline: 1px solid var(--accent);
+}
+
+.entry-structure-list li[data-drop-edge="before"] {
+  box-shadow: 0 -3px var(--accent);
+}
+
+.entry-structure-list li[data-drop-edge="after"] {
+  box-shadow: 0 3px var(--accent);
 }
 
 .delete-action svg {

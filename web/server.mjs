@@ -38,6 +38,7 @@ const assets = new Map(
     ["/assets/delete-confirm.js", ["text/javascript; charset=utf-8", "./public/delete-confirm.js"]],
     ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
     ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
+    ["/assets/entry-structure.js", ["text/javascript; charset=utf-8", "./public/entry-structure.js"]],
     ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
     ["/assets/category-order.js", ["text/javascript; charset=utf-8", "./public/category-order.js"]],
     ["/assets/category-lifecycle.js", ["text/javascript; charset=utf-8", "./public/category-lifecycle.js"]],
@@ -68,6 +69,7 @@ const exportAssets = new Map([
   ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],
   ["/assets/important-data.js", "./.vercel/generated/important-data.js"],
   ["/assets/category-data.js", "./.vercel/generated/category-data.js"],
+  ["/assets/entry-links.js", "./.vercel/generated/entry-links.js"],
   ["/assets/tag-data.js", "./.vercel/generated/tag-data.js"],
   ["/assets/sync-key.js", "./.vercel/generated/sync-key.js"],
 ]);
@@ -156,7 +158,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|transfer|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|transfer|entry-structure|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -446,6 +448,7 @@ export function createWebHandler({
           text: workspaces.saveEntry,
           state: workspaces.setEntryState,
           transfer: workspaces.transferEntry,
+          "entry-structure": workspaces.changeEntryStructure,
           move: workspaces.moveCard,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
@@ -495,6 +498,7 @@ export function createConfiguredWebHandler(env) {
     tagManagementEnabled: env.WJB_WEB_TAG_MANAGEMENT_ENABLED === "1",
     categoryOrderEnabled: env.WJB_WEB_CATEGORY_ORDER_ENABLED === "1",
     categoryLifecycleEnabled: env.WJB_WEB_CATEGORY_LIFECYCLE_ENABLED === "1",
+    entryStructureEnabled: env.WJB_WEB_ENTRY_STRUCTURE_ENABLED === "1",
     fetch,
   });
   const sql = connectWebDatabase(env.WJB_WEB_DATABASE_URL, {

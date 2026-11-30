@@ -12,6 +12,7 @@ import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
+import { mountEntryStructure } from "/assets/entry-structure.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
 import { mountCategoryOrder } from "/assets/category-order.js";
 import { mountCategoryLifecycle } from "/assets/category-lifecycle.js";
@@ -20,6 +21,7 @@ import { mountTagManagement } from "/assets/tag-management.js";
 import { hash } from "/assets/sync-key.js";
 import { groupImportant, importantBadge } from "/assets/important-data.js";
 import { visibleCategories } from "/assets/category-data.js";
+import { splitLinks } from "/assets/entry-links.js";
 import {
   enableCardReordering,
   openKanbanPreferences,
@@ -67,6 +69,7 @@ const categoryButton = pick("journal-category-settings");
 const recordedOnlyButton = pick("journal-recorded-only");
 const tagDetails = pick("journal-tag-filter");
 const transferDialog = pick("entry-transfer");
+const structureDialog = pick("entry-structure");
 const importantCount = pick("important-count");
 const pendingImportant = pick("important-pending");
 const doneImportant = pick("important-done");
@@ -243,6 +246,7 @@ function reset() {
   categoryLifecycle = undefined;
   quickEntry?.reset();
   entryTransfer?.reset();
+  entryStructure?.reset();
   categorySettings?.reset();
   tagFilter?.update(undefined, [], []);
   if (tagDetails) tagDetails.open = false;
@@ -498,6 +502,41 @@ const entryTransfer =
 transferDialog?.addEventListener("close", () => {
   if (!transferDialog.open) render();
 });
+
+function structureCell(date, categoryId) {
+  const category = records("category").find(({ value }) => value.id === categoryId);
+  return {
+    date,
+    categoryId,
+    categoryKey: category?.key,
+    name: category?.value.name ?? "업무 미지정",
+    head: syncHead,
+    rows: records("entry_item")
+      .filter(({ value }) => value.date === date && value.category_id === categoryId)
+      .sort(itemSort)
+      .map(({ key, value, edit }) => ({ key, text: String(value.text ?? ""), depth: value.depth, edit })),
+  };
+}
+
+const entryStructure =
+  structureDialog &&
+  mountEntryStructure(structureDialog, {
+    sourceFor: (key) => {
+      const source = keys.get("entry_item:" + key);
+      if (!source || !editable(source) || !active.canOrganizeEntries || syncHead === undefined) return null;
+      return structureCell(source.value.date, source.value.category_id);
+    },
+    cellFor: structureCell,
+    categoriesFor: (date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? entryCategories(date) : []),
+    send: (payload) => request("/entry-structure", payload),
+    reload: reloadWorkspace,
+    moved: (date, key) =>
+      location.assign(`/app/${id}/${view}?date=${encodeURIComponent(date)}&record=${key}`),
+    recover,
+  });
+structureDialog?.addEventListener("close", () => {
+  if (!structureDialog.open) render();
+});
 function entryCategories(date) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   const monday = shift(date, -((day + 6) % 7));
@@ -721,7 +760,7 @@ function highlightedText(value, query) {
   return text;
 }
 
-function formatRecord(item, query) {
+function formatRecord(item, query, linkable = false) {
   const value = item.value;
   const line = element("span", "", "week-entry");
   const marker = value.flagged ? "★" : value.flag_done_at ? "✓" : Number(value.depth) > 0 ? "◦" : "•";
@@ -730,7 +769,18 @@ function formatRecord(item, query) {
   icon.setAttribute("aria-hidden", "true");
   const text = element("span");
   if (value.start_time) text.append(element("small", value.start_time, "week-entry-time"));
-  text.append(highlightedText(String(value.text ?? ""), query));
+  const body = String(value.text ?? "");
+  for (const part of linkable ? splitLinks(body) : [{ text: body }]) {
+    const segment = highlightedText(part.text, query);
+    if (part.url) {
+      const link = element("a");
+      link.href = part.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.append(segment);
+      text.append(link);
+    } else text.append(segment);
+  }
   const state = value.flagged ? "중요" : value.flag_done_at ? "완료" : "";
   if (state) text.append(element("span", state, "visually-hidden"));
   const due = deadline(value);
@@ -1672,7 +1722,7 @@ async function saveRecordState(item, action) {
 }
 
 function renderRecordPanel(categories, query) {
-  if (transferDialog?.open) return;
+  if (transferDialog?.open || structureDialog?.open) return;
   if (draft || changingStatus) {
     showPanel();
     return;
@@ -1696,6 +1746,14 @@ function renderRecordPanel(categories, query) {
     edit.type = "button";
     edit.addEventListener("click", () => openEditor(item, category.name));
     actions.append(edit, ...recordStateButtons(item));
+    if (entryStructure && active.canOrganizeEntries && syncHead !== undefined) {
+      const organize = element("button", "기록 정리", "quiet");
+      organize.type = "button";
+      organize.addEventListener("click", () => {
+        if (!changingStatus && !draft && !loading) entryStructure.open(item.key);
+      });
+      actions.append(organize);
+    }
     if (entryTransfer && active.canTransferEntries && syncHead !== undefined) {
       for (const [mode, label] of [
         ["move", "다른 날짜로 옮기기"],
@@ -1716,7 +1774,7 @@ function renderRecordPanel(categories, query) {
   message.id = "record-panel-status";
   message.setAttribute("role", "status");
   const restoreFocus = preview.contains(document.activeElement);
-  preview.replaceChildren(meta, formatRecord(item, query), actions, message);
+  preview.replaceChildren(meta, formatRecord(item, query, true), actions, message);
   const related = linkedMaterials(item.value.id);
   if (related) preview.append(related);
   preview.hidden = false;

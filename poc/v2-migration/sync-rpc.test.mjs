@@ -41,6 +41,26 @@ test("sync params: shapes and limits checked before any request", () => {
   assert.equal(checkSyncParams("push", { ...kanban, changes: [change] }), false);
   assert.equal(checkSyncParams("push", transfer), true);
   assert.equal(checkSyncParams("push", { ...transfer, changes: [change] }), false);
+  const entryStructure = {
+    key: change.key,
+    baseRev: 0,
+    head: "42",
+    action: "place",
+    target: { date: "2026-11-30", category: "a".repeat(64), anchor: null, after: false },
+  };
+  const structure = { workspaceId: WS, opId: OP, entryStructure };
+  assert.equal(checkSyncParams("push", structure), true);
+  assert.equal(
+    checkSyncParams("push", { ...structure, entryStructure: { ...entryStructure, action: "delete" } }),
+    false,
+  );
+  assert.equal(
+    checkSyncParams("push", {
+      ...structure,
+      entryStructure: { ...entryStructure, target: { ...entryStructure.target, anchor: 1 } },
+    }),
+    false,
+  );
   const categoryOrder = { key: change.key, before: null, head: "42" };
   const order = { workspaceId: WS, opId: OP, categoryOrder };
   assert.equal(checkSyncParams("push", order), true);

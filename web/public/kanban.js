@@ -110,7 +110,13 @@ export function reorderVisibleCards(all, visible, source, target, after) {
   return all.map((key) => (displayed.has(key) ? front[index++] : key));
 }
 
-export function enableCardReordering(list, reorder, row = "data-kanban-card", grip = "data-kanban-handle") {
+export function enableCardReordering(
+  list,
+  reorder,
+  row = "data-kanban-card",
+  grip = "data-kanban-handle",
+  moveByKey,
+) {
   let drag = null;
   const rowSelector = `[${row}]`;
   const handleSelector = `[${grip}]`;
@@ -153,8 +159,10 @@ export function enableCardReordering(list, reorder, row = "data-kanban-card", gr
     const handle = event.target.closest(handleSelector);
     if (!handle || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
     const card = handle.closest(rowSelector);
-    const target = event.key === "ArrowUp" ? card.previousElementSibling : card.nextElementSibling;
+    const up = event.key === "ArrowUp";
+    const target = up ? card.previousElementSibling : card.nextElementSibling;
     event.preventDefault();
-    if (target) reorder(keyOf(card), keyOf(target), event.key === "ArrowDown");
+    if (moveByKey) moveByKey(keyOf(card), up ? "up" : "down");
+    else if (target) reorder(keyOf(card), keyOf(target), !up);
   });
 }
