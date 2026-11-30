@@ -1,0 +1,1232 @@
+[
+  {
+    "path": "desktop/01-login.png",
+    "title": "초대 계정 로그인 · 이메일 입력",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/02-login-code.png",
+    "title": "인증번호 입력",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/cabinet.png",
+    "title": "Cabi.NET",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/day.png",
+    "title": "데일리 보드",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/export.png",
+    "title": "내보내기",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/help.png",
+    "title": "웹 이용 가이드",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1337
+  },
+  {
+    "path": "desktop/important.png",
+    "title": "중요 업무",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1185
+  },
+  {
+    "path": "desktop/kanban.png",
+    "title": "칸반 보드",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/knowledge.png",
+    "title": "지식 카드",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/more.png",
+    "title": "더 보기",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/notes.png",
+    "title": "주간 메모",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/privacy.png",
+    "title": "개인정보 처리방침",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/search.png",
+    "title": "통합 검색",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/settings-account.png",
+    "title": "계정 설정과 사용량",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/settings-web.png",
+    "title": "웹 설정",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1123
+  },
+  {
+    "path": "desktop/settings.png",
+    "title": "공간 설정",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1508
+  },
+  {
+    "path": "desktop/spaces-new.png",
+    "title": "새 온라인 공간",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/spaces.png",
+    "title": "온라인 워크스페이스",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/summary.png",
+    "title": "주간 요약",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/terms.png",
+    "title": "이용약관",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/universe.png",
+    "title": "Universe",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "desktop/week.png",
+    "title": "주간 보드",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": true,
+    "imageWidth": 1440,
+    "imageHeight": 1484
+  },
+  {
+    "path": "flows/01-space-picker.png",
+    "title": "공간 전환 선택기",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/02-space-order.png",
+    "title": "공간 목록 순서 편집",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/03-record-detail.png",
+    "title": "데일리 기록 상세 · 연결 자료와 상태",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/04-record-edit.png",
+    "title": "기록 편집 · 시작 시각과 마감일",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/05-record-add.png",
+    "title": "기록 추가 · 여러 줄 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/06-record-new-work.png",
+    "title": "기록과 새 업무 함께 추가",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/07-work-settings.png",
+    "title": "업무 설정 · 이름, 색상, 태그",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/08-holiday.png",
+    "title": "휴가 설정 · 기타 휴가 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/09-record-structure.png",
+    "title": "기록 정리 · 본 항목과 세부 항목",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/10-bulk-state.png",
+    "title": "기록 일괄 상태 변경",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/11-record-transfer.png",
+    "title": "기록과 세부 항목을 다른 날짜로 이동",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/12-record-copy.png",
+    "title": "기록을 다른 날짜에 복제",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/13-important-done.png",
+    "title": "중요 업무 · 이번 주 완료 기록",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/14-kanban-monitoring.png",
+    "title": "칸반 · 모니터링 탭과 마감 배지",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/15-kanban-card-detail.png",
+    "title": "칸반 카드 상세 · 상태 이동과 이력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/16-kanban-section-management.png",
+    "title": "칸반 섹션 관리 · 새 섹션 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/17-kanban-section-period.png",
+    "title": "칸반 섹션별 고정 기간",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/18-kanban-card-add.png",
+    "title": "칸반에서 카드 추가",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/19-kanban-bulk.png",
+    "title": "칸반 카드 일괄 상태 변경",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/20-search-origin.png",
+    "title": "통합 검색 결과에서 기록 원본 열기",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/21-summary-edit.png",
+    "title": "저장된 주간 요약 수정본 편집",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/22-markdown-export.png",
+    "title": "기간을 지정한 Markdown 내보내기",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/23-export-complete.png",
+    "title": "Excel 내보내기 완료",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "flows/24-notes-attachment.png",
+    "title": "주간 메모 · 예시 첨부 이미지와 설명",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/25-cabinet-note.png",
+    "title": "Cabi.NET 업무노트 본문",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/26-cabinet-folder.png",
+    "title": "Cabi.NET 폴더 상세",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/27-cabinet-link.png",
+    "title": "Cabi.NET 링크 상세 · 연결된 기록",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/28-cabinet-link-add.png",
+    "title": "Cabi.NET 새 링크 등록",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/29-cabinet-link-bindings.png",
+    "title": "Cabi.NET 링크에 업무 연결",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/30-cabinet-order.png",
+    "title": "Cabi.NET 링크 순서 변경",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/31-universe-group.png",
+    "title": "Universe · 동명 본 항목과 날짜별 세부 기록",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/32-universe-relation.png",
+    "title": "Universe · 연결 이유와 원본 이동",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "flows/33-knowledge-source.png",
+    "title": "지식 카드 · 당시 발췌와 현재 원문 비교",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/34-work-lifecycle.png",
+    "title": "공간 설정 · 업무 종료 확인",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/35-tag-creation.png",
+    "title": "공간 설정 · 태그 추가",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/36-workspace-delete.png",
+    "title": "공간 삭제 확인 · 이름 직접 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/37-account-delete.png",
+    "title": "계정 삭제 확인 · 이메일 직접 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/38-diagnostics.png",
+    "title": "연결 진단 · 최근 공간의 정상 동기화",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/39-dark-theme.png",
+    "title": "다크 테마 · 온라인 워크스페이스",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "flows/40-empty-workspace.png",
+    "title": "기록 없는 온라인 공간",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/41-sync-loading.png",
+    "title": "서버와 동기화 중 · 최초 화면 진입",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/42-sync-failure.png",
+    "title": "읽기 실패 · 새로고침 안내",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/43-save-retry.png",
+    "title": "기록 저장 응답 손실 · 같은 요청 재시도",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/44-workspace-empty-list.png",
+    "title": "워크스페이스 목록 빈 상태",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/45-search-no-results.png",
+    "title": "통합 검색 결과 없음",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/46-fold-cabinet-split.png",
+    "title": "펼친 화면 · Cabi.NET 목록과 상세 분할",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "flows/47-board-tag-filter.png",
+    "title": "주간 보드 · 업무 태그 필터 적용",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/48-notes-related.png",
+    "title": "주간 메모 · 연결된 기록과 다른 메모",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/49-workspace-order-tags.png",
+    "title": "공간 설정 · 업무 순서와 태그 목록",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/50-entry-linked-card.png",
+    "title": "펼친 기록 상세 · 지식 카드와 자료 연결",
+    "width": 1440,
+    "height": 1000,
+    "actualWidth": 1440,
+    "fullPage": false,
+    "imageWidth": 1440,
+    "imageHeight": 1000
+  },
+  {
+    "path": "flows/51-account-read-only.png",
+    "title": "계정 사용량 · 온라인 저장 중지 상태",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/52-save-retry-complete.png",
+    "title": "같은 요청으로 재시도 · 저장된 본 항목",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/53-bulk-confirm.png",
+    "title": "일괄 완료 확인 · 적용 대상",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/54-login-code-rejected.png",
+    "title": "인증번호 오류 안내",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/55-light-theme.png",
+    "title": "라이트 테마 · 데일리 보드",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/56-space-appearance.png",
+    "title": "공간 외형 · 이름과 색상 미리 보기",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "flows/57-small-phone.png",
+    "title": "320px 휴대폰 · 칸반 목록",
+    "width": 320,
+    "height": 750,
+    "actualWidth": 320,
+    "fullPage": false,
+    "imageWidth": 320,
+    "imageHeight": 750
+  },
+  {
+    "path": "fold/01-login.png",
+    "title": "초대 계정 로그인 · 이메일 입력",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/02-login-code.png",
+    "title": "인증번호 입력",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/cabinet.png",
+    "title": "Cabi.NET",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/day.png",
+    "title": "데일리 보드",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/export.png",
+    "title": "내보내기",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/help.png",
+    "title": "웹 이용 가이드",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/important.png",
+    "title": "중요 업무",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/kanban.png",
+    "title": "칸반 보드",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/knowledge.png",
+    "title": "지식 카드",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/more.png",
+    "title": "더 보기",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/notes.png",
+    "title": "주간 메모",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/privacy.png",
+    "title": "개인정보 처리방침",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/search.png",
+    "title": "통합 검색",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/settings-account.png",
+    "title": "계정 설정과 사용량",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/settings-web.png",
+    "title": "웹 설정",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/settings.png",
+    "title": "공간 설정",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/spaces-new.png",
+    "title": "새 온라인 공간",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/spaces.png",
+    "title": "온라인 워크스페이스",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/summary.png",
+    "title": "주간 요약",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/terms.png",
+    "title": "이용약관",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/universe.png",
+    "title": "Universe",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "fold/week.png",
+    "title": "주간 보드",
+    "width": 768,
+    "height": 1000,
+    "actualWidth": 768,
+    "fullPage": false,
+    "imageWidth": 768,
+    "imageHeight": 1000
+  },
+  {
+    "path": "mobile/01-login.png",
+    "title": "초대 계정 로그인 · 이메일 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/02-login-code.png",
+    "title": "인증번호 입력",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/cabinet.png",
+    "title": "Cabi.NET",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/day.png",
+    "title": "데일리 보드",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/export.png",
+    "title": "내보내기",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/help.png",
+    "title": "웹 이용 가이드",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/important.png",
+    "title": "중요 업무",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/kanban.png",
+    "title": "칸반 보드",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/knowledge.png",
+    "title": "지식 카드",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/more.png",
+    "title": "더 보기",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/notes.png",
+    "title": "주간 메모",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/privacy.png",
+    "title": "개인정보 처리방침",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/search.png",
+    "title": "통합 검색",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/settings-account.png",
+    "title": "계정 설정과 사용량",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/settings-web.png",
+    "title": "웹 설정",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/settings.png",
+    "title": "공간 설정",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/spaces-new.png",
+    "title": "새 온라인 공간",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/spaces.png",
+    "title": "온라인 워크스페이스",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/summary.png",
+    "title": "주간 요약",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/terms.png",
+    "title": "이용약관",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/universe.png",
+    "title": "Universe",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  },
+  {
+    "path": "mobile/week.png",
+    "title": "주간 보드",
+    "width": 390,
+    "height": 844,
+    "actualWidth": 390,
+    "fullPage": false,
+    "imageWidth": 390,
+    "imageHeight": 844
+  }
+]
