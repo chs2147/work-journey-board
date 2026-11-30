@@ -240,16 +240,22 @@ DB 접속 URI와 세션 키는 Vercel Preview의 **Sensitive** 환경변수로 �
 
 ## 로컬 통합 테스트
 
-로컬 폐기용 `wj_web_test` DB에 `anon`, `authenticated` 역할과 최소 `auth.users(id uuid primary key)`를 만듭니다. 테스트 계정 UUID `11111111-1111-4111-8111-111111111111`, `33333333-3333-4333-8333-333333333333`를 등록하고 마이그레이션을 적용합니다. 테스트 비밀번호를 설정한 `wj_web_app` 접속 URI를 `WJB_WEB_TEST_DATABASE_URL`로 제공한 뒤 아래 명령을 실행합니다. 인증과 게이트웨이는 가상 이메일·데이터로 시험합니다.
+GitHub Actions `ci.yml`의 `web-service` 작업이 푸시마다 아래 시험을 실행합니다. 폐기용 PostgreSQL 16 서비스만 사용하며 Supabase 개발·운영 서버와 비밀값은 쓰지 않습니다. DB는 UTF-8 인코딩, 셸은 `LANG=C.UTF-8`이어야 합니다. 로캘이 C이면 한글 태그 이름 검사와 한글 다운로드 파일 이름 시험이 실패합니다.
+
+로컬에서도 같은 순서로 실행합니다. `wj_kanban_test`에서는 마지막 시험 파일 `cabinet_management.sql`이 칸반 이동부터 Cabi.NET 링크 관리까지 9개 SQL 시험을 차례로 불러옵니다. 이 시험이 클러스터 공통 역할 `anon`·`authenticated`·`service_role`을 만들기 때문에 새 인스턴스에서 먼저 실행합니다. `w1_database.sql`은 `wj_web_test`에 최소 `auth.users`·테스트 계정 2개·웹 세션 마이그레이션을 준비하고 `wj_web_app`에 폐기용 비밀번호를 설정합니다. 인증과 게이트웨이는 가상 이메일·데이터로 시험합니다.
 
 ```sh
 npm run build --prefix web
-node --test web/w1.test.mjs
-WJB_TEST_CHROMIUM=/usr/bin/chromium node --test web/w1.test.mjs
+psql -c 'create database wj_kanban_test' -c 'create database wj_web_test'
+psql -d wj_kanban_test -f web/supabase/tests/cabinet_management.sql
+psql -d wj_web_test -v app_password=<폐기용> -f web/supabase/tests/w1_database.sql
 node --test poc/v2-migration/sync-rpc.test.mjs
+export WJB_WEB_TEST_DATABASE_URL=postgres://wj_web_app:<폐기용>@127.0.0.1:5432/wj_web_test
+node --test web/w1.test.mjs
+WJB_TEST_CHROMIUM=<Chromium 실행 파일> node --test web/w1.test.mjs
 ```
 
-DB에서의 이동 처리는 새 PostgreSQL 인스턴스에 폐기용 `wj_kanban_test` DB를 만든 뒤 `psql -d wj_kanban_test -f web/supabase/tests/kanban_move.sql`로 검증합니다. 테스트는 동기화 SQL 022와 칸반 이동 마이그레이션을 적용합니다.
+`WJB_TEST_CHROMIUM`이 없으면 Chromium 시험 17개는 건너뜁니다.
 
 ### Cabi.NET 링크 관리 배포 순서
 

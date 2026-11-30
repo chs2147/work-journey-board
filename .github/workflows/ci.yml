@@ -1,4 +1,5 @@
 # 웹 앱 검사(리눅스): lint · 포맷 · 타입 · 단위 테스트 · E2E(브라우저 모드, Chromium + WebKit)
+# + 웹 서비스 검사(web/: 빌드 · 게이트웨이 SQL · 동기화 RPC · 웹 통합 시험)
 # + 맥 Rust 검사(macos-spec 4-1): 맥 분기 코드가 컴파일되고 cargo test를 통과하는지
 name: CI
 
@@ -53,6 +54,66 @@ jobs:
           name: playwright-report
           path: test-results/
           retention-days: 7
+
+  # 웹 서비스 v1(web/) 검사 — 빌드·산출물 검증, 게이트웨이 SQL 시험, 동기화 RPC 시험, 웹 통합 시험(Chromium 포함)
+  # 폐기용 Postgres 서비스만 쓴다. Supabase 개발·운영 서버와 외부 비밀값을 쓰지 않는다.
+  web-service:
+    runs-on: ubuntu-latest
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+
+      - run: npm ci
+      - run: npm ci --prefix web
+      - run: npm run build --prefix web
+
+      - name: Gateway SQL tests (web/supabase/tests)
+        run: |
+          psql -X -q -c 'create database wj_kanban_test' -c 'create database wj_web_test'
+          psql -X -q -d wj_kanban_test -f web/supabase/tests/cabinet_management.sql
+
+      - name: Sync RPC tests
+        run: node --test poc/v2-migration/sync-rpc.test.mjs
+
+      - name: Prepare web session test database
+        run: psql -X -q -d wj_web_test -v app_password=ci-disposable -f web/supabase/tests/w1_database.sql
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Web integration tests (web/w1.test.mjs)
+        run: |
+          export WJB_TEST_CHROMIUM="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          node --test --test-reporter=spec web/w1.test.mjs
+        env:
+          WJB_WEB_TEST_DATABASE_URL: postgres://wj_web_app:ci-disposable@127.0.0.1:5432/wj_web_test
 
   # 맥 Rust 껍데기 검사(macos-spec 4-1) — #[cfg(target_os = "macos")] 코드·파일 가드·업데이트 교체 가드
   rust-macos:
