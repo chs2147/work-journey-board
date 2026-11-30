@@ -295,6 +295,7 @@ export function pageFor(path, version, workspace) {
             ["day", "week"].includes(view)
               ? `<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>
           <button type="button" class="quiet" id="journal-category-settings" hidden>업무 설정</button>
+          ${view === "day" ? '<button type="button" class="quiet" id="journal-recorded-only" aria-pressed="false" hidden>기록 있는 업무만</button>' : ""}
           <details id="journal-tag-filter" class="journal-tag-filter">
             <summary class="journal-tool-link">태그 필터</summary>
             <div class="tag-filter-options" role="group" aria-label="태그 필터"></div>

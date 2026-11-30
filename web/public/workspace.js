@@ -1,4 +1,4 @@
-/* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator */
+/* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage */
 import {
   cabinetEntries,
   noteAnchor,
@@ -19,6 +19,7 @@ import { mountTagFilter } from "/assets/tag-filter.js";
 import { mountTagManagement } from "/assets/tag-management.js";
 import { hash } from "/assets/sync-key.js";
 import { groupImportant, importantBadge } from "/assets/important-data.js";
+import { visibleCategories } from "/assets/category-data.js";
 import {
   enableCardReordering,
   openKanbanPreferences,
@@ -63,6 +64,7 @@ const timingButtons = [...editor.querySelectorAll("[data-clear-field]")];
 const entryDialog = pick("quick-entry");
 const categoryDialog = pick("category-settings");
 const categoryButton = pick("journal-category-settings");
+const recordedOnlyButton = pick("journal-recorded-only");
 const tagDetails = pick("journal-tag-filter");
 const transferDialog = pick("entry-transfer");
 const importantCount = pick("important-count");
@@ -119,6 +121,8 @@ let workspaceSettings;
 let tagManagement;
 let categoryOrder;
 let categoryLifecycle;
+let recordedOnly = false;
+let recordedScope;
 if (dateInput) dateInput.value = dateFromAddress();
 
 function dateFromAddress() {
@@ -549,12 +553,42 @@ function beginEntry(date, work) {
 
 addEntryButton?.addEventListener("click", () => beginEntry(selectedDate()));
 
-function cellAddButton(category, date) {
-  const button = element("button", "+", "quiet cell-add-entry");
+function cellAddButton(category, date, text = "+") {
+  const button = element("button", text, "quiet cell-add-entry");
   button.type = "button";
   button.setAttribute("aria-label", `${category.name} ${date} 기록 추가`);
   button.addEventListener("click", () => beginEntry(date, category.id));
   return button;
+}
+
+recordedOnlyButton?.addEventListener("click", () => {
+  recordedOnly = !recordedOnly;
+  try {
+    if (recordedScope) {
+      if (recordedOnly) localStorage.setItem(recordedScope, "1");
+      else localStorage.removeItem(recordedScope);
+    }
+  } catch {
+    // The current view still works when browser storage is unavailable.
+  }
+  render();
+});
+
+function updateRecordedOnly(groups, date) {
+  if (!recordedOnlyButton) return;
+  const scope = active.tagFilterScope && "wj-web-recorded-only:" + active.tagFilterScope;
+  if (scope !== recordedScope) {
+    recordedScope = scope;
+    try {
+      recordedOnly = Boolean(scope && localStorage.getItem(scope) === "1");
+    } catch {
+      recordedOnly = false;
+    }
+  }
+  recordedOnlyButton.hidden =
+    !recordedOnly &&
+    !groups.some(({ state, dates }) => canShowEmpty(state) && !hasRecordedText(dates.get(date)));
+  recordedOnlyButton.setAttribute("aria-pressed", String(recordedOnly));
 }
 function currentSpaceLook() {
   return records("app_meta")[0]?.value.look ?? active;
@@ -726,7 +760,20 @@ function focusRecord(key) {
   )?.focus();
 }
 
-function renderWeekGrid(week, groups, memos) {
+function appendWorkStatus(label, state) {
+  if (state === "ended" || state === "records-only")
+    label.append(element("small", state === "ended" ? "종료" : "기간 밖 기록", "week-work-status"));
+}
+
+function canShowEmpty(state) {
+  return state === "active" || state === "ended";
+}
+
+function hasRecordedText(items = []) {
+  return items.some(({ value }) => typeof value.text === "string" && value.text.trim());
+}
+
+function renderWeekGrid(week, groups, memos, writable) {
   const table = element("table", "", "week-grid");
   table.setAttribute("aria-label", "업무와 요일별 주간 기록");
   const head = table.createTHead().insertRow();
@@ -740,14 +787,14 @@ function renderWeekGrid(week, groups, memos) {
     cell.append(weekDayButton(date, index));
     head.append(cell);
   }
-  const writable = new Set(active.schema === 20 ? entryCategories(week[0]).map(({ value }) => value.id) : []);
   const body = table.createTBody();
-  for (const { category, dates } of groups) {
+  for (const { category, dates, state } of groups) {
     const row = body.insertRow();
     const label = element("th", "", "week-category work-stripe");
     label.scope = "row";
     label.dataset.workColor = category.color;
     label.append(element("span", category.name, "week-category-label"));
+    appendWorkStatus(label, state);
     row.append(label);
     for (const [index, date] of week.entries()) {
       const cell = row.insertCell();
@@ -768,7 +815,14 @@ function renderWeekGrid(week, groups, memos) {
     }
   }
   content.append(table);
-  if (!body.rows.length) content.append(element("p", "이번 주에 표시할 기록이 없습니다.", "week-empty"));
+  if (!groups.length && (tagFilter?.active || !body.rows.length))
+    content.append(
+      element(
+        "p",
+        tagFilter?.active ? "선택한 태그에 해당하는 업무가 없습니다." : "이번 주에 표시할 기록이 없습니다.",
+        "week-empty",
+      ),
+    );
 }
 
 function weekDayClass(date, index) {
@@ -777,7 +831,7 @@ function weekDayClass(date, index) {
   return index >= 5 ? "week-is-weekend" : "";
 }
 
-function renderDayList(week, groups, memoText) {
+function renderDayList(week, groups, memoText, writable) {
   const date = selectedDate();
   const row = element("div", "", "week-days");
   row.setAttribute("role", "group");
@@ -785,19 +839,25 @@ function renderDayList(week, groups, memoText) {
   for (const [index, day] of week.entries()) row.append(weekDayButton(day, index));
   content.append(row);
   const list = element("div", "", "week-work-list");
-  const entries = groups.flatMap(({ category, dates }) =>
-    (dates.get(date) ?? []).map((item) => ({ item, category })),
-  );
-  for (const { category, dates } of groups) {
-    const items = dates.get(date);
-    if (!items) continue;
+  for (const { category, dates, state } of groups) {
+    const items = dates.get(date) ?? [];
+    if (
+      (!items.length && !canShowEmpty(state)) ||
+      (view === "day" && recordedOnly && !hasRecordedText(items))
+    )
+      continue;
     const section = element("section", "", "week-work-group work-stripe");
     section.dataset.workColor = category.color;
-    section.append(element("h2", category.name));
+    const label = element("header", "", "week-work-heading");
+    label.append(element("h2", category.name));
+    appendWorkStatus(label, state);
+    section.append(label);
     for (const item of items) section.append(recordControl(item));
+    if (!items.length && writable.has(category.id))
+      section.append(cellAddButton(category, date, "기록 추가"));
     list.append(section);
   }
-  if (!entries.length) {
+  if (!list.firstElementChild) {
     list.append(
       element(
         "p",
@@ -816,8 +876,29 @@ function renderDayList(week, groups, memoText) {
   content.append(layout);
 }
 
-function groupByWork(items, categories) {
-  const grouped = new Map();
+function groupByWork(items, categories, start, end) {
+  const periods = records("category_period").map(({ value }) => ({
+    categoryId: value.category_id,
+    startDate: value.start_date,
+    endDate: value.end_date,
+  }));
+  const dated = new Set(periods.map(({ categoryId }) => categoryId));
+  const available = [...categories.values()]
+    .filter(({ id }) => dated.has(id) && (tagFilter?.matches(id) ?? true))
+    .map(({ id, sort_order }) => ({ id, sortOrder: sort_order }));
+  const visible = visibleCategories(
+    available,
+    periods,
+    start,
+    end,
+    new Set(items.map(({ value }) => value.category_id)),
+  );
+  const grouped = new Map(
+    visible.map(({ category: { id }, state }) => [
+      id,
+      { category: workCategory(categories, id), dates: new Map(), state },
+    ]),
+  );
   for (const item of items) {
     const { category_id: id, date } = item.value;
     if (!grouped.has(id)) {
@@ -1394,12 +1475,12 @@ function render() {
     ({ value }) => inWeek(value.date) && (tagFilter?.matches(value.category_id) ?? true),
   );
   const memos = new Map(records("day_memo").map(({ value }) => [value.date, value.text]));
-  const groups = groupByWork(weekly, categories);
+  const groups = groupByWork(weekly, categories, start, end);
+  const writable = new Set(active.schema === 20 ? entryCategories(start).map(({ value }) => value.id) : []);
+  updateRecordedOnly(groups, date);
   if (view === "week" && journal.dataset.layout === "wide") {
-    renderWeekGrid(week, groups, memos);
-    if (tagFilter?.active && !groups.length)
-      content.append(element("p", "선택한 태그의 기록이 없습니다.", "week-empty"));
-  } else renderDayList(week, groups, memos.get(date));
+    renderWeekGrid(week, groups, memos, writable);
+  } else renderDayList(week, groups, memos.get(date), writable);
   renderRecordPanel(categories);
 }
 

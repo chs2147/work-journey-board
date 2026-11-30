@@ -734,9 +734,37 @@ body {
   overflow-wrap: anywhere;
 }
 
+.week-work-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.week-work-heading h2 {
+  margin: 0;
+}
+
+.week-work-status {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+}
+
+.week-category > .week-work-status {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
 .week-empty {
   padding: var(--sp-4);
   text-align: center;
+}
+
+#journal-recorded-only[aria-pressed="true"] {
+  color: var(--accent-dark);
+  background: var(--accent-soft);
 }
 
 .kanban-board {

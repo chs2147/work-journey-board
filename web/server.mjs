@@ -67,6 +67,7 @@ const exportAssets = new Map([
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
   ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],
   ["/assets/important-data.js", "./.vercel/generated/important-data.js"],
+  ["/assets/category-data.js", "./.vercel/generated/category-data.js"],
   ["/assets/tag-data.js", "./.vercel/generated/tag-data.js"],
   ["/assets/sync-key.js", "./.vercel/generated/sync-key.js"],
 ]);

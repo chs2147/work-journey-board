@@ -227,6 +227,7 @@ async function fixture(
     tagManagement = false,
     categoryOrderEnabled = false,
     categoryLifecycleEnabled = false,
+    additionalBoardRecords = [],
     categoryName = categoryFixture.name,
   } = {},
 ) {
@@ -567,6 +568,7 @@ async function fixture(
                 },
                 { table: "entry_item", key: itemKey, value: entryFixture },
                 ...(categoryLifecycleEnabled ? lifecycleRecords : []),
+                ...additionalBoardRecords,
                 ...(importantItems
                   ? [
                       {
@@ -2839,5 +2841,100 @@ test(
     await remove.waitFor({ state: "detached" });
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
     await page.getByText("종료 전의 다른 기기 수정", { exact: true }).waitFor();
+  },
+);
+
+test(
+  "Chromium carries active work into empty weeks and keeps historical records visible",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const emptyWeek = "2025-10-13";
+    const historicalDate = "2025-10-21";
+    const additionalBoardRecords = [
+      {
+        table: "category_period",
+        key: "91".repeat(32),
+        value: { category_id: "category-a", start_date: "2025-09-01", end_date: null },
+      },
+      {
+        table: "category_period",
+        key: "92".repeat(32),
+        value: { category_id: "category-b", start_date: "2025-09-01", end_date: "2025-10-08" },
+      },
+      {
+        table: "entry_item",
+        key: "93".repeat(32),
+        value: {
+          ...entryFixture,
+          id: "historical-period-record",
+          date: historicalDate,
+          category_id: "category-b",
+          text: "기간 밖 보존 기록",
+        },
+      },
+      {
+        table: "category_tag",
+        key: hash(["category_tag", ["category-a", "tag-b"]]),
+        value: { category_id: "category-a", tag_id: "tag-b" },
+      },
+    ];
+    const { origin } = await fixture(t, { weeklyLayout: true, additionalBoardRecords });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+
+    const workUrl = (view, date) => `${origin}/app/${spaceId}/${view}?date=${date}`;
+    const table = page.getByRole("table", { name: "업무와 요일별 주간 기록" });
+    await page.goto(workUrl("week", emptyWeek));
+    await table.getByRole("rowheader", { name: "프로젝트", exact: true }).waitFor();
+    assert.equal(await table.getByRole("rowheader", { name: /운영/ }).count(), 0);
+    const nextDay = "2025-10-14";
+    await page.getByRole("button", { name: `프로젝트 ${nextDay} 기록 추가`, exact: true }).tap();
+    const editor = page.getByRole("dialog", { name: "기록 추가", exact: true });
+    assert.equal(await editor.getByLabel("업무", { exact: true }).inputValue(), "category-a");
+    await editor.getByText(nextDay, { exact: true }).waitFor();
+    await editor.getByRole("button", { name: "취소", exact: true }).tap();
+
+    await page.goto(workUrl("week", "2025-10-06"));
+    await table.getByRole("rowheader", { name: "운영 종료", exact: true }).waitFor();
+    await page.goto(workUrl("week", historicalDate));
+    await table.getByRole("rowheader", { name: "운영 기간 밖 기록", exact: true }).waitFor();
+    await table.getByText("기간 밖 보존 기록", { exact: true }).waitFor();
+    assert.equal(await table.getByRole("button", { name: /운영 .* 기록 추가/ }).count(), 0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(workUrl("day", emptyWeek));
+    const workHeading = page.getByRole("heading", { name: "프로젝트", exact: true });
+    await workHeading.waitFor();
+    const recordedOnly = page.getByRole("button", { name: "기록 있는 업무만", exact: true });
+    await recordedOnly.tap();
+    await workHeading.waitFor({ state: "detached" });
+    await page.reload();
+    await page.locator('#journal-recorded-only[aria-pressed="true"]').waitFor();
+    assert.equal(await workHeading.count(), 0);
+    await recordedOnly.tap();
+    await workHeading.waitFor();
+    await page.locator("#journal-tag-filter summary").tap();
+    const untagged = page.getByRole("checkbox", { name: "태그 없음", exact: true });
+    await untagged.check();
+    await workHeading.waitFor({ state: "detached" });
+    await untagged.uncheck();
+    await page.locator("#journal-tag-filter summary").tap();
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    const compactAdd = page.getByRole("button", { name: `프로젝트 ${emptyWeek} 기록 추가`, exact: true });
+    await compactAdd.tap();
+    assert.equal(await editor.getByLabel("업무", { exact: true }).inputValue(), "category-a");
+    await editor.getByLabel("본문", { exact: true }).fill("이월된 업무에 처음 작성한 기록");
+    await editor.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
   },
 );
