@@ -9,6 +9,7 @@ import {
   renderRelatedList,
 } from "/assets/materials.js";
 import { mountJournalExport } from "/assets/journal-export.js";
+import { rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
 import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
@@ -318,7 +319,7 @@ async function showSpaces() {
         row.append(current);
       } else {
         const link = element("a", space.name);
-        link.href = `/app/${space.id}/day`;
+        link.href = spaceStart(space.id);
         row.append(link);
       }
       spacePickerList.append(row);
@@ -476,7 +477,7 @@ async function loadSnapshot(full) {
   } else status.textContent = "";
   try {
     if (fromBeginning) {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ start: "1" });
       if (["kanban", "settings", "cabinet"].includes(view)) params.set("view", view);
       if (tagDetails) params.set("view", "board");
       if (showSearchUi) params.set("navigation", "search");
@@ -527,6 +528,7 @@ async function loadSnapshot(full) {
       kanbanScope = active.kanbanPreferenceScope ?? null;
       kanbanPreferences = openKanbanPreferences(kanbanScope);
     }
+    rememberWorkspace(active.startScope, id, view === "more" ? undefined : "ready", !complete);
     renderSpaceHeader();
     complete = true;
     content.setAttribute("aria-busy", "false");
@@ -538,6 +540,8 @@ async function loadSnapshot(full) {
     return true;
   } catch (error) {
     if (started === generation) {
+      if (![401, 404].includes(error.status) && view !== "more")
+        rememberWorkspace(nextHeader?.startScope, id, "error", !complete);
       content.setAttribute("aria-busy", "false");
       recover(error);
     }
@@ -2185,6 +2189,8 @@ function renderMore() {
     ["universe", "Universe"],
     ["/spaces", "온라인 워크스페이스"],
     ["/settings/account", "계정 설정"],
+    ["/settings/web", "웹 설정"],
+    ["/help", "웹 이용 가이드"],
     ["/terms", "이용약관"],
     ["/privacy", "개인정보 처리방침"],
   ]) {

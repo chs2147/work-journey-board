@@ -427,12 +427,13 @@ export function createWorkspaceAccess(upstream, secret) {
     return changes;
   }
 
+  const spaceOrderScope = (session) =>
+    createHmac("sha256", preferencesKey)
+      .update(session.accountId + "/space-order")
+      .digest("hex");
+
   return {
-    spaceOrderScope(session) {
-      return createHmac("sha256", preferencesKey)
-        .update(session.accountId + "/space-order")
-        .digest("hex");
-    },
+    spaceOrderScope,
     async saveAppearance(session, id, payload) {
       const { opId, edit, name, color, icon, editedAt } = payload;
       if (
@@ -521,7 +522,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const response = await upstream.readAsset(session, id, asset.objectId, signal);
       return { ...asset, response };
     },
-    async open(session, id, view, { searchNavigation = false } = {}) {
+    async open(session, id, view, { searchNavigation = false, startNavigation = false } = {}) {
       const info = await header(session, id);
       const spaces = await upstream.list(session);
       const space = spaces.find((s) => s.id === id);
@@ -550,6 +551,7 @@ export function createWorkspaceAccess(upstream, secret) {
           .update(context(session, id, "/board-tags"))
           .digest("hex");
       }
+      if (startNavigation) result.startScope = spaceOrderScope(session);
       if (searchNavigation)
         result.searchScope = createHmac("sha256", preferencesKey)
           .update(context(session, id, "/search-navigation"))

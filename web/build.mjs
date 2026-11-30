@@ -1,5 +1,5 @@
 /* global URL */
-import { copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -15,6 +15,8 @@ const runtimeFiles = [
   "session-store.mjs",
   "upstream.mjs",
   "public/app.js",
+  "public/web-preferences.js",
+  "public/web-settings.js",
   "public/style.css",
   "public/workspace.css",
   "workspace.mjs",
@@ -66,6 +68,7 @@ await Promise.all(
   [
     ["export-worker.mjs", worker, "browser", "iife"],
     ["summary-data.mjs", ".vercel/generated/summary-data.js", "browser", "esm"],
+    ["theme-early.mjs", ".vercel/generated/theme-early.js", "browser", "iife"],
     ["../src/domain/important.ts", ".vercel/generated/important-data.js", "browser", "esm"],
     ["../src/domain/categories.ts", ".vercel/generated/category-data.js", "browser", "esm"],
     ["../src/domain/links.ts", ".vercel/generated/entry-links.js", "browser", "esm"],
@@ -101,6 +104,12 @@ await Promise.all(
     copy(path, "web/" + path);
   }),
 );
+const release = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const releasePath = ".vercel/generated/release.json";
+writeFileSync(new URL(releasePath, import.meta.url), JSON.stringify({ version: release.version }));
+copy(releasePath, "web/" + releasePath);
+for (const path of ["exceljs/LICENSE", "sql.js/LICENSE", "date-fns/LICENSE.md"])
+  copy("node_modules/" + path, "web/node_modules/" + path);
 const excel = ".vercel/generated/export-excel.js";
 const emptySpace = ".vercel/generated/empty-space.cjs";
 await buildEmptySpace(new URL(emptySpace, import.meta.url), buildOptions);

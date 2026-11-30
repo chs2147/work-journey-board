@@ -180,6 +180,14 @@ Excel에서는 주간보고·원장·주간 요약 시트를, Markdown에서는 
 
 DB 접속 URI와 세션 키는 Vercel Preview의 **Sensitive** 환경변수로 등록합니다. 키를 변경하면 웹에서 다시 로그인합니다. 인증과 공간 권한 조회에는 기존 사용자 세션과 게이트웨이를 사용합니다. [Supabase DB 연결](https://supabase.com/docs/guides/database/connecting-to-postgres) · [Supabase Cron](https://supabase.com/docs/guides/cron)
 
+## 웹 설정과 이용 가이드
+
+온라인 공간 목록이나 **더 보기 → 웹 설정**에서 시그니처·라이트·다크·시스템 설정 테마를 선택합니다. 시스템 설정을 선택하면 운영체제의 밝기 설정을 따릅니다. **공간 시작 화면**에서 데일리·주간·칸반 보드 중 하나를 선택하면 목록·공간 전환·새 공간 만들기에서 해당 보드로 이동합니다. 로그인 다음에는 공간 목록을 열고, 현재 계정에서 접근 가능한 최근 공간이 있으면 **최근 공간 열기**를 표시합니다. 표시 설정은 브라우저에 저장됩니다.
+
+**연결 확인**에서 웹 서버, 온라인 공간 목록 조회, 마지막 공간 동기화 기록을 확인합니다. **진단 복사**는 버전·배포 번호와 확인 상태만 복사합니다. **웹 정보**에서 변경 내역과 오픈소스 라이선스를 확인할 수 있습니다.
+
+웹 이용 가이드는 첫 공간 목록의 **웹 둘러보기**, 보드의 **기록 도움말**, 칸반의 **칸반 도움말**과 **더 보기**에서 열 수 있습니다. 가이드의 예시를 펼쳐 공간 선택, 기록 추가, 카드 이동 순서를 확인합니다.
+
 ## Vercel Preview
 
 1. Vercel 프로젝트에서 **Root Directory**를 `web`, **Framework Preset**을 **Other**, **Node.js Version**을 **24.x**로 지정합니다. **Include source files outside of the Root Directory in the Build Step**을 활성화해 저장소의 로고와 DEV 대상 정의를 웹 빌드에 전달합니다.

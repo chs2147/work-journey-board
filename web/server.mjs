@@ -13,6 +13,9 @@ import { createWorkspaceAccess, workspaceIdPattern, workspaceViews } from "./wor
 import { workspaceSprite } from "./.vercel/generated/workspace-look.mjs";
 import { createSpace } from "./create-space.mjs";
 
+const { version: appVersion } = JSON.parse(
+  readFileSync(new URL("./.vercel/generated/release.json", import.meta.url), "utf8"),
+);
 const termsVersion = "web-dev-2026-11-27";
 const challengeAge = 60 * 60;
 const sessionAge = 12 * 60 * 60;
@@ -27,6 +30,9 @@ const nonce = () => randomBytes(32).toString("base64url");
 const assets = new Map(
   [
     ["/assets/style.css", ["text/css; charset=utf-8", "./public/style.css"]],
+    ["/assets/theme-early.js", ["text/javascript; charset=utf-8", "./.vercel/generated/theme-early.js"]],
+    ["/assets/web-preferences.js", ["text/javascript; charset=utf-8", "./public/web-preferences.js"]],
+    ["/assets/web-settings.js", ["text/javascript; charset=utf-8", "./public/web-settings.js"]],
     ["/assets/app.js", ["text/javascript; charset=utf-8", "./public/app.js"]],
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
@@ -68,14 +74,27 @@ const assets = new Map(
       "/assets/gowun-dodum-license.txt",
       ["text/plain; charset=utf-8", "../public/licenses/GowunDodum-OFL-1.1.txt"],
     ],
+    ["/assets/exceljs-license.txt", ["text/plain; charset=utf-8", "./node_modules/exceljs/LICENSE"]],
+    ["/assets/sqljs-license.txt", ["text/plain; charset=utf-8", "./node_modules/sql.js/LICENSE"]],
+    ["/assets/date-fns-license.txt", ["text/plain; charset=utf-8", "./node_modules/date-fns/LICENSE.md"]],
     ["/assets/icon.svg", ["image/svg+xml", "../site/icon.svg"]],
     ["/assets/wordmark.svg", ["image/svg+xml", "../site/wordmark.svg"]],
   ].map(([route, [type, path]]) => [route, { type, body: readFileSync(new URL(path, import.meta.url)) }]),
 );
+assets.set("/assets/wordmark-dark.svg", {
+  type: "image/svg+xml",
+  body: assets
+    .get("/assets/wordmark.svg")
+    .body.toString("utf8")
+    .replace('fill="currentColor"', 'fill="#f0efec"'),
+});
 assets.set("/assets/workspace-palette.css", {
   type: "text/css; charset=utf-8",
   body: Object.entries(categoryColors)
-    .map(([key, { light }]) => `[data-work-color="${key}"]{--work-color:${light}}`)
+    .flatMap(([key, { light, dark }]) => [
+      `[data-work-color="${key}"]{--work-color:${light}}`,
+      `:root[data-theme="dark"] [data-work-color="${key}"]{--work-color:${dark}}`,
+    ])
     .join("\n"),
 });
 assets.set("/assets/workspace-icons.svg", { type: "image/svg+xml", body: workspaceSprite });
@@ -398,6 +417,7 @@ export function createWebHandler({
             app: "work-journey-board-web",
             channel: "development",
             revision,
+            version: appVersion,
           });
         }
         if (path === "/api/spaces") {
@@ -423,6 +443,7 @@ export function createWebHandler({
             type === "header"
               ? workspaces.open(session, id, searchParams.get("view"), {
                   searchNavigation: searchParams.get("navigation") === "search",
+                  startNavigation: searchParams.get("start") === "1",
                 })
               : workspaces[type](session, id, searchParams),
           );
@@ -434,7 +455,7 @@ export function createWebHandler({
           path.startsWith("/app/") ||
           path === "/settings" ||
           path.startsWith("/settings/");
-        const protectedEntry = path === "/settings/account" || path === "/spaces/new";
+        const protectedEntry = ["/settings/account", "/settings/web", "/spaces/new"].includes(path);
         if (path === "/" || path === "/spaces" || path === "/login" || webPage || protectedEntry) {
           const active = activeSession(key && (await store.getSession(key)));
           if (path === "/" || (webPage && !view && !protectedEntry))
@@ -443,7 +464,7 @@ export function createWebHandler({
           if (path === "/spaces" && !active) return redirect(res, "/login");
           if (path === "/login" && active) return redirect(res, "/spaces");
         }
-        const page = pageFor(path, termsVersion, view);
+        const page = pageFor(path, termsVersion, view, { version: appVersion, revision });
         if (page) {
           res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
           return res.end(page);

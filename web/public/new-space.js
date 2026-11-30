@@ -1,5 +1,6 @@
 /* global document, location, crypto, sessionStorage, BroadcastChannel, addEventListener, removeEventListener */
 import { api } from "/assets/app.js";
+import { spaceStart } from "/assets/web-preferences.js";
 import { displaySpaceMark } from "/assets/space-display.js";
 
 const form = document.querySelector("#new-space form");
@@ -75,7 +76,7 @@ form.addEventListener("submit", async (event) => {
     pending = undefined;
     remember();
     removeEventListener("beforeunload", warn);
-    location.assign("/app/" + space.id + "/day");
+    location.assign(spaceStart(space.id));
   } catch (error) {
     if (ended) return;
     if (error.status === 401) return goToLogin();

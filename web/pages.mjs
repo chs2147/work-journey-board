@@ -8,6 +8,7 @@ function layout(title, content, { script = false, workspace = false, entry = fal
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${title} · Work Journey Board</title>
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  ${workspace || entry ? '<script src="/assets/theme-early.js"></script>' : ""}
   <link rel="stylesheet" href="/assets/style.css">
   ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
   ${script ? '<script type="module" src="/assets/app.js"></script>' : ""}
@@ -19,12 +20,12 @@ function layout(title, content, { script = false, workspace = false, entry = fal
       : `<header class="site-header">
     <a class="brand" href="/">
       <img src="/assets/icon.svg" alt="" width="32" height="32">
-      <img src="/assets/wordmark.svg" alt="Work Journey Board" width="143" height="30">
+      <span class="brand-wordmark" role="img" aria-label="Work Journey Board"></span>
       <span class="channel">DEV</span>
     </a>
     <nav aria-label="안내">
       <a href="${teaser}">소개 사이트</a>
-      <a href="${teaser}guide/">이용 가이드</a>
+      <a href="/help">웹 이용 가이드</a>
     </nav>
   </header>`
   }
@@ -36,7 +37,7 @@ function layout(title, content, { script = false, workspace = false, entry = fal
     <nav aria-label="서비스 정보">
       <a href="/terms">이용약관</a>
       <a href="/privacy">개인정보 처리방침</a>
-      <a href="${teaser}guide/">이용 가이드</a>
+      <a href="/help">웹 이용 가이드</a>
       <a href="mailto:chs2147@gmail.com">운영 문의</a>
     </nav>
     <small>© 2026 sanbonjini</small>
@@ -410,7 +411,7 @@ function categoryLifecycle() {
   </section>`;
 }
 
-export function pageFor(path, version, workspace) {
+export function pageFor(path, version, workspace, release) {
   if (workspace) {
     const [, id, view] = workspace;
     return layout(
@@ -420,7 +421,7 @@ export function pageFor(path, version, workspace) {
         <header class="journal-header">
           <a class="brand" href="/spaces" aria-label="Work Journey Board 온라인 워크스페이스">
             <img src="/assets/icon.svg" alt="" width="29" height="29">
-            <img class="journal-wordmark" src="/assets/wordmark.svg" alt="" width="148" height="30">
+            <span class="brand-wordmark journal-wordmark" aria-hidden="true"></span>
           </a>
           <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-space-mark" hidden></span><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
           <output class="journal-sync" id="journal-sync" aria-live="off">연결 중</output>
@@ -444,6 +445,7 @@ export function pageFor(path, version, workspace) {
             ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
             ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet">Cabi.NET</a>` : ""}
             ${view === "knowledge" ? `<a class="journal-tool-link" href="/app/${id}/universe" data-view-link="universe">Universe</a><a class="journal-tool-link" href="/app/${id}/search" data-view-link="search">통합 검색</a>` : ""}
+            ${["day", "week", "kanban"].includes(view) ? `<a class="journal-tool-link" href="/help#${view === "kanban" ? "kanban" : "records"}">${view === "kanban" ? "칸반 도움말" : "기록 도움말"}</a>` : ""}
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export">내보내기</a>` : ""}
             ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
             ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a><a class="journal-tool-link" href="/app/${id}/day" data-view-link="day">데일리 보드</a>` : ""}
@@ -588,6 +590,7 @@ export function pageFor(path, version, workspace) {
             <a class="journal-tool-link" href="/spaces/new">새 온라인 공간</a>
             <a class="journal-tool-link" href="/app/${id}/settings">공간 설정</a>
             <a class="journal-tool-link" href="/settings/account">계정 설정</a>
+            <a class="journal-tool-link" href="/settings/web">웹 설정</a>
           </div>
         </dialog>
         ${
@@ -662,11 +665,20 @@ export function pageFor(path, version, workspace) {
         <div class="actions">
           <a href="/spaces/new" class="journal-tool-link">새 온라인 공간</a>
           <a href="/settings/account" class="journal-tool-link">계정 설정</a>
+          <a href="/settings/web" class="journal-tool-link">웹 설정</a>
           <button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>목록 순서</button>
           <button id="logout" class="quiet" type="button">로그아웃</button>
         </div>
       </div>
       <p id="space-status" class="status" role="status">공간을 불러오는 중입니다.</p>
+      <div id="space-welcome" class="web-welcome" hidden>
+        <p>온라인 공간 선택부터 첫 기록과 칸반 이동까지 둘러볼 수 있습니다.</p>
+        <div class="actions">
+          <a class="journal-tool-link" href="/help#spaces">웹 둘러보기</a>
+          <button id="close-space-welcome" class="quiet" type="button">안내 닫기</button>
+        </div>
+      </div>
+      <a id="recent-space" class="journal-tool-link" hidden href="/spaces"></a>
       <ul id="space-list" class="space-list"></ul>
       <div id="empty-spaces" hidden>
         <h2>온라인 공간이 없습니다</h2>
@@ -714,6 +726,7 @@ export function pageFor(path, version, workspace) {
         <div><h1>계정 설정</h1><p id="account-email"></p></div>
         <div class="actions">
           <a href="/spaces" class="journal-tool-link">공간 목록</a>
+          <a href="/settings/web" class="journal-tool-link">웹 설정</a>
           <button id="logout" class="quiet" type="button">로그아웃</button>
         </div>
       </div>
@@ -729,6 +742,9 @@ export function pageFor(path, version, workspace) {
     </main>`,
       { script: true, entry: true },
     );
+
+  if (path === "/settings/web") return webSettingsPage(release);
+  if (path === "/help") return helpPage();
 
   if (path === "/terms")
     return policyPage(
@@ -759,6 +775,139 @@ export function pageFor(path, version, workspace) {
   return null;
 }
 
+function webSettingsPage({ version, revision }) {
+  const published = /^[a-f0-9]{40}$/.test(revision);
+  const source =
+    "https://github.com/chs2147/work-journey-board/" +
+    (published ? "commit/" + revision : "commits/web-service-v1/");
+  const shownVersion = `v${version}${published ? " · " + revision.slice(0, 7) : ""}`;
+  return layout(
+    "웹 설정",
+    `
+    <main class="spaces card web-settings">
+      <div class="space-heading">
+        <h1>웹 설정</h1>
+        <div class="actions">
+          <a class="journal-tool-link" href="/spaces">공간 목록</a>
+          <a class="journal-tool-link" href="/settings/account">계정 설정</a>
+        </div>
+      </div>
+      <section aria-labelledby="web-display-title" class="web-settings-section">
+        <h2 id="web-display-title">표시</h2>
+        <label for="web-theme">테마</label>
+        <select id="web-theme" disabled>
+          <option value="signature">시그니처</option><option value="light">라이트</option>
+          <option value="dark">다크</option><option value="system">시스템 설정</option>
+        </select>
+        <p class="status" role="status" id="web-theme-status"></p>
+        <label for="web-start">공간 시작 화면</label>
+        <select id="web-start" disabled>
+          <option value="day">데일리 보드</option><option value="week">주간 보드</option><option value="kanban">칸반 보드</option>
+        </select>
+        <p class="status" role="status" id="web-start-status"></p>
+      </section>
+      <section aria-labelledby="web-diagnostics-title" class="web-settings-section">
+        <h2 id="web-diagnostics-title">연결 진단</h2>
+        <dl class="web-diagnostic-results">
+          <div><dt>웹 서버</dt><dd id="web-server">확인 전</dd></div>
+          <div><dt>온라인 공간 목록</dt><dd id="web-account">확인 전</dd></div>
+          <div><dt>마지막 공간 동기화</dt><dd id="web-sync">확인 전</dd></div>
+        </dl>
+        <div class="actions">
+          <button id="web-check" class="quiet" type="button" disabled>연결 확인</button>
+          <button id="web-copy" class="quiet" type="button" disabled>진단 복사</button>
+        </div>
+        <textarea id="web-diagnostics-text" aria-label="복사용 진단 결과" readonly rows="5" hidden></textarea>
+        <p id="web-diagnostics-status" class="status" role="status"></p>
+      </section>
+      <section aria-labelledby="web-about-title" class="web-settings-section">
+        <h2 id="web-about-title">웹 정보</h2>
+        <p id="web-version">${shownVersion}</p>
+        <div class="actions">
+          <a class="journal-tool-link" href="/help">웹 이용 가이드</a>
+          <a class="journal-tool-link" href="${source}">변경 내역</a>
+        </div>
+        <details class="web-help-example">
+          <summary>오픈소스 라이선스</summary>
+          <ul>
+            <li><a href="/assets/gowun-dodum-license.txt">고운돋움 · SIL OFL 1.1</a></li>
+            <li><a href="/assets/fluent-emoji-license.txt">Fluent Emoji · MIT</a></li>
+            <li><a href="/assets/exceljs-license.txt">ExcelJS · MIT</a></li>
+            <li><a href="/assets/sqljs-license.txt">SQL.js · MIT</a></li>
+            <li><a href="/assets/date-fns-license.txt">date-fns · MIT</a></li>
+            <li><a href="https://github.com/porsager/postgres/blob/master/UNLICENSE">Postgres.js · Unlicense</a></li>
+          </ul>
+        </details>
+      </section>
+      <noscript>웹 설정과 연결 진단을 사용하려면 자바스크립트를 켜 주세요.</noscript>
+    </main>
+    <script type="module" src="/assets/web-settings.js"></script>
+  `,
+    { entry: true },
+  );
+}
+
+function helpPage() {
+  return layout(
+    "웹 이용 가이드",
+    `
+    <main class="spaces card web-help">
+      <div class="space-heading">
+        <h1>웹 이용 가이드</h1>
+        <a class="journal-tool-link" href="/spaces">온라인 워크스페이스</a>
+      </div>
+      <nav class="actions web-help-topics" aria-label="웹 가이드 목차">
+        <a href="#spaces">온라인 공간</a><a href="#records">업무 기록</a><a href="#kanban">칸반</a>
+        <a href="#materials">자료와 연결</a><a href="#settings">웹 설정</a>
+      </nav>
+      <section class="web-settings-section" id="spaces">
+        <h2>온라인 공간 열기</h2>
+        <ol>
+          <li>등록된 이메일로 인증번호를 받은 뒤 로그인합니다.</li>
+          <li>온라인 워크스페이스를 선택합니다. 다른 공간을 열려면 상단 공간 이름을 누릅니다.</li>
+        </ol>
+        <details class="web-help-example">
+          <summary>공간 선택 예시</summary>
+          <p>공간 목록에서 예시 공간인 ‘운영팀’을 누릅니다. 열린 화면 상단에 ‘운영팀’이 표시됩니다.</p>
+        </details>
+      </section>
+      <section class="web-settings-section" id="records">
+        <h2>업무 기록 추가</h2>
+        <ol>
+          <li><strong>오늘</strong>이나 <strong>주간</strong>에서 날짜를 선택하고 <strong>기록 추가</strong>를 누릅니다.</li>
+          <li>업무와 내용을 입력한 뒤 저장합니다. 기록을 누르면 상세에서 편집과 상태 변경을 할 수 있습니다.</li>
+        </ol>
+        <details class="web-help-example">
+          <summary>기록 입력 예시</summary>
+          <p>오늘의 ‘운영’ 업무를 선택하고 ‘주간 점검 결과를 확인했습니다’를 입력합니다. 저장 후 선택한 업무의 오늘 기록에서 확인합니다.</p>
+        </details>
+      </section>
+      <section class="web-settings-section" id="kanban">
+        <h2>칸반 카드 이동</h2>
+        <ol>
+          <li>휴대폰에서는 보드 위 상태 탭을 눌러 섹션을 전환합니다.</li>
+          <li>카드 상세에서 이동할 섹션을 누릅니다. 순서는 카드의 손잡이를 끌거나 방향키로 조정합니다.</li>
+        </ol>
+        <details class="web-help-example">
+          <summary>카드 이동 예시</summary>
+          <p>TODO의 ‘운영 점검’ 카드 상세에서 DONE으로 이동합니다. DONE 탭에서 옮긴 카드를 확인합니다.</p>
+        </details>
+      </section>
+      <section class="web-settings-section" id="materials">
+        <h2>메모·자료·연결 찾기</h2>
+        <p><strong>더 보기</strong>에서 주간 메모, Cabi.NET, Universe를 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
+      </section>
+      <section class="web-settings-section" id="settings">
+        <h2>웹 설정과 도움 받기</h2>
+        <p><a href="/settings/web">웹 설정</a>에서 테마와 공간 시작 화면을 선택합니다. 연결 문제가 있으면 <strong>연결 확인</strong>을 눌러 상태를 보고, 필요하면 진단을 복사해 운영 문의에 첨부할 수 있습니다.</p>
+        <div class="actions"><a class="journal-tool-link" href="${teaser}guide/">데스크탑 이용 가이드</a></div>
+      </section>
+    </main>
+  `,
+    { entry: true },
+  );
+}
+
 function policyPage(title, version, content) {
   return layout(
     title,
@@ -769,6 +918,7 @@ function policyPage(title, version, content) {
       ${content}
       <p><a href="/login">로그인으로 돌아가기</a></p>
     </main>`,
+    { entry: true },
   );
 }
 import { colorOptions, iconOptions, NAME_MAX } from "./.vercel/generated/workspace-look.mjs";

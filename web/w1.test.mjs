@@ -4348,3 +4348,120 @@ test(
     );
   },
 );
+
+test("web settings require a session and the recent workspace scope belongs to the authorized account", async (t) => {
+  const { request } = await fixture(t, { weeklyLayout: true });
+  async function signIn(address) {
+    const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
+  }
+  assert.equal((await request("/settings/web")).headers.get("location"), "/login");
+  const guide = await request("/help");
+  assert.equal(guide.status, 200);
+  assert.match(await guide.text(), /웹 이용 가이드/);
+  const release = await (await request("/healthz")).json();
+  assert.match(release.version, /^\d+\.\d+\.\d+$/);
+  assert.equal((await request("/assets/wordmark-dark.svg")).status, 200);
+  for (const asset of ["exceljs", "sqljs", "date-fns"])
+    assert.match(await (await request(`/assets/${asset}-license.txt`)).text(), /MIT/);
+  const owner = await signIn(email);
+  const foreign = await signIn(secondEmail);
+  const settings = await request("/settings/web", { cookies: owner });
+  assert.match(await settings.text(), /v\d+\.\d+\.\d+/);
+  const ownList = await (await request("/api/spaces", { cookies: owner })).json();
+  const otherList = await (await request("/api/spaces", { cookies: foreign })).json();
+  assert.notEqual(ownList.orderScope, otherList.orderScope);
+  const header = `/api/spaces/${spaceId}/header`;
+  const normal = await (await request(header, { cookies: owner })).json();
+  assert.equal(normal.startScope, undefined);
+  const selected = await (await request(header + "?start=1", { cookies: owner })).json();
+  assert.equal(selected.startScope, ownList.orderScope);
+  assert.equal((await request(header + "?start=1", { cookies: foreign })).status, 404);
+});
+
+test(
+  "Chromium applies web preferences across pages and copies only safe diagnostics at phone width",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const context = await browser.newContext({ viewport: { width: 320, height: 840 }, hasTouch: true });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (error) => t.diagnostic(String(error)));
+    async function signIn(address) {
+      await page.getByLabel("이메일", { exact: true }).fill(address);
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "인증번호 받기" }).tap();
+      await page.getByLabel("인증번호", { exact: true }).fill(code);
+      await page.getByRole("button", { name: "로그인", exact: true }).tap();
+      await page.waitForURL("**/spaces");
+    }
+    await page.goto(origin + "/login");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "signature");
+    await signIn(email);
+    await page.getByRole("button", { name: "안내 닫기" }).tap();
+    await page.reload();
+    await page.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "웹 둘러보기", exact: true }).count(), 0);
+    await page.getByRole("link", { name: "웹 설정", exact: true }).tap();
+
+    const theme = page.getByLabel("테마", { exact: true });
+    await theme.selectOption("dark");
+    await page.locator('html[data-theme="dark"]').waitFor();
+    await theme.selectOption("light");
+    await page.locator('html[data-theme="light"]').waitFor();
+    await page.emulateMedia({ colorScheme: "light" });
+    await theme.selectOption("system");
+    await page.locator('html[data-theme="light"]').waitFor();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.locator('html[data-theme="dark"]').waitFor();
+    const start = page.getByLabel("공간 시작 화면");
+    await start.selectOption("kanban");
+    await page.getByText("시작 화면을 저장했습니다.", { exact: true }).waitFor();
+    const dark = await page.locator("main").evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.equal(dark, "rgb(35, 35, 34)");
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await page.getByRole("link", { name: "공간 목록", exact: true }).tap();
+    const space = page.getByRole("link", { name: "검증 일지", exact: true });
+    assert.equal(await space.getAttribute("href"), `/app/${spaceId}/kanban`);
+    await space.tap();
+    await page.waitForURL("**/kanban");
+    await page.getByText("동기화됨", { exact: true }).waitFor();
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    await page.getByRole("link", { name: "검증 일지", exact: true }).tap();
+    const picker = page.getByRole("dialog", { name: "온라인 워크스페이스" });
+    const other = picker.getByRole("link", { name: "빈 검증 공간", exact: true });
+    assert.equal(await other.getAttribute("href"), `/app/${emptySpaceId}/kanban`);
+    await picker.getByRole("link", { name: "웹 설정", exact: true }).tap();
+    await page.getByRole("button", { name: "연결 확인", exact: true }).tap();
+    await page.getByText("연결 확인을 마쳤습니다.", { exact: true }).waitFor();
+    assert.match(await page.locator("#web-sync").textContent(), /^동기화됨 · /);
+    await page.getByRole("button", { name: "진단 복사" }).tap();
+    await page.getByText("연결 진단을 복사했습니다.", { exact: true }).waitFor();
+    const report = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(report, /웹 서버 연결됨\n온라인 공간 목록 조회됨/);
+    assert.doesNotMatch(report, /example.invalid|검증 일지|22222222|Bearer|access-/);
+
+    await page.route("**/healthz", (route) => route.abort());
+    await page.getByRole("button", { name: "연결 확인", exact: true }).tap();
+    await page.locator("#web-server").getByText("연결 확인 필요", { exact: true }).waitFor();
+    await page.unroute("**/healthz");
+    await page.setViewportSize({ width: 768, height: 840 });
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 768);
+    await page.locator("main").getByRole("link", { name: "웹 이용 가이드", exact: true }).click();
+    await page.getByText("카드 이동 예시", { exact: true }).click();
+    await page.getByText("TODO의 ‘운영 점검’ 카드 상세", { exact: false }).waitFor();
+
+    await page.goto(origin + "/spaces");
+    await page.getByRole("link", { name: "최근 공간 열기 · 검증 일지", exact: true }).waitFor();
+    await page.getByRole("button", { name: "로그아웃", exact: true }).click();
+    await page.waitForURL("**/login");
+    await signIn(secondEmail);
+    await page.getByText("온라인 공간이 없습니다", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: /최근 공간 열기/ }).count(), 0);
+    assert.doesNotMatch(await page.locator("main").textContent(), /검증 일지/);
+  },
+);

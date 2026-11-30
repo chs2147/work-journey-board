@@ -1,5 +1,6 @@
 /* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout, URLSearchParams */
 import { displaySpaceMark, orderSpaces, rememberSpaceOrder } from "/assets/space-display.js";
+import { recentWorkspace, showFirstHelp, spaceStart } from "/assets/web-preferences.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 
 const messages = {
@@ -168,6 +169,14 @@ if (list || usageList) {
   const empty = document.querySelector("#empty-spaces");
   const suspended = document.querySelector("#account-suspended");
   const orderButton = document.querySelector("#edit-space-order");
+  const recentLink = document.querySelector("#recent-space");
+  const welcome = document.querySelector("#space-welcome");
+  if (welcome) {
+    document.querySelector("#close-space-welcome").addEventListener("click", () => {
+      welcome.hidden = true;
+      document.querySelector('.space-heading a[href="/settings/web"]').focus();
+    });
+  }
   const sessionEvents =
     typeof BroadcastChannel === "function" ? new BroadcastChannel("wj-web-session") : null;
   const deletion =
@@ -192,6 +201,12 @@ if (list || usageList) {
     if (empty) empty.hidden = true;
     if (suspended) suspended.hidden = true;
     if (orderButton) orderButton.hidden = true;
+    if (recentLink) {
+      recentLink.hidden = true;
+      recentLink.href = "/spaces";
+      recentLink.textContent = "";
+    }
+    if (welcome) welcome.hidden = true;
     deletion?.update("");
     shown = [];
     orderScope = undefined;
@@ -206,12 +221,17 @@ if (list || usageList) {
     orderButton.hidden = shown.length < 2;
     orderButton.textContent = ordering ? "순서 편집 닫기" : "목록 순서";
     orderButton.setAttribute("aria-pressed", String(ordering));
+    const recentId = recentWorkspace(orderScope)?.id;
+    const recent = shown.find(({ id }) => id === recentId);
+    recentLink.hidden = !recent;
+    recentLink.href = recent ? spaceStart(recent.id) : "/spaces";
+    recentLink.textContent = recent ? "최근 공간 열기 · " + recent.name : "";
     list.replaceChildren(
       ...shown.map((space, index) => {
         const item = document.createElement("li");
         item.className = "space-list-row";
         const title = document.createElement("a");
-        title.href = `/app/${space.id}/day`;
+        title.href = spaceStart(space.id);
         const mark = document.createElement("span");
         displaySpaceMark(mark, space);
         const name = document.createElement("span");
@@ -284,6 +304,7 @@ if (list || usageList) {
       orderScope = data.orderScope;
       shown = orderSpaces(data.spaces, orderScope);
       renderSpaces();
+      if (showFirstHelp()) welcome.hidden = false;
       status.textContent = notice === "space-removed" ? "온라인 공간을 삭제했습니다." : "";
     } catch (error) {
       if (current !== requestNumber) return;
