@@ -19,6 +19,26 @@ import type { AppConfig, CabinetWindowBridge, FolderWindows, Platform, SpaceDriv
 
 export const ONLINE_ROOT = "/online";
 
+/**
+ * 공간·계정과 무관한 이 기기 취향 — 온라인 공간을 연 채로도 이 PC config.json에 읽고 쓴다.
+ * 저장 폴더·워크스페이스 목록·Cabinet 창·백업 위치 등 공간에 매인 값은 넣지 않는다(온라인 공간 안에서는 메모리만).
+ */
+export const DEVICE_CONFIG_KEYS = [
+  "coaching",
+  "theme",
+  "celebrate",
+  "universeMotion",
+  "universeAutoMotion",
+  "universeAutoStyle",
+  "universePanelWidths",
+] as const satisfies readonly (keyof AppConfig)[];
+
+function pickDevice(c: Partial<AppConfig>): Partial<AppConfig> {
+  const out: Record<string, unknown> = {};
+  for (const k of DEVICE_CONFIG_KEYS) if (c[k] !== undefined) out[k] = c[k];
+  return out as Partial<AppConfig>;
+}
+
 /** 감싼 일지 드라이버 → 안쪽 드라이버. 동기화 엔진은 안쪽으로 써서 자기 쓰기가 "앱이 고침" 신호를 내지 않게 한다
  * (E-3 실기: 엔진 쓰기 → 신호 → 1초 뒤 동기화 → 엔진 쓰기 … 고리로 매초 동기화) */
 const rawOf = new WeakMap<SqlDriver, SqlDriver>();
@@ -56,6 +76,11 @@ export function createOnlinePlatform(opts: {
   updates?: Pick<Platform, "updateCheck" | "updateDownload" | "updateInstall">;
   /** 이 PC 워크스페이스(닫힌 일지)의 업데이트 전 백업에 쓸 플랫폼(실앱) */
   localPlatform?: Platform;
+  /**
+   * 이 PC 설정(config.json)을 읽고 쓰는 플랫폼 — 기기 단위 취향(DEVICE_CONFIG_KEYS)은 온라인 공간을 연 채로도
+   * 여기에 저장한다(1.55.2: 예전엔 메모리에만 남아 다시 켜면 코칭 처음 1회 카드가 또 떴다)
+   */
+  devicePlatform?: Platform;
 }): Platform {
   const fs = createFakeFs(async (bytes, label) => new SqlJsDriver(new opts.SQL.Database(bytes), label));
   const dataDir = `${ONLINE_ROOT}/${opts.workspaceId}`;
@@ -107,9 +132,14 @@ export function createOnlinePlatform(opts: {
     ...(opts.windows?.folderWindows ? { folderWindows: opts.windows.folderWindows } : {}),
     ...(opts.windows?.cabinetWindow ? { cabinetWindow: opts.windows.cabinetWindow } : {}),
     now: () => new Date(),
-    loadConfig: async () => config,
+    async loadConfig() {
+      const device = await opts.devicePlatform?.loadConfig().catch(() => null);
+      return device ? { ...config, ...pickDevice(device) } : config;
+    },
     async saveConfig(patch) {
       config = { ...config, ...patch, dataDir }; // 저장 폴더는 바꾸지 않는다
+      const device = pickDevice(patch);
+      if (opts.devicePlatform && Object.keys(device).length) await opts.devicePlatform.saveConfig(device);
     },
     async setWindowTitle(title) {
       document.title = title;

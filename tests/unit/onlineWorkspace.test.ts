@@ -262,3 +262,36 @@ it("온라인 공간 플랫폼은 받은 정식 업데이트 경로를 그대로
   expect(await plain.updateCheck()).toBeNull();
   expect(plain.localPlatform).toBeUndefined();
 });
+
+// 1.55.2: 온라인 공간을 연 채로 바꾼 기기 취향(코칭 표시·테마 등)은 이 PC 설정에 남는다 — 다시 켜도 처음 1회 카드가 또 뜨지 않게
+it("온라인 공간 플랫폼은 기기 취향만 이 PC 설정으로 읽고 쓰고, 공간에 매인 값은 메모리에만", async () => {
+  const SQL = await initSqlJs();
+  let disk: Record<string, unknown> = {
+    dataDir: "/local/journal",
+    coaching: { existingUser: true, introShown: true, done: { T0: 2 }, seenScreens: [], suggest: true },
+  };
+  const device = {
+    loadConfig: vi.fn(async () => structuredClone(disk)),
+    saveConfig: vi.fn(async (patch: Record<string, unknown>) => {
+      disk = { ...disk, ...patch };
+    }),
+  } as never;
+  const p = createOnlinePlatform({
+    SQL,
+    workspaceId: "synthetic",
+    windows: { cabi: {} as never },
+    openJournal: async () => {
+      throw new Error("path-only check");
+    },
+    devicePlatform: device,
+  });
+  const c = await p.loadConfig();
+  expect(c?.dataDir).toBe("/online/synthetic"); // 저장 폴더는 공간 폴더 그대로
+  expect(c?.coaching?.introShown).toBe(true); // 이 PC에 남은 코칭 표시를 읽는다
+  await p.saveConfig({ theme: "dark", celebrate: false, workspaces: [], dataDir: "/elsewhere" });
+  expect(disk.theme).toBe("dark");
+  expect(disk.celebrate).toBe(false);
+  expect(disk.dataDir).toBe("/local/journal"); // 공간에 매인 값은 이 PC 설정에 쓰지 않는다
+  expect(disk).not.toHaveProperty("workspaces");
+  expect((await p.loadConfig())?.dataDir).toBe("/online/synthetic");
+});

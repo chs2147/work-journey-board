@@ -565,3 +565,27 @@ test("코칭: 온라인 공간에서 기능 둘러보기를 시작·건너뛰기
     expect(await outbox()).toBe(0);
   }
 });
+
+test("1.55.2: 온라인 공간을 연 채로 남긴 코칭 표시·테마는 이 PC 설정에 저장된다(다시 켜도 처음 1회 카드가 또 뜨지 않게)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await copyOnce(page);
+  await page.getByTestId("online-space-row").getByTestId("online-space-open").click();
+  await expect(page.getByTestId("online-workspace")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("rail-settings")).toBeVisible({ timeout: 30_000 });
+  const local = () =>
+    page.evaluate(() =>
+      (
+        globalThis as unknown as {
+          __wjb: { config(): { dataDir: string; coaching?: { menuOpened?: boolean } } | null };
+        }
+      ).__wjb.config(),
+    );
+  const before = (await local())?.dataDir;
+  await page.keyboard.press("F1");
+  await expect(page.getByTestId("coach-menu")).toBeVisible();
+  await expect.poll(async () => (await local())?.coaching?.menuOpened).toBe(true);
+  // 공간에 매인 값(저장 폴더)은 이 PC 설정에 쓰지 않는다
+  expect((await local())?.dataDir).toBe(before);
+});

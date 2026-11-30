@@ -69,10 +69,16 @@ const readyReal = () => {
 
 async function loadFlags() {
   if (flagsLoading || get().flags) return;
+  const p = platform();
+  if (!p) return;
   flagsLoading = true;
-  const config = await platform()
-    ?.loadConfig()
-    .catch(() => null);
+  // 설정을 못 읽었으면(일시 오류) 이번 실행은 카드를 쉬고 저장도 하지 않는다 — "기록 없음"으로 보고 덮어쓰면
+  // 다음 실행에 처음 1회 카드가 또 뜬다(1.55.2 종합 점검)
+  const config = await p.loadConfig().catch(() => undefined);
+  if (config === undefined) {
+    flagsLoading = false;
+    return;
+  }
   let flags = config?.coaching;
   if (!flags) {
     flags = { ...EMPTY, existingUser: !sawFirstRun };
