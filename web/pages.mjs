@@ -202,6 +202,34 @@ function entryStructureDialog() {
   </dialog>`;
 }
 
+function entryBulkDialog() {
+  return `<dialog id="entry-bulk" class="record-dialog" aria-labelledby="entry-bulk-title">
+    <header class="record-panel-header">
+      <h2 id="entry-bulk-title" tabindex="-1">일괄 상태 변경</h2>
+      <button type="button" class="quiet" id="entry-bulk-close">닫기</button>
+    </header>
+    <div class="record-editor">
+      <p class="record-meta" id="entry-bulk-cell"></p>
+      <label class="entry-bulk-all"><input type="checkbox" id="entry-bulk-select-all">이 칸 전체 선택</label>
+      <fieldset id="entry-bulk-list" class="entry-bulk-list" aria-label="이 칸의 기록"></fieldset>
+      <div class="actions" role="group" aria-label="선택한 기록의 상태 변경">
+        <button type="button" class="quiet" data-bulk-action="complete">선택 완료</button>
+        <button type="button" class="quiet" data-bulk-action="reopen">선택 완료 취소</button>
+      </div>
+      <form id="entry-bulk-confirm" hidden>
+        <p id="entry-bulk-scope"></p>
+        <div class="actions">
+          <button type="submit" class="primary">확인</button>
+          <button type="button" class="quiet" id="entry-bulk-cancel">취소</button>
+        </div>
+      </form>
+      <p id="entry-bulk-status" role="status" class="status"></p>
+      <button type="button" class="quiet" id="entry-bulk-refresh" hidden>최신 기록 불러오기</button>
+      <button type="button" class="quiet" id="entry-bulk-retry" hidden>같은 요청 다시 시도</button>
+    </div>
+  </dialog>`;
+}
+
 function categoryDialog() {
   return `<dialog id="category-settings" class="record-dialog" aria-labelledby="category-settings-title">
     <header class="record-panel-header"><h2 id="category-settings-title">업무 설정</h2></header>
@@ -342,6 +370,7 @@ export function pageFor(path, version, workspace) {
           </div>
         </div>
         <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
+        ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
         <div class="journal-columns">
         <div id="journal-content" aria-busy="true"></div>
         ${
@@ -400,7 +429,7 @@ export function pageFor(path, version, workspace) {
         </div>
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
         </section>
-        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() + entryStructureDialog() : ""}
+        ${["day", "week"].includes(view) ? quickEntryDialog() + categoryDialog() + entryStructureDialog() + entryBulkDialog() : ""}
         ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
           <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>

@@ -417,6 +417,8 @@ export function createWorkspaceAccess(upstream, secret) {
       const result = { ...info, name: space.name, color: space.color, icon: space.icon };
       if (upstream.entryTransferEnabled && info.schema === 20) result.canTransferEntries = true;
       if (upstream.entryStructureEnabled && info.schema === 20) result.canOrganizeEntries = true;
+      if (upstream.entryBoardToolsEnabled && info.schema === 20 && view === "board")
+        result.canUseBoardTools = true;
       if (upstream.tagManagementEnabled && view === "settings" && info.schema === 20)
         result.canManageTags = true;
       if (upstream.categoryOrderEnabled && view === "settings" && info.schema === 20)
@@ -482,6 +484,7 @@ export function createWorkspaceAccess(upstream, secret) {
         next: page.next,
         ...(upstream.entryTransferEnabled ||
         upstream.entryStructureEnabled ||
+        upstream.entryBoardToolsEnabled ||
         upstream.tagManagementEnabled ||
         upstream.categoryOrderEnabled ||
         upstream.categoryLifecycleEnabled
@@ -506,6 +509,32 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
+    },
+    async changeEntryBulkState(session, id, payload) {
+      if (!upstream.entryBoardToolsEnabled) throw new WebError("ENTRY_BULK_UNAVAILABLE", 503);
+      const { opId, action, head, keys } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !["complete", "reopen"].includes(action) ||
+        typeof head !== "string" ||
+        !sequence.test(head) ||
+        !Array.isArray(keys) ||
+        keys.length < 1 ||
+        keys.length > 500 ||
+        keys.some((key) => typeof key !== "string" || !recordKey.test(key)) ||
+        new Set(keys).size !== keys.length
+      )
+        throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const outcome = await upstream.changeEntryBulkState(session, id, opId, { action, head, keys });
+      if (outcome.applied === false) {
+        if (outcome.reason === "position") throw new WebError("ENTRY_POSITION_UNAVAILABLE", 409);
+        throw new WebError("ENTRY_CONFLICT", 409);
+      }
+      if (outcome.applied !== true || !Number.isInteger(outcome.count) || outcome.count < keys.length)
+        throw invalidUpstream();
+      return { count: outcome.count };
     },
     async changeEntryStructure(session, id, payload) {
       if (!upstream.entryStructureEnabled) throw new WebError("ENTRY_STRUCTURE_UNAVAILABLE", 503);

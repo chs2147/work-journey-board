@@ -62,6 +62,19 @@ test("sync params: shapes and limits checked before any request", () => {
     false,
   );
   const categoryOrder = { key: change.key, before: null, head: "42" };
+  const entryBulkState = { action: "complete", head: "42", keys: [change.key, "b".repeat(64)] };
+  const bulk = { workspaceId: WS, opId: OP, entryBulkState };
+  assert.equal(checkSyncParams("push", bulk), true);
+  for (const invalid of [
+    { action: "delete" },
+    { head: 42 },
+    { keys: [] },
+    { keys: [change.key, change.key] },
+  ])
+    assert.equal(
+      checkSyncParams("push", { ...bulk, entryBulkState: { ...entryBulkState, ...invalid } }),
+      false,
+    );
   const order = { workspaceId: WS, opId: OP, categoryOrder };
   assert.equal(checkSyncParams("push", order), true);
   const categoryLifecycle = { key: change.key, action: "archive", date: "2026-11-30", head: "42" };

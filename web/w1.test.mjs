@@ -13,6 +13,7 @@ import { deleteAt, indentAt, moveItem, moveRows, outdentAt } from "../src/domain
 import { connectWebDatabase, createSessionStore } from "./session-store.mjs";
 import { createDevUpstream } from "./upstream.mjs";
 import { createWebHandler } from "./server.mjs";
+import { bulkCandidates } from "./public/entry-bulk.js";
 
 const email = "invited@example.invalid";
 const secondEmail = "second@example.invalid";
@@ -229,6 +230,7 @@ async function fixture(
     categoryOrderEnabled = false,
     categoryLifecycleEnabled = false,
     entryStructureEnabled = false,
+    entryBoardToolsEnabled = false,
     additionalBoardRecords = [],
     categoryName = categoryFixture.name,
   } = {},
@@ -367,6 +369,7 @@ async function fixture(
     categoryOrderEnabled,
     categoryLifecycleEnabled,
     entryStructureEnabled,
+    entryBoardToolsEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
       assert.equal(options.headers.apikey, "sb_publishable_test");
@@ -629,14 +632,9 @@ async function fixture(
             categoryOrder,
             categoryLifecycle,
             entryStructure,
+            entryBulkState,
           } = body.params;
-          if (entryStructure) {
-            assert.ok(entryStructureEnabled && weeklyLayout);
-            if (operations.has(opId)) {
-              assert.deepEqual(entryStructure, operations.get(opId));
-              return Response.json({ applied: true, replayed: true });
-            }
-            if (entryStructure.head !== String(seq)) return Response.json({ applied: false });
+          if (entryStructure || entryBulkState) {
             const state = new Map([
               [itemKey, { table: "entry_item", key: itemKey, value: row, rev: entrySeq }],
             ]);
@@ -645,14 +643,54 @@ async function fixture(
             }
             for (const [key, candidate] of entryWrites)
               if (candidate.table === "entry_item") state.set(key, candidate);
-            const selected = state.get(entryStructure.key);
-            assert.equal(entryStructure.baseRev, selected.rev);
-            const source = selected.value;
             const cell = (day, category) =>
               [...state.values()]
                 .filter(({ value }) => value?.date === day && value.category_id === category)
                 .map(({ key, value }) => ({ ...value, key }))
                 .sort((a, b) => a.seq - b.seq);
+
+            if (entryBulkState) {
+              assert.ok(entryBoardToolsEnabled && weeklyLayout);
+              if (operations.has(opId)) {
+                const { command, count } = operations.get(opId);
+                assert.deepEqual(entryBulkState, command);
+                return Response.json({ applied: true, count, replayed: true });
+              }
+              if (entryBulkState.head !== String(seq)) return Response.json({ applied: false });
+              const { action, keys } = entryBulkState;
+              const source = state.get(keys[0]).value;
+              const currentRows = cell(source.date, source.category_id).map((record) => ({
+                ...record,
+                edit: true,
+                doneAt: record.flag_done_at,
+              }));
+              const { affected } = bulkCandidates(currentRows, new Set(keys), action);
+              for (const { key } of affected) {
+                const record = state.get(key);
+                const value = { ...record.value };
+                if (action === "complete") {
+                  value.completion_was_flagged = value.flagged;
+                  value.flagged = 0;
+                  value.flag_done_at = "2026-11-30T08:00:00.000Z";
+                } else {
+                  value.flagged = value.completion_was_flagged ?? 1;
+                  value.flag_done_at = null;
+                }
+                entryWrites.set(key, { ...record, value, rev: record.rev + 1, seq: String(++seq) });
+              }
+              operations.set(opId, { command: entryBulkState, count: affected.length });
+              return Response.json({ applied: true, count: affected.length });
+            }
+
+            assert.ok(entryStructureEnabled && weeklyLayout);
+            if (operations.has(opId)) {
+              assert.deepEqual(entryStructure, operations.get(opId));
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (entryStructure.head !== String(seq)) return Response.json({ applied: false });
+            const selected = state.get(entryStructure.key);
+            assert.equal(entryStructure.baseRev, selected.rev);
+            const source = selected.value;
             const rows = cell(source.date, source.category_id);
             const index = rows.findIndex(({ key }) => key === selected.key);
             const write = (day, category, items) =>
@@ -3118,5 +3156,122 @@ test(
       await page.locator(`[data-record-key="${secondKey}"], [data-record-key="${childKey}"]`).count(),
       0,
     );
+  },
+);
+
+test(
+  "Chromium drags a record block across board cells and confirms selected completion and reopening",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const parent = "86".repeat(32);
+    const child = "87".repeat(32);
+    const separate = "88".repeat(32);
+    const periods = lifecycleRecords.filter(({ value }) =>
+      ["category-a", "category-b"].includes(value.category_id),
+    );
+    const additionalBoardRecords = [
+      ...periods,
+      ...[
+        [parent, 2, 0, "드래그할 본 항목", null],
+        [child, 3, 1, "같이 처리할 세부 항목", null],
+        [separate, 4, 1, "따로 완료한 세부 항목", "2026-01-01T10:00:00.000Z"],
+      ].map(([key, pos, depth, text, doneAt]) => ({
+        table: "entry_item",
+        key,
+        value: {
+          ...entryFixture,
+          id: text,
+          seq: pos,
+          depth,
+          text,
+          flagged: doneAt ? 0 : 1,
+          flag_done_at: doneAt,
+        },
+      })),
+    ];
+    const { origin, changeFromDesktop } = await fixture(t, {
+      weeklyLayout: true,
+      entryStructureEnabled: true,
+      entryBoardToolsEnabled: true,
+      additionalBoardRecords,
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
+
+    const cell = (key, day) => page.locator(`[data-board-category="${key}"][data-board-date="${day}"]`);
+    const grip = page.getByRole("button", { name: "드래그할 본 항목 이동 손잡이" });
+    const destination = cell(categoryBKey, fixtureDate);
+    await grip.scrollIntoViewIfNeeded();
+    await destination.scrollIntoViewIfNeeded();
+    const [from, to] = await Promise.all([grip.boundingBox(), destination.boundingBox()]);
+    assert.ok(from && to);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    assert.equal(await destination.getAttribute("data-board-drop"), "true");
+    await page.mouse.up();
+    const movedRecord = (key) => destination.locator(`[data-record-key="${key}"]`);
+    await movedRecord(parent).waitFor();
+    await movedRecord(child).waitFor();
+    await movedRecord(separate).waitFor();
+    assert.equal(await cell(categoryKey, fixtureDate).locator(`[data-record-key="${parent}"]`).count(), 0);
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await movedRecord(parent).tap();
+    const preview = page.locator("#record-preview");
+    await preview.getByRole("button", { name: "일괄 상태 변경", exact: true }).tap();
+    const dialog = page.getByRole("dialog", { name: "일괄 상태 변경" });
+    const confirmation = dialog.locator("#entry-bulk-confirm");
+    const action = (name) => dialog.locator(`[data-bulk-action="${name}"]`);
+    const state = (key) => dialog.locator(`label:has(input[value="${key}"]) small`);
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
+    await dialog.getByRole("checkbox", { name: "이 칸 전체 선택" }).check();
+    await action("complete").tap();
+    await confirmation.getByText("본 항목 1개와 세부 항목 1개를 완료합니다.").waitFor();
+
+    changeFromDesktop("다른 기기에서 바뀐 내용");
+    await confirmation.getByRole("button", { name: "선택 완료", exact: true }).tap();
+    await dialog.getByText(/다른 기기에서 기록이 바뀌었습니다/).waitFor();
+    await dialog.getByRole("button", { name: "최신 기록 불러오기" }).tap();
+    await dialog.getByText(/대상을 다시 확인해 주세요/).waitFor();
+    await action("complete").tap();
+    await confirmation.getByRole("button", { name: "선택 완료", exact: true }).tap();
+    await dialog.getByText("2개 기록을 완료했습니다.").waitFor();
+
+    await dialog.locator(`input[value="${parent}"]`).check();
+    await action("reopen").tap();
+    await confirmation.getByText("본 항목 1개와 세부 항목 1개를 완료 취소합니다.").waitFor();
+    await confirmation.getByRole("button", { name: "선택 완료 취소", exact: true }).tap();
+    await dialog.getByText("2개 기록을 완료 취소했습니다.").waitFor();
+    assert.equal(await state(parent).textContent(), "미완료");
+    assert.equal(await state(child).textContent(), "미완료");
+    assert.equal(await state(separate).textContent(), "완료");
+    await dialog.getByRole("button", { name: "닫기", exact: true }).tap();
+
+    await page.goto(`${origin}/app/${spaceId}/day?date=${fixtureDate}`);
+    const original = cell(categoryKey, fixtureDate);
+    await original.scrollIntoViewIfNeeded();
+    await grip.scrollIntoViewIfNeeded();
+    const [touchStart, touchTarget] = await Promise.all([grip.boundingBox(), original.boundingBox()]);
+    assert.ok(touchStart && touchTarget);
+    const cdp = await page.context().newCDPSession(page);
+    const dispatch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await dispatch("touchStart", [
+      { x: touchStart.x + touchStart.width / 2, y: touchStart.y + touchStart.height / 2 },
+    ]);
+    await dispatch("touchMove", [{ x: touchTarget.x + touchTarget.width / 2, y: touchTarget.y + 15 }]);
+    assert.equal(await original.getAttribute("data-board-drop"), "true");
+    await dispatch("touchEnd", []);
+    await original.locator(`[data-record-key="${parent}"]`).waitFor();
+    await original.locator(`[data-record-key="${child}"]`).waitFor();
   },
 );

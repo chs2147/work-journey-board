@@ -13,6 +13,8 @@ import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { mountEntryStructure } from "/assets/entry-structure.js";
+import { mountBoardDrag } from "/assets/board-drag.js";
+import { mountEntryBulk } from "/assets/entry-bulk.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
 import { mountCategoryOrder } from "/assets/category-order.js";
 import { mountCategoryLifecycle } from "/assets/category-lifecycle.js";
@@ -70,6 +72,8 @@ const recordedOnlyButton = pick("journal-recorded-only");
 const tagDetails = pick("journal-tag-filter");
 const transferDialog = pick("entry-transfer");
 const structureDialog = pick("entry-structure");
+const bulkDialog = pick("entry-bulk");
+const boardRetry = pick("journal-board-retry");
 const importantCount = pick("important-count");
 const pendingImportant = pick("important-pending");
 const doneImportant = pick("important-done");
@@ -247,6 +251,8 @@ function reset() {
   quickEntry?.reset();
   entryTransfer?.reset();
   entryStructure?.reset();
+  entryBulk?.reset();
+  boardDrag?.reset();
   categorySettings?.reset();
   tagFilter?.update(undefined, [], []);
   if (tagDetails) tagDetails.open = false;
@@ -514,7 +520,14 @@ function structureCell(date, categoryId) {
     rows: records("entry_item")
       .filter(({ value }) => value.date === date && value.category_id === categoryId)
       .sort(itemSort)
-      .map(({ key, value, edit }) => ({ key, text: String(value.text ?? ""), depth: value.depth, edit })),
+      .map(({ key, value, edit }) => ({
+        key,
+        text: String(value.text ?? ""),
+        depth: value.depth,
+        doneAt: value.flag_done_at,
+        flagged: value.flagged,
+        edit,
+      })),
   };
 }
 
@@ -537,6 +550,58 @@ const entryStructure =
 structureDialog?.addEventListener("close", () => {
   if (!structureDialog.open) render();
 });
+
+const entryBulk =
+  bulkDialog &&
+  mountEntryBulk(bulkDialog, {
+    sourceFor(key) {
+      const source = keys.get("entry_item:" + key);
+      if (!active?.canUseBoardTools || !source || !editable(source) || syncHead === undefined) return null;
+      return structureCell(source.value.date, source.value.category_id);
+    },
+    cellFor: structureCell,
+    send: (payload) => request("/entry-bulk-state", payload),
+    reload: reloadWorkspace,
+    recover,
+  });
+bulkDialog?.addEventListener("close", () => {
+  if (!bulkDialog.open) render();
+});
+
+const boardDrag =
+  boardRetry &&
+  mountBoardDrag(content, {
+    sourceFor(key) {
+      if (
+        loading ||
+        draft ||
+        changingStatus ||
+        [entryDialog, categoryDialog, structureDialog, bulkDialog].some((panel) => panel?.open)
+      )
+        return null;
+      const source = keys.get("entry_item:" + key);
+      if (
+        !source ||
+        !editable(source) ||
+        !active.canUseBoardTools ||
+        !active.canOrganizeEntries ||
+        syncHead === undefined
+      )
+        return null;
+      return { edit: source.edit, head: syncHead };
+    },
+    send: (payload) => request("/entry-structure", payload),
+    reload: reloadWorkspace,
+    status,
+    retry: boardRetry,
+    recover,
+    focus(key) {
+      const grip = content.querySelector(`[data-board-row="${key}"] [data-board-grip]`);
+      if (grip) grip.focus();
+      else focusRecord(key);
+    },
+  });
+
 function entryCategories(date) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   const monday = shift(date, -((day + 6) % 7));
@@ -823,6 +888,39 @@ function hasRecordedText(items = []) {
   return items.some(({ value }) => typeof value.text === "string" && value.text.trim());
 }
 
+function appendBoardRecords(cell, items, date, categoryKey) {
+  if (!boardDrag || !active.canUseBoardTools || !active.canOrganizeEntries) {
+    for (const item of items) cell.append(recordControl(item));
+    return;
+  }
+  if (categoryKey) {
+    cell.dataset.boardCategory = categoryKey;
+    cell.dataset.boardDate = date;
+  }
+  for (const item of items) {
+    const row = element("div", "", "board-entry-row");
+    row.dataset.boardRow = item.key;
+    row.append(recordControl(item));
+    if (editable(item)) {
+      const grip = element("button", "⠿", "quiet board-entry-grip");
+      grip.type = "button";
+      grip.dataset.boardGrip = "";
+      grip.setAttribute(
+        "aria-label",
+        `${
+          String(item.value.text ?? "")
+            .trim()
+            .slice(0, 60) || "기록"
+        } 이동 손잡이`,
+      );
+      grip.setAttribute("aria-description", "끌어서 옮기거나 눌러 기록을 엽니다.");
+      grip.addEventListener("click", () => viewRecord(item.key));
+      row.append(grip);
+    }
+    cell.append(row);
+  }
+}
+
 function renderWeekGrid(week, groups, memos, writable) {
   const table = element("table", "", "week-grid");
   table.setAttribute("aria-label", "업무와 요일별 주간 기록");
@@ -849,7 +947,7 @@ function renderWeekGrid(week, groups, memos, writable) {
     for (const [index, date] of week.entries()) {
       const cell = row.insertCell();
       cell.className = weekDayClass(date, index);
-      for (const item of dates.get(date) ?? []) cell.append(recordControl(item));
+      appendBoardRecords(cell, dates.get(date) ?? [], date, writable.get(category.id));
       if (writable.has(category.id)) cell.append(cellAddButton(category, date));
     }
   }
@@ -902,7 +1000,7 @@ function renderDayList(week, groups, memoText, writable) {
     label.append(element("h2", category.name));
     appendWorkStatus(label, state);
     section.append(label);
-    for (const item of items) section.append(recordControl(item));
+    appendBoardRecords(section, items, date, writable.get(category.id));
     if (!items.length && writable.has(category.id))
       section.append(cellAddButton(category, date, "기록 추가"));
     list.append(section);
@@ -1461,6 +1559,7 @@ function render() {
       );
     else importantCount.parentElement.removeAttribute("aria-description");
   }
+  boardDrag?.cancelDrag();
   content.replaceChildren();
   if (view === "more") return renderMore();
   updateWorkFilter(categories);
@@ -1526,7 +1625,9 @@ function render() {
   );
   const memos = new Map(records("day_memo").map(({ value }) => [value.date, value.text]));
   const groups = groupByWork(weekly, categories, start, end);
-  const writable = new Set(active.schema === 20 ? entryCategories(start).map(({ value }) => value.id) : []);
+  const writable = new Map(
+    active.schema === 20 ? entryCategories(start).map(({ key, value }) => [value.id, key]) : [],
+  );
   updateRecordedOnly(groups, date);
   if (view === "week" && journal.dataset.layout === "wide") {
     renderWeekGrid(week, groups, memos, writable);
@@ -1722,7 +1823,7 @@ async function saveRecordState(item, action) {
 }
 
 function renderRecordPanel(categories, query) {
-  if (transferDialog?.open || structureDialog?.open) return;
+  if (transferDialog?.open || structureDialog?.open || bulkDialog?.open) return;
   if (draft || changingStatus) {
     showPanel();
     return;
@@ -1753,6 +1854,14 @@ function renderRecordPanel(categories, query) {
         if (!changingStatus && !draft && !loading) entryStructure.open(item.key);
       });
       actions.append(organize);
+    }
+    if (entryBulk && active.canUseBoardTools && syncHead !== undefined) {
+      const bulk = element("button", "일괄 상태 변경", "quiet");
+      bulk.type = "button";
+      bulk.addEventListener("click", () => {
+        if (!changingStatus && !draft && !loading) entryBulk.open(item.key);
+      });
+      actions.append(bulk);
     }
     if (entryTransfer && active.canTransferEntries && syncHead !== undefined) {
       for (const [mode, label] of [
