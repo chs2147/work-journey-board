@@ -3911,7 +3911,13 @@ test("unified search projection keeps document data and card selection within th
     await request(`${page}&view=knowledge&card=${hiddenCardKey}`, { cookies: owner })
   ).json();
   assert.equal(removed.records.find(({ key }) => key === hiddenCardKey).value, null);
-  const foreignScope = await request(`${root}/header`, { cookies: outsider });
+  const navigation = await (await request(`${root}/header?navigation=search`, { cookies: owner })).json();
+  const boardNavigation = await (
+    await request(`${root}/header?view=board&navigation=search`, { cookies: owner })
+  ).json();
+  assert.match(navigation.searchScope, /^[a-f0-9]{64}$/);
+  assert.equal(navigation.searchScope, boardNavigation.searchScope);
+  const foreignScope = await request(`${root}/header?navigation=search`, { cookies: outsider });
   assert.equal(foreignScope.status, 404);
 });
 

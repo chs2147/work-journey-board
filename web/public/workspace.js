@@ -406,13 +406,11 @@ async function loadSnapshot(full) {
   } else status.textContent = "";
   try {
     if (fromBeginning) {
-      nextHeader = await request(
-        ["kanban", "settings"].includes(view)
-          ? "/header?view=" + view
-          : tagDetails
-            ? "/header?view=board"
-            : "/header",
-      );
+      const params = new URLSearchParams();
+      if (["kanban", "settings"].includes(view)) params.set("view", view);
+      if (tagDetails) params.set("view", "board");
+      if (showSearchUi) params.set("navigation", "search");
+      nextHeader = await request("/header" + (params.size ? "?" + params : ""));
       if (started !== generation) return;
       let next;
       while (view !== "more") {

@@ -417,7 +417,9 @@ export function createWebHandler({
           const [, id, type] = space;
           const result = await withSession(key, (session) =>
             type === "header"
-              ? workspaces.open(session, id, searchParams.get("view"))
+              ? workspaces.open(session, id, searchParams.get("view"), {
+                  searchNavigation: searchParams.get("navigation") === "search",
+                })
               : workspaces[type](session, id, searchParams),
           );
           return json(res, 200, result);

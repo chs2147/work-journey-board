@@ -504,7 +504,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const response = await upstream.readAsset(session, id, asset.objectId, signal);
       return { ...asset, response };
     },
-    async open(session, id, view) {
+    async open(session, id, view, { searchNavigation = false } = {}) {
       const info = await header(session, id);
       const spaces = await upstream.list(session);
       const space = spaces.find((s) => s.id === id);
@@ -531,9 +531,10 @@ export function createWorkspaceAccess(upstream, secret) {
           .update(context(session, id, "/board-tags"))
           .digest("hex");
       }
-      result.searchScope = createHmac("sha256", preferencesKey)
-        .update(context(session, id, "/search-navigation"))
-        .digest("hex");
+      if (searchNavigation)
+        result.searchScope = createHmac("sha256", preferencesKey)
+          .update(context(session, id, "/search-navigation"))
+          .digest("hex");
       return result;
     },
     async records(session, id, query) {
