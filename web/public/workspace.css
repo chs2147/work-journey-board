@@ -3035,3 +3035,142 @@
 .journal .record-more-list .record-more-item:hover:not(:disabled) {
   background: var(--btn-bg);
 }
+
+/* ===== U4 틀과 시트(docs/web-ux-review-phase1.md 7·8·10·11·15) ===== */
+
+/* 8. 로그인 뒤 계정 화면(공간 목록·새 공간·계정 설정·웹 설정) = 앱 틀: 머리줄 + 레일(휴대폰은 하단 메뉴) */
+.web-account-shell {
+  background: var(--surface-card);
+}
+.web-account-body {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-5);
+  padding: var(--sp-5) max(var(--sp-5), env(safe-area-inset-right)) var(--sp-5)
+    max(var(--sp-5), env(safe-area-inset-left));
+}
+.web-account-body > main.card {
+  width: 100%;
+  max-width: var(--web-read-width);
+  margin: 0;
+  padding: var(--sp-5) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-card);
+  box-shadow: none;
+}
+.web-account-footer {
+  max-width: var(--web-read-width);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.web-account-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+}
+.web-account-footer a {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+@media (max-width: 599px) {
+  .web-account-body {
+    padding-inline: var(--sp-4);
+  }
+  .web-account-body > main.card {
+    padding-top: var(--sp-3);
+  }
+}
+
+/* 15. 읽기 폭: 글·양식 화면은 --web-read-width까지, 넓은 화면은 왼쪽 정렬(제목·도구 줄과 같은 기준선) */
+.journal :is(.journal-summary, .journal-export, .journal-settings) {
+  max-width: var(--web-read-width);
+}
+.journal .export-form,
+.journal .workspace-appearance {
+  max-width: none;
+}
+
+/* 7. 시트: 휴대폰은 저장·취소를 화면 아래 고정 막대로(엄지 영역), 넓은 화면은 지금처럼 가운데 대화상자 */
+@media (max-width: 599px) {
+  .journal .record-dialog[open]:modal {
+    display: flex;
+    flex-direction: column;
+  }
+  .journal .record-dialog:modal > form.record-editor,
+  .journal .record-dialog:modal .record-panel {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .journal .record-dialog:modal .record-panel > form.record-editor:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  /* :is(#quick-entry, .record-dialog) = 시트별 id 규칙(:is(#quick-entry, #entry-transfer) .actions { margin: 0 })보다 우선 */
+  .journal :is(#quick-entry, .record-dialog):modal form.record-editor > .actions {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    margin: auto calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+    padding: var(--sp-3) var(--sp-5);
+    border-top: 1px solid var(--line-strong);
+    background: var(--surface-card);
+  }
+  .journal :is(#quick-entry, .record-dialog):modal form.record-editor > .actions > button {
+    flex: 1 1 0;
+    min-width: max-content;
+    justify-content: center;
+  }
+}
+
+/* 10. 더 보기: 기록 / 자료 / 설정 / 정보 묶음 + 아이콘, 넓은 화면은 2열 */
+.journal-more-groups {
+  display: grid;
+  gap: var(--sp-5);
+  width: 100%;
+  max-width: var(--web-read-width);
+}
+.journal-more-group {
+  display: grid;
+  gap: var(--sp-2);
+}
+.journal-more-group h2 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.journal .journal-more-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+}
+.journal .journal-more-list li + li a {
+  border-top: 1px solid var(--line);
+}
+.journal .journal-more-list a {
+  gap: var(--sp-3);
+  border: 0;
+}
+.journal .journal-more-list .web-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--text-2);
+}
+@media (min-width: 1024px) {
+  .journal-more-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* 11. 빈 보드: 안내 문구 아래 다음 행동 */
+.journal .week-empty-actions {
+  justify-content: center;
+  padding: 0 var(--sp-4) var(--sp-5);
+}

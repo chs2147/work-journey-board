@@ -1,12 +1,15 @@
-import { iconAttrs, iconLabel } from "./web-icons.mjs";
+import { iconAttrs, iconLabel, WEB_ICONS } from "./web-icons.mjs";
 
 const teaser = "https://chs2147.github.io/work-journey-board/";
 
 function renderLayout(
   title,
   content,
-  { script = false, workspace = false, entry = false, openBeta = false } = {},
+  { script = false, workspace = false, entry = false, openBeta = false, account = "" } = {},
 ) {
+  // U4: 로그인 뒤 계정 화면(공간 목록·새 공간·계정 설정·웹 설정)은 앱 틀(머리줄 + 레일/하단 메뉴)로 감싼다.
+  // 이용 가이드·약관·처리방침·로그인은 로그인하지 않아도 보므로 공개 틀을 쓴다.
+  if (account) content = accountShell(account, content);
   return `<!doctype html>
 <html lang="ko"${workspace || entry ? ' data-theme="signature"' : ""}>
 <head>
@@ -21,7 +24,7 @@ function renderLayout(
 </head>
 <body${entry ? ' class="web-entry"' : ""}>
   ${
-    workspace
+    workspace || account
       ? ""
       : `<header class="site-header">
     <a class="brand" href="/">
@@ -37,7 +40,7 @@ function renderLayout(
   }
   ${content}
   ${
-    workspace
+    workspace || account
       ? ""
       : `<footer class="site-footer">
     <nav aria-label="서비스 정보">
@@ -51,6 +54,42 @@ function renderLayout(
   }
 </body>
 </html>`;
+}
+
+// [키, 주소, 아이콘, 이름, 레일에 보이는 짧은 이름(없으면 이름)]
+const accountViews = [
+  ["spaces", "/spaces", "space", "공간 목록", "공간"],
+  ["new", "/spaces/new", "add", "새 공간"],
+  ["account", "/settings/account", "account", "계정 설정", "계정"],
+  ["web", "/settings/web", "gear", "웹 설정"],
+  ["help", "/help", "help", "이용 가이드", "가이드"],
+];
+
+function accountShell(current, content) {
+  return `<div class="journal web-account-shell" data-view="account-${current}">
+    <header class="journal-header">
+      <a class="brand" href="/spaces" aria-label="Work Journey Board 온라인 워크스페이스">
+        <img src="/assets/icon.svg" alt="" width="29" height="29">
+        <span class="brand-wordmark journal-wordmark" aria-hidden="true"></span>
+      </a>
+    </header>
+    <nav class="journal-nav" aria-label="계정 화면">${accountViews
+      .map(
+        ([key, href, icon, name, short = name]) =>
+          `<a href="${href}"${short === name ? "" : ` aria-label="${name}" title="${name}"`}${key === "help" ? ' class="nav-secondary"' : ""}${key === current ? ' aria-current="page"' : ""}><svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${WEB_ICONS[icon]}</svg><span>${short}</span></a>`,
+      )
+      .join("")}</nav>
+    <div class="journal-body web-account-body">
+      ${content}
+      <footer class="web-account-footer">
+        <nav aria-label="서비스 정보">
+          <a href="/help">웹 이용 가이드</a>
+          <a href="/terms">이용약관</a>
+          <a href="/privacy">개인정보 처리방침</a>
+        </nav>
+      </footer>
+    </div>
+  </div>`;
 }
 
 const trashIcon =
@@ -674,8 +713,6 @@ export function pageFor(path, version, workspace, release) {
         </div>
         <div class="actions">
           <a href="/spaces/new" class="journal-tool-link">새 온라인 공간</a>
-          <a href="/settings/account" class="journal-tool-link">계정 설정</a>
-          <a href="/settings/web" class="journal-tool-link">웹 설정</a>
           <button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>목록 순서</button>
           <button id="logout" class="quiet" type="button">로그아웃</button>
         </div>
@@ -697,7 +734,7 @@ export function pageFor(path, version, workspace, release) {
       <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
       <noscript>공간을 확인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
-      { script: true, entry: true },
+      { script: true, entry: true, account: "spaces" },
     );
 
   if (path === "/spaces/new")
@@ -707,7 +744,6 @@ export function pageFor(path, version, workspace, release) {
     <main class="spaces card new-space" id="new-space">
       <div class="space-heading">
         <h1>새 온라인 워크스페이스</h1>
-        <a class="journal-tool-link" href="/spaces">공간 목록</a>
       </div>
       <form class="workspace-appearance">
         <div class="workspace-appearance-heading">
@@ -724,7 +760,7 @@ export function pageFor(path, version, workspace, release) {
       </form>
       <script type="module" src="/assets/new-space.js"></script>
     </main>`,
-      { entry: true },
+      { entry: true, account: "new" },
     );
 
   if (path === "/settings/account")
@@ -735,8 +771,6 @@ export function pageFor(path, version, workspace, release) {
       <div class="space-heading">
         <div><h1>계정 설정</h1><p id="account-email"></p></div>
         <div class="actions">
-          <a href="/spaces" class="journal-tool-link">공간 목록</a>
-          <a href="/settings/web" class="journal-tool-link">웹 설정</a>
           <button id="logout" class="quiet" type="button">로그아웃</button>
         </div>
       </div>
@@ -750,7 +784,7 @@ export function pageFor(path, version, workspace, release) {
       ${deletePanel(true)}
       <noscript>사용량을 확인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
-      { script: true, entry: true },
+      { script: true, entry: true, account: "account" },
     );
 
   if (path === "/settings/web") return webSettingsPage(layout, release);
@@ -801,10 +835,6 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
     <main class="spaces card web-settings">
       <div class="space-heading">
         <h1>웹 설정</h1>
-        <div class="actions">
-          <a class="journal-tool-link" href="/spaces">공간 목록</a>
-          <a class="journal-tool-link" href="/settings/account">계정 설정</a>
-        </div>
       </div>
       <section aria-labelledby="web-display-title" class="web-settings-section">
         <h2 id="web-display-title">표시</h2>
@@ -858,7 +888,7 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
     </main>
     <script type="module" src="/assets/web-settings.js"></script>
   `,
-    { entry: true },
+    { entry: true, account: "web" },
   );
 }
 

@@ -9,6 +9,7 @@ import {
   renderRelatedList,
 } from "/assets/materials.js";
 import { mountJournalExport } from "/assets/journal-export.js";
+import { iconLabel } from "/assets/web-icons.js";
 import { toneStatus } from "/assets/status-tone.js";
 import { rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
 import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
@@ -1276,7 +1277,19 @@ function renderWeekGrid(week, groups, memos, writable, marks) {
         tagFilter?.active ? "선택한 태그에 해당하는 업무가 없습니다." : "이번 주에 표시할 기록이 없습니다.",
         "week-empty",
       ),
+      ...emptyActions(),
     );
+}
+
+// U4: 빈 보드에는 다음 행동 — 업무가 없으면 [첫 업무 만들기], 있으면 [기록 추가]
+function emptyActions() {
+  if (tagFilter?.active || active?.schema !== 20) return [];
+  const actions = element("div", "", "actions week-empty-actions");
+  const button = element("button", records("category").length ? "기록 추가" : "첫 업무 만들기", "primary");
+  button.type = "button";
+  button.addEventListener("click", () => beginEntry(selectedDate()));
+  actions.append(button);
+  return [actions];
 }
 
 function weekDayClass(date, index) {
@@ -1321,6 +1334,7 @@ function renderDayList(week, groups, memoText, writable, marks) {
         tagFilter?.active ? "선택한 태그의 기록이 없습니다." : "이 날의 기록이 없습니다.",
         "week-empty",
       ),
+      ...emptyActions(),
     );
   }
   if (memoText) {
@@ -2196,31 +2210,64 @@ function render() {
   renderRecordPanel(categories);
 }
 
+// U4: 더 보기 = 기록 / 자료 / 설정 / 정보 묶음 + 아이콘
+const moreGroups = [
+  [
+    "기록",
+    [
+      ["important", "star", "중요 업무"],
+      ["summary", "summary", "주간 요약"],
+      ["notes", "note", "주간 메모"],
+      ["export", "export", "내보내기"],
+    ],
+  ],
+  [
+    "자료",
+    [
+      ["search", "search", "검색"],
+      ["cabinet", "folder", "Cabi.NET"],
+      ["universe", "universe", "Universe"],
+    ],
+  ],
+  [
+    "설정",
+    [
+      ["settings", "space", "공간 설정"],
+      ["/spaces", "list", "온라인 워크스페이스"],
+      ["/settings/account", "account", "계정 설정"],
+      ["/settings/web", "gear", "웹 설정"],
+    ],
+  ],
+  [
+    "정보",
+    [
+      ["/help", "help", "웹 이용 가이드"],
+      ["/terms", "doc", "이용약관"],
+      ["/privacy", "doc", "개인정보 처리방침"],
+    ],
+  ],
+];
+
 function renderMore() {
-  const list = element("ul", "", "journal-more-list");
-  for (const [target, title] of [
-    ["important", "중요 업무"],
-    ["search", "검색"],
-    ["summary", "주간 요약"],
-    ["export", "내보내기"],
-    ["notes", "주간 메모"],
-    ["settings", "공간 설정"],
-    ["cabinet", "Cabi.NET"],
-    ["universe", "Universe"],
-    ["/spaces", "온라인 워크스페이스"],
-    ["/settings/account", "계정 설정"],
-    ["/settings/web", "웹 설정"],
-    ["/help", "웹 이용 가이드"],
-    ["/terms", "이용약관"],
-    ["/privacy", "개인정보 처리방침"],
-  ]) {
-    const item = element("li");
-    const link = element("a", title);
-    link.href = target.startsWith("/") ? target : `/app/${id}/${target}?date=${selectedDate()}`;
-    item.append(link);
-    list.append(item);
+  const wrap = element("div", "", "journal-more-groups");
+  for (const [heading, items] of moreGroups) {
+    const group = element("section", "", "journal-more-group");
+    const title = element("h2", heading);
+    title.id = "more-" + heading;
+    group.setAttribute("aria-labelledby", title.id);
+    const list = element("ul", "", "journal-more-list");
+    for (const [target, icon, label] of items) {
+      const item = element("li");
+      const link = element("a");
+      link.href = target.startsWith("/") ? target : `/app/${id}/${target}?date=${selectedDate()}`;
+      link.insertAdjacentHTML("beforeend", iconLabel(icon, label));
+      item.append(link);
+      list.append(item);
+    }
+    group.append(title, list);
+    wrap.append(group);
   }
-  content.append(list);
+  content.append(wrap);
 }
 
 function startKanbanMove(item, to, focus = true) {
