@@ -1,0 +1,53 @@
+# 웹 Production 자동 승격(web/production.md "자동 승격").
+# web-service-v1-production에 푸시되면: 같은 커밋 CI 성공 → Vercel Production 빌드 READY → 그 배포 주소에서
+# /healthz revision·로그인 화면 확인 → 승격 → 공개 주소 /healthz revision 확인. 하나라도 실패하면 승격하지 않는다.
+# 필요한 설정(값은 저장소에 두지 않는다):
+#   secrets.VERCEL_TOKEN                       Vercel 계정 토큰(이 프로젝트 팀 범위)
+#   secrets.VERCEL_AUTOMATION_BYPASS_SECRET    Vercel Deployment Protection의 Protection Bypass for Automation 값
+#   vars.VERCEL_TEAM                           Vercel 팀 slug 또는 team_… ID
+#   vars.VERCEL_PROJECT                        Vercel 프로젝트 이름 또는 ID(없으면 work-journey-board)
+name: Web production promote
+
+on:
+  push:
+    branches: [web-service-v1-production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: web-production-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check settings
+        env:
+          HAS_TOKEN: ${{ secrets.VERCEL_TOKEN != '' }}
+          HAS_TEAM: ${{ vars.VERCEL_TEAM != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ] || [ "$HAS_TEAM" != "true" ]; then
+            echo "::error::VERCEL_TOKEN(secret)과 VERCEL_TEAM(variable)을 설정해야 자동 승격합니다. web/production.md를 참고해 주세요."
+            exit 1
+          fi
+      - name: Wait for CI and Vercel, verify, promote
+        env:
+          SHA: ${{ github.sha }}
+          BRANCH: web-service-v1-production
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          VERCEL_TEAM: ${{ vars.VERCEL_TEAM }}
+          VERCEL_PROJECT: ${{ vars.VERCEL_PROJECT || 'work-journey-board' }}
+          PUBLIC_ORIGIN: https://work-journey-board.vercel.app
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: node scripts/web-promote.mjs | tee -a "$GITHUB_STEP_SUMMARY"

@@ -99,6 +99,9 @@ jobs:
       - name: Web design boundary (docs/web-design-layer.md)
         run: node --test web/design-boundary.test.mjs
 
+      - name: Web production promote logic (scripts/web-promote.mjs)
+        run: node --test scripts/web-promote.test.mjs
+
       - name: Channel impact report against main (information only)
         run: node scripts/channel-report.mjs origin/main
 
