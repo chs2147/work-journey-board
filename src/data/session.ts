@@ -1,5 +1,6 @@
 // 일지 파일 열기·자동 백업·저장 위치 옮기기(data-spec 7절, overview 10-8·10-10).
 // 파일 동작은 주입받은 SessionFs(플랫폼 구현)만 쓴다 — 이 모듈은 어떤 파일도 직접 지우지 않는다.
+import { repairAssetBytes } from "./assetBytesRepair";
 import {
   BACKUP_DIR,
   DATA_FILE,
@@ -91,6 +92,8 @@ export async function openJournalAt(fs: SessionFs, dataDir: string, now: () => D
         await runPreMigrationBackup(driver, fs.backupFs, dataDir, now(), to, fs.verifyCopy);
       },
     });
+    // 1.55.3: 예전 판이 잘못 적은 그림 크기 숫자 바로잡기(다른 행만, 그림·구조는 그대로) — 온라인 동기화가 멈추지 않게
+    await repairAssetBytes(driver);
   } catch (e) {
     await driver.close().catch(() => undefined);
     throw e;

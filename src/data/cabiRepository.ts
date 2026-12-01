@@ -1,4 +1,5 @@
 import type { LiveSnapshot, LiveEntry } from "../domain/liveWidget";
+import { base64ByteLength } from "../domain/assetBytes";
 import { weekIdOf } from "../domain/week";
 // Called exclusively through JournalRepository.cabi. Uses its guarded driver/backup gate.
 import type { SqlDriver, SqlStatement } from "./driver";
@@ -475,7 +476,7 @@ export class CabiRepository {
         a.data,
         a.width,
         a.height,
-        Math.floor((a.data.length * 3) / 4),
+        base64ByteLength(a.data),
         thumb?.data ?? null,
         thumb?.mime ?? null,
         this.ts(),
