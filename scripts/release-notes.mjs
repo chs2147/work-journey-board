@@ -11,6 +11,8 @@ const FIRST = "0.2.16";
 const FIRST_GUIDE = "1.3.0";
 /** 이 판부터 노트에 '## 코칭' 절(바뀐 기능 둘러보기 투어 또는 "변경 없음")이 있어야 한다(coaching-spec D10) */
 const FIRST_COACH = "1.53.0";
+/** 이 판부터 노트에 '## 채널' 절(항목별 공통·데스크탑·웹 표시 또는 "데스크탑 변경 없음" 등)이 있어야 한다(channel-sync-policy 7절) */
+const FIRST_CHANNEL = "1.56.0";
 /** 이 판부터 macOS 설치 파일을 같은 릴리스에 함께 올린다(macos-spec 4-2) */
 const FIRST_MAC = "1.6.0";
 
@@ -49,6 +51,10 @@ function problems(v) {
     if (cmp(v, FIRST_COACH) >= 0 && !/^## 코칭\s*\n+\s*\S/m.test(text))
       out.push(
         "노트에 '## 코칭' 절이 없습니다(바뀐 기능 둘러보기 투어 또는 '변경 없음' — docs/coaching-spec.md 8절)",
+      );
+    if (cmp(v, FIRST_CHANNEL) >= 0 && !/^## 채널\s*\n+\s*\S/m.test(text))
+      out.push(
+        "노트에 '## 채널' 절이 없습니다(항목별 공통·데스크탑·웹 표시 — docs/channel-sync-policy.md 7절)",
       );
   }
   if (!readmeHeading(v)) out.push(`README Version History에 '### v${v} (날짜) — 요약' 제목이 없습니다`);

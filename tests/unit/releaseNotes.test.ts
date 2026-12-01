@@ -49,6 +49,17 @@ describe("release-notes check", () => {
     const old = run(repo("1.52.1", { notes: guide, readme: readme.replace("1.53.0", "1.52.1") }), "check");
     expect(old.status).toBe(0);
   });
+  it("1.56.0부터는 '## 채널' 절(공통·데스크탑·웹 표시)도 있어야 통과(channel-sync-policy 7절)", () => {
+    const readme = "## Version History\n### v1.56.0 (2026-12-01) — 가상\n- 가상\n";
+    const coach = `${NOTES}\n## 가이드\n- 변경 없음\n\n## 코칭\n- 변경 없음\n`;
+    const no = run(repo("1.56.0", { notes: coach, readme }), "check");
+    expect(no.status).toBe(1);
+    expect(no.stderr).toContain("'## 채널' 절이 없습니다");
+    const ok = run(repo("1.56.0", { notes: `${coach}\n## 채널\n- 공통: 가상 기능\n`, readme }), "check");
+    expect(ok.status).toBe(0);
+    const old = run(repo("1.55.2", { notes: coach, readme: readme.replace("1.56.0", "1.55.2") }), "check");
+    expect(old.status).toBe(0);
+  });
   it("노트 없음 · 주의 절 없음 · README 제목 없음 = 실패", () => {
     const a = run(repo("0.2.16", { readme: README }), "check");
     expect(a.status).toBe(1);
