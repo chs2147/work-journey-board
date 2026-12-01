@@ -1,3 +1,4 @@
+/* global document, MutationObserver */
 // U1 시안 전용: 부메뉴·도구 버튼 앞에 데스크탑 아이콘(16px, currentColor, 선 1.5)을 붙이고 이름을 span.web-label로 감싼다.
 // 구현 때는 web/pages.mjs가 같은 SVG를 마크업에 넣는다(웹 사본 web/public/web-icons.mjs — 데스크탑 src/ui/common/icons.tsx에서 가져옴).
 (() => {
