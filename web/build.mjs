@@ -1,6 +1,6 @@
-/* global URL */
+/* global URL, process */
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { buildEmptySpace } from "./empty-space-build.mjs";
@@ -19,6 +19,7 @@ const runtimeFiles = [
   "public/web-settings.js",
   "public/style.css",
   "public/workspace.css",
+  "public/web-design.css",
   "workspace.mjs",
   "universe-records.mjs",
   "public/universe.js",
@@ -51,6 +52,7 @@ const runtimeFiles = [
 ];
 
 function copy(source, destination) {
+  if (source.startsWith("../")) sharedInputs.add(source.slice(3));
   const target = fileURLToPath(new URL(destination, bundle));
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(new URL(source, import.meta.url), target);
@@ -63,6 +65,20 @@ const buildOptions = {
   bundle: true,
   target: ["es2022"],
   minify: true,
+  metafile: true,
+};
+// 웹이 가져다 쓰는 저장소 파일(데스크탑 공유 코드·자산) — docs/web-design-layer.md 4절, scripts/channel-report.mjs가 읽는다
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const sharedInputs = new Set();
+const recordInputs = (metafile) => {
+  for (const input of Object.keys(metafile.inputs)) {
+    const path = relative(repoRoot, resolve(process.cwd(), input.replace(/^[a-z-]+:/, ""))).replaceAll(
+      "\\",
+      "/",
+    );
+    if (!path.startsWith("web/") && !path.startsWith("..") && !path.includes("node_modules/"))
+      sharedInputs.add(path);
+  }
 };
 await Promise.all(
   [
@@ -93,7 +109,7 @@ await Promise.all(
             loader: { ".css": "empty" },
           }
         : {};
-    await build({
+    const result = await build({
       ...buildOptions,
       ...glyphOptions,
       entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
@@ -101,6 +117,7 @@ await Promise.all(
       platform,
       outfile: fileURLToPath(new URL(path, import.meta.url)),
     });
+    recordInputs(result.metafile);
     copy(path, "web/" + path);
   }),
 );
@@ -112,7 +129,7 @@ for (const path of ["exceljs/LICENSE", "sql.js/LICENSE", "date-fns/LICENSE.md"])
   copy("node_modules/" + path, "web/node_modules/" + path);
 const excel = ".vercel/generated/export-excel.js";
 const emptySpace = ".vercel/generated/empty-space.cjs";
-await buildEmptySpace(new URL(emptySpace, import.meta.url), buildOptions);
+recordInputs((await buildEmptySpace(new URL(emptySpace, import.meta.url), buildOptions)).metafile);
 copy(emptySpace, "web/" + emptySpace);
 copyFileSync(
   new URL("./node_modules/exceljs/dist/exceljs.min.js", import.meta.url),
@@ -133,6 +150,17 @@ cpSync(new URL("./node_modules/postgres/", import.meta.url), new URL("web/node_m
   recursive: true,
 });
 
+// 런타임에 직접 읽는 공유 파일(번들·복사 밖): server.mjs의 업무 색 JSON·데스크탑 토큰, workspace.mjs·upstream.mjs의 poc 모듈
+for (const path of [
+  "src/shared/category-colors.json",
+  "src/shared/tokens.css",
+  "poc/v2-migration/kanban-command.mjs",
+])
+  sharedInputs.add(path);
+writeFileSync(
+  new URL(".vercel/generated/desktop-inputs.json", import.meta.url),
+  JSON.stringify([...sharedInputs].sort(), null, 2) + "\n",
+);
 writeFileSync(
   new URL(".vc-config.json", bundle),
   JSON.stringify({

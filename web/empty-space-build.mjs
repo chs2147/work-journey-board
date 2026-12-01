@@ -12,7 +12,7 @@ export async function buildEmptySpace(output, options) {
       .map((name) => ["../data/migrations/" + name, readFileSync(new URL(name, migrations), "utf8")]),
   );
   const wasm = readFileSync(new URL("./node_modules/sql.js/dist/sql-wasm.wasm", import.meta.url));
-  await build({
+  return build({
     ...options,
     stdin: {
       contents: 'export { prepareEmpty, derivedId } from "../src/preview/migrationSession";',

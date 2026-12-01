@@ -1,0 +1,106 @@
+/* global URL */
+// 웹 디자인 레이어와 데스크탑의 경계(docs/web-design-layer.md). 먼저 `npm run build --prefix web`.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { classify, desktopImpact } from "../scripts/channel-report.mjs";
+
+const root = new URL("../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+
+function walk(dir, exts, out = []) {
+  for (const entry of readdirSync(new URL(dir, root), { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) walk(path, exts, out);
+    else if (exts.some((ext) => entry.name.endsWith(ext))) out.push(path);
+  }
+  return out;
+}
+
+test("web pages load desktop tokens first, then the web layer, then web screens", () => {
+  const pages = read("web/pages.mjs");
+  const order = [
+    "/assets/workspace-theme.css",
+    "/assets/workspace-palette.css",
+    "/assets/web-design.css",
+    "/assets/workspace.css",
+  ].map((href) => pages.indexOf(`href="${href}"`));
+  assert.ok(
+    order.every((i) => i >= 0),
+    "every stylesheet is linked",
+  );
+  assert.deepEqual(
+    [...order].sort((a, b) => a - b),
+    order,
+    "stylesheets keep the layer order",
+  );
+});
+
+test("the web layer is served from web/ and the desktop tokens stay a read-only source", () => {
+  const server = read("web/server.mjs");
+  assert.match(
+    server,
+    /"\/assets\/web-design\.css", \["text\/css; charset=utf-8", "\.\/public\/web-design\.css"\]/,
+  );
+  assert.match(
+    server,
+    /"\/assets\/workspace-theme\.css", \["text\/css; charset=utf-8", "\.\.\/src\/shared\/tokens\.css"\]/,
+  );
+  for (const file of ["web/build.mjs", "web/server.mjs"]) {
+    assert.doesNotMatch(
+      read(file),
+      /writeFileSync\([^)]*\.\.\/src\//,
+      `${file} never writes desktop sources`,
+    );
+  }
+});
+
+test("desktop code, styles and shell never load anything from web/", () => {
+  const files = [
+    ...walk("src", [".ts", ".tsx", ".css", ".json"]),
+    ...walk("src-tauri/src", [".rs"]),
+    "index.html",
+    "vite.config.ts",
+    "src-tauri/tauri.conf.json",
+  ];
+  const reference = /(["'`(])(\.\.\/)+web\/|(["'`(])\/?web\/(public|pages|design|server|workspace)/;
+  const offenders = files.filter((file) => reference.test(read(file)));
+  assert.deepEqual(offenders, []);
+});
+
+test("the build manifest lists the desktop files the web consumes and nothing from web/", () => {
+  const inputs = JSON.parse(read("web/.vercel/generated/desktop-inputs.json"));
+  for (const path of [
+    "src/shared/tokens.css",
+    "src/shared/theme.ts",
+    "src/shared/palette.ts",
+    "src/domain/week.ts",
+    "src/export/excel.ts",
+  ]) {
+    assert.ok(inputs.includes(path), path);
+  }
+  assert.ok(inputs.every((path) => !path.startsWith("web/") && !path.startsWith("..")));
+});
+
+test("channel report separates web-only work from changes that reach the desktop", () => {
+  const shared = new Set(["src/shared/tokens.css", "src/domain/week.ts"]);
+  const webOnly = classify(
+    ["web/public/web-design.css", "web/pages.mjs", "docs/web-design-layer.md"],
+    shared,
+  );
+  assert.equal(desktopImpact(webOnly), false);
+  assert.deepEqual(webOnly.web, ["web/public/web-design.css", "web/pages.mjs"]);
+  const mixed = classify(
+    [
+      "src/shared/tokens.css",
+      "src/ui/board/Board.tsx",
+      "web/supabase/migrations/x.sql",
+      "web/public/workspace.css",
+    ],
+    shared,
+  );
+  assert.deepEqual(mixed.shared, ["src/shared/tokens.css"]);
+  assert.deepEqual(mixed.desktop, ["src/ui/board/Board.tsx"]);
+  assert.deepEqual(mixed.server, ["web/supabase/migrations/x.sql"]);
+  assert.equal(desktopImpact(mixed), true);
+});

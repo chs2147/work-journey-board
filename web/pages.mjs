@@ -14,7 +14,7 @@ function renderLayout(
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
   ${workspace || entry ? '<script src="/assets/theme-early.js"></script>' : ""}
   <link rel="stylesheet" href="/assets/style.css">
-  ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
+  ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/web-design.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
   ${script ? '<script type="module" src="/assets/app.js"></script>' : ""}
 </head>
 <body${entry ? ' class="web-entry"' : ""}>

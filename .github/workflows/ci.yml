@@ -81,6 +81,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -93,6 +95,12 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix web
       - run: npm run build --prefix web
+
+      - name: Web design boundary (docs/web-design-layer.md)
+        run: node --test web/design-boundary.test.mjs
+
+      - name: Channel impact report against main (information only)
+        run: node scripts/channel-report.mjs origin/main
 
       - name: Gateway SQL tests (web/supabase/tests)
         run: |

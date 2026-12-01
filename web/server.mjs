@@ -30,6 +30,7 @@ const nonce = () => randomBytes(32).toString("base64url");
 const assets = new Map(
   [
     ["/assets/style.css", ["text/css; charset=utf-8", "./public/style.css"]],
+    ["/assets/web-design.css", ["text/css; charset=utf-8", "./public/web-design.css"]],
     ["/assets/theme-early.js", ["text/javascript; charset=utf-8", "./.vercel/generated/theme-early.js"]],
     ["/assets/web-preferences.js", ["text/javascript; charset=utf-8", "./public/web-preferences.js"]],
     ["/assets/web-settings.js", ["text/javascript; charset=utf-8", "./public/web-settings.js"]],

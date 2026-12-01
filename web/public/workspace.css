@@ -6,15 +6,9 @@
   font-display: swap;
 }
 
-body {
-  --ink: var(--text-1);
-  --muted: var(--text-2);
-  --accent-dark: var(--primary-fg);
-}
-
 .journal {
   display: grid;
-  grid-template: "header header" auto "nav body" 1fr / 64px minmax(0, 1fr);
+  grid-template: "header header" auto "nav body" 1fr / var(--web-rail-width) minmax(0, 1fr);
   flex: 1;
   min-height: 100dvh;
   background: var(--surface-card);
@@ -50,7 +44,7 @@ body {
   align-items: center;
   gap: var(--sp-3);
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding: 0 var(--sp-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -87,7 +81,7 @@ body {
 
 .journal .quiet,
 .journal-tool-link {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   border-radius: var(--radius-md);
   background: var(--btn-bg);
   color: var(--text-2);
@@ -147,7 +141,7 @@ body {
   place-items: center;
   align-content: center;
   gap: 2px;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   border-radius: var(--radius-lg);
   color: var(--text-2);
   text-decoration: none;
@@ -166,7 +160,7 @@ body {
 
 @media (min-width: 1160px) {
   .journal {
-    grid-template-columns: 164px minmax(0, 1fr);
+    grid-template-columns: var(--web-rail-width-wide) minmax(0, 1fr);
   }
 
   .journal-nav a,
@@ -242,7 +236,7 @@ body {
 .journal-more-list a {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line-strong);
   color: var(--text-1);
@@ -315,7 +309,7 @@ body {
   display: grid;
   place-items: center;
   flex: 1;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding: 0 var(--sp-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -395,7 +389,7 @@ body {
 .export-field input {
   min-width: 0;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   font-size: max(16px, var(--fs-md));
@@ -419,7 +413,7 @@ body {
 
 .export-categories summary,
 .export-option {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding-block: var(--sp-2);
   cursor: pointer;
 }
@@ -453,7 +447,7 @@ body {
 }
 
 .export-actions button {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
 }
 
 .export-hint,
@@ -473,7 +467,7 @@ body {
 
 .journal select,
 .record-editor textarea {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   padding: var(--sp-3);
@@ -669,7 +663,7 @@ body {
 }
 
 .day-mark-editor :is(select, input) {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
 }
 
 .week-today {
@@ -711,7 +705,7 @@ body {
 
 .board-entry-grip.quiet {
   width: 44px;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding: 0;
   touch-action: none;
   cursor: grab;
@@ -1107,7 +1101,7 @@ body {
 .search-result-title {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   margin-top: var(--sp-1);
   color: var(--text-1);
   font-weight: var(--fw-bold);
@@ -1235,7 +1229,7 @@ body {
 
 .summary-controls button,
 .summary-controls label {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
 }
 
 .summary-controls label {
@@ -1397,7 +1391,7 @@ body {
 
 .cell-add-entry {
   display: block;
-  min-width: 44px;
+  min-width: var(--web-touch-target);
   margin-block: var(--sp-2);
 }
 
@@ -1460,7 +1454,7 @@ body {
 .tag-filter-options label {
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   align-items: center;
   gap: var(--sp-2);
   padding-inline: var(--sp-2);
@@ -1601,7 +1595,7 @@ body {
   align-items: center;
   gap: var(--sp-3);
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
 }
 
 .web-entry .space-list-row > .journal-tool-link {
@@ -1658,7 +1652,7 @@ body {
 
 .workspace-appearance input {
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding: var(--sp-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -1770,7 +1764,7 @@ body {
 .workspace-settings-section .delete-action,
 #entry-structure .delete-action {
   display: inline-flex;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
@@ -1843,7 +1837,7 @@ body {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding-inline: var(--sp-2);
   overflow-wrap: anywhere;
 }
@@ -1946,7 +1940,7 @@ body {
   display: block;
   width: 100%;
   max-width: 30rem;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   margin-block: var(--sp-2) var(--sp-4);
 }
 
@@ -1972,7 +1966,7 @@ body {
 }
 
 .space-picker-body .space-list a {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   align-content: center;
 }
 
@@ -2053,7 +2047,7 @@ body {
 
 .related-list summary {
   align-content: center;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   cursor: pointer;
   font-weight: var(--fw-bold);
 }
@@ -2186,7 +2180,7 @@ body {
   }
 
   .week-entry-control {
-    min-height: 44px;
+    min-height: var(--web-touch-target);
   }
 
   .record-dialog:modal {
@@ -2228,12 +2222,12 @@ body {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   overflow-wrap: anywhere;
 }
 
 #cabinet-order-list button {
-  min-width: 44px;
+  min-width: var(--web-touch-target);
 }
 
 .cabinet-work input {
@@ -2317,7 +2311,7 @@ body {
 
 .universe-fold > summary {
   display: list-item;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding-block: var(--sp-3);
   cursor: pointer;
 }
@@ -2437,7 +2431,7 @@ body {
 
 .web-settings-section select {
   width: min(100%, 18rem);
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding: var(--sp-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -2488,7 +2482,7 @@ body {
 .web-help-topics a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--web-touch-target);
 }
 
 .web-help .web-settings-section {
@@ -2506,7 +2500,7 @@ body {
 }
 
 .web-help-example summary {
-  min-height: 44px;
+  min-height: var(--web-touch-target);
   padding-block: var(--sp-3);
   cursor: pointer;
 }
