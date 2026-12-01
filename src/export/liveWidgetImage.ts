@@ -1,3 +1,4 @@
+import { base64ByteLength } from "../domain/assetBytes";
 import type { LiveSnapshot, LiveWidgetConfig } from "../domain/liveWidget";
 import { calendarDays } from "../domain/liveWidget";
 import { SNAP_FONT, SNAP_THEME } from "./noteSnapshot";
@@ -102,6 +103,6 @@ export async function liveWidgetImage(w: LiveWidgetConfig, s: LiveSnapshot, widt
     data,
     width: canvas.width,
     height: canvas.height,
-    bytes: Math.floor((data.length * 3) / 4),
+    bytes: base64ByteLength(data),
   };
 }

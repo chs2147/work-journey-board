@@ -1,4 +1,5 @@
 import { CabiRepository } from "./cabiRepository";
+import { base64ByteLength } from "../domain/assetBytes";
 import { KanbanRepository } from "./kanbanRepository";
 import { normalizeBackupPolicy } from "./backupPolicy";
 import { copyablePrevious } from "../domain/previousItems";
@@ -1223,8 +1224,7 @@ export class JournalRepository {
     if (!(IMAGE_MIMES as readonly string[]).includes(a.mime))
       throw new ValidationError("지원하지 않는 그림 형식입니다");
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(a.data)) throw new ValidationError("그림 데이터가 올바르지 않습니다");
-    const bytes =
-      Math.floor((a.data.length * 3) / 4) - (a.data.endsWith("==") ? 2 : a.data.endsWith("=") ? 1 : 0);
+    const bytes = base64ByteLength(a.data);
     if (bytes > NOTE_ASSET_MAX_BYTES) throw new ValidationError("그림이 너무 큽니다");
     const [w, h] = [Math.round(a.width), Math.round(a.height)];
     if (!(w > 0 && h > 0)) throw new ValidationError("그림 크기가 올바르지 않습니다");

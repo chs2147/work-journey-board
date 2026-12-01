@@ -17,6 +17,8 @@ import { base64ToBytes, bytesToBase64, hash, sha256Hex } from "../../poc/v2-sync
 import { SECTION_ICONS } from "../../src/shared/sectionIcons";
 import type { PreviewSpaces, SpaceJournalStore } from "../../src/platform";
 import type { SqlDriver } from "../../src/data/driver";
+import { JournalRepository } from "../../src/data/repository";
+import { repairAssetBytes } from "../../src/data/assetBytesRepair";
 
 const enc = new TextEncoder();
 async function setup() {
@@ -300,6 +302,65 @@ describe("E-3 동기화 엔진(두 기기 + 가짜 서버)", () => {
         .data,
     ).toBe(b64);
     expect(await outbox(B.driver)).toBe(0);
+  });
+
+  it("1.55.3: 업무노트 그림은 크기를 정확히 적어 보내기가 멈추지 않고, 예전 판이 잘못 적은 크기는 일지를 열 때 바로잡혀 밀린 변경까지 보낸다", async () => {
+    const { device, server, p } = await setup();
+    const A = await device("A"),
+      B = await device("B");
+    const repo = new JournalRepository(A.driver, () => new Date("2026-11-15T00:00:00Z"));
+    const cat = await one<{ id: string }>(A.driver, "SELECT id FROM category ORDER BY sort_order LIMIT 1");
+    const note = await repo.cabi.createNote(cat.id);
+    // 1·2바이트 = base64 채움 글자(==·=)가 붙는 크기 — 예전 계산은 둘 다 3으로 적었다
+    const ids: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const id = await repo.cabi.addAsset("note", note.id, {
+        mime: "image/png",
+        data: bytesToBase64(new Uint8Array(n).fill(7 + n)),
+        width: 1,
+        height: 1,
+      } as never);
+      ids.push(id);
+      expect(
+        (await one<{ bytes: number }>(A.driver, "SELECT bytes FROM cabi_asset WHERE id = ?", [id])).bytes,
+      ).toBe(n);
+    }
+    await A.sync.syncNow();
+    expect(await outbox(A.driver)).toBe(0);
+    for (const id of ids)
+      expect(server.record(p.workspaceId, "cabi_asset", hash(["cabi_asset", [id]]))).toBeTruthy();
+
+    // 예전 판이 남긴 잘못된 크기(실제 2바이트를 3으로) + 다른 변경 하나 → 보내기 전체가 ASSET_ENCODING으로 멈춤(사용자 증상)
+    const bad = bytesToBase64(new Uint8Array([1, 2]));
+    await A.driver.execute(
+      "INSERT INTO cabi_asset(id,owner_kind,owner_id,mime,data,width,height,bytes,thumb,thumb_mime,created_at) VALUES('old-bad-img','note',?,'image/png',?,1,1,3,NULL,NULL,'2026-11-15T00:00:00.000Z')",
+      [note.id, bad],
+    );
+    const e = await firstEntry(A.driver);
+    await A.driver.execute("UPDATE entry_item SET text = text || ' 가상 수정' WHERE id = ?", [e.id]);
+    await A.sync.syncNow().catch(() => undefined);
+    expect(A.status()).toBe("error");
+    expect(await outbox(A.driver)).toBeGreaterThanOrEqual(2);
+
+    // 일지를 열 때의 바로잡기 → 크기만 고쳐지고 그림은 그대로, 밀린 변경까지 모두 보냄
+    expect(await repairAssetBytes(A.driver)).toBe(1);
+    expect(await repairAssetBytes(A.driver)).toBe(0); // 두 번째부터는 읽기만
+    const fixed = await one<{ bytes: number; data: string }>(
+      A.driver,
+      "SELECT bytes, data FROM cabi_asset WHERE id = 'old-bad-img'",
+    );
+    expect(fixed).toEqual({ bytes: 2, data: bad });
+    await A.sync.syncNow();
+    expect(A.status()).not.toBe("error");
+    expect(await outbox(A.driver)).toBe(0);
+    await B.sync.syncNow();
+    expect((await entry(B.driver, e.id))?.text).toContain("가상 수정");
+    expect(
+      await one<{ data: string; bytes: number }>(
+        B.driver,
+        "SELECT data, bytes FROM cabi_asset WHERE id = 'old-bad-img'",
+      ),
+    ).toEqual({ data: bad, bytes: 2 });
   });
 
   it("오프라인이면 이 기기에 남고(대기 N건) 연결되면 보낸다 · 응답을 잃어도 같은 요청 번호로 다시 보내 한 번만 적용", async () => {
