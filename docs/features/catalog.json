@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "product": "Work Journey Board",
-  "catalogVersion": "1.55.2",
-  "asOfDate": "2026-11-29",
-  "baseRelease": "1.55.2",
-  "sourceCommit": "cc1f906",
+  "catalogVersion": "1.55.3",
+  "asOfDate": "2026-12-01",
+  "baseRelease": "1.55.3",
+  "sourceCommit": "2a43967",
   "appSchemaVersion": 20,
   "versionDefinition": "최초 제공 = 비RC 출시 이력에서 기능 제공이 확인된 최초 버전(0.x 개발판 포함); RC는 preview로 별도 기록",
   "verificationScope": "문서·출시 이력·현행 소스 위치 대조. 기능별 실기 전수 검증을 뜻하지 않음.",
@@ -13044,20 +13044,29 @@
           "type": "added",
           "description": "온라인 공간은 이 기기 사본에 먼저 저장하고 서버와 동기화. 상단 알약(동기화됨·이 기기에 저장됨·오프라인·대기 N건), 같은 내용을 두 기기에서 고치면 충돌 목록에서 이 기기 것·서버 것·둘 다 보존.",
           "source": "docs/release-notes/v1.50.0.md"
+        },
+        {
+          "version": "1.55.3",
+          "type": "changed",
+          "description": "업무노트·업무 메모보드 그림 크기 오계산(base64 채움 글자)으로 보내기가 ASSET_ENCODING에 멈추던 문제 수정 — 정확한 크기 저장, 일지를 열 때 예전 값만 바로잡아 밀린 변경까지 보냄.",
+          "source": "docs/release-notes/v1.55.3.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.50.0.md",
-        "docs/v2-design/91-e3-client-sync.md"
+        "docs/v2-design/91-e3-client-sync.md",
+        "docs/release-notes/v1.55.3.md"
       ],
       "implementation": [
         "src-tauri/src/space_sync.rs",
-        "src-tauri/src/space_db.rs"
+        "src-tauri/src/space_db.rs",
+        "src/domain/assetBytes.ts",
+        "src/data/assetBytesRepair.ts"
       ],
       "verification": "단위·E2E(브라우저 가상 서버)·Rust 시험. 운영 서버 실서버 점검 15/15(103). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "G-9 첫 온라인 정식판(1.50.0).",
-      "lastChanged": "1.50.0",
+      "lastChanged": "1.55.3",
       "schemaRequirement": "DB v20"
     },
     {
