@@ -43,7 +43,7 @@ export function mountQuickEntry(
     name.required = !fields.hidden;
     for (const control of [select, name, color, text]) control.disabled = busy || Boolean(payload);
     submit.disabled = busy || stale;
-    submit.textContent = payload && !busy ? "같은 요청 다시 시도" : "서버에 저장";
+    submit.textContent = payload && !busy ? "같은 요청 다시 시도" : "저장";
     refresh.hidden = !stale;
     refresh.disabled = busy;
     cancel.disabled = busy;
@@ -145,7 +145,7 @@ export function mountQuickEntry(
     }
     busy = true;
     render();
-    status.textContent = "서버에 저장하는 중입니다.";
+    status.textContent = "저장하는 중입니다.";
     try {
       const sent = payload;
       const result = await send(sent);
@@ -163,7 +163,7 @@ export function mountQuickEntry(
         : error.message === "READ_ONLY"
           ? "이 공간은 현재 기록을 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
-            ? "서버 저장 한도에 도달했습니다."
+            ? "온라인 저장 한도에 도달했습니다."
             : error.status === 400
               ? "업무 이름과 본문을 확인해 주세요."
               : "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.";

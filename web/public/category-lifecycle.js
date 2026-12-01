@@ -26,7 +26,7 @@ const messages = {
   CATEGORY_NOT_EMPTY: "기록이나 연결 자료가 있는 업무는 삭제할 수 없습니다.",
   CATEGORY_DATE_INVALID: "기기의 날짜를 확인한 뒤 다시 시도해 주세요.",
   READ_ONLY: "지금은 업무를 읽기만 할 수 있습니다.",
-  SPACE_LIMIT: "서버 저장 한도에 도달했습니다.",
+  SPACE_LIMIT: "온라인 저장 한도에 도달했습니다.",
 };
 
 export function mountCategoryLifecycle(panel, { send, reload, recover, today }) {
@@ -145,7 +145,7 @@ export function mountCategoryLifecycle(panel, { send, reload, recover, today }) 
     controls();
     status.textContent = loaded
       ? actions[payload.action].success
-      : "서버에 저장했습니다. 새로고침으로 업무 상태를 확인해 주세요.";
+      : "저장했습니다. 새로고침으로 업무 상태를 확인해 주세요.";
     const row = list.querySelector(`[data-category-lifecycle-key="${payload.key}"]`);
     (row?.querySelector("button") ?? heading).focus();
   }

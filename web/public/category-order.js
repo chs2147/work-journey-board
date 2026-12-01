@@ -81,7 +81,7 @@ export function mountCategoryOrder(panel, { send, reload, recover }) {
       } else if (error.status < 500) {
         status.textContent =
           error.message === "SPACE_LIMIT"
-            ? "서버 저장 한도에 도달했습니다."
+            ? "온라인 저장 한도에 도달했습니다."
             : "업무 순서를 저장할 수 없습니다.";
       } else {
         toneStatus(status, "저장 결과를 확인할 수 없습니다. 같은 요청을 다시 시도해 주세요.");

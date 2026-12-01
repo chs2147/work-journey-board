@@ -47,6 +47,7 @@ const assets = new Map(
     ["/assets/sync-save.js", ["text/javascript; charset=utf-8", "./public/sync-save.js"]],
     ["/assets/status-tone.js", ["text/javascript; charset=utf-8", "./public/status-tone.js"]],
     ["/assets/web-icons.js", ["text/javascript; charset=utf-8", "./web-icons.mjs"]],
+    ["/assets/date-echo.js", ["text/javascript; charset=utf-8", "./public/date-echo.js"]],
     ["/assets/kanban-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/kanban-data.js"]],
     ["/assets/journal-export.js", ["text/javascript; charset=utf-8", "./public/journal-export.js"]],
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],

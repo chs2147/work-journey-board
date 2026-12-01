@@ -55,9 +55,7 @@ export function mountBoardDrag(board, { sourceFor, send, reload, status, retry, 
     const loaded = await reload();
     if (started !== epoch) return;
     busy = false;
-    status.textContent = loaded
-      ? "기록을 옮겼습니다."
-      : "서버에 저장했습니다. 새로고침으로 이동을 확인해 주세요.";
+    status.textContent = loaded ? "기록을 옮겼습니다." : "저장했습니다. 새로고침으로 이동을 확인해 주세요.";
     if (loaded) focus(operation.key);
   }
 

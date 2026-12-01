@@ -45,7 +45,7 @@ export function mountDeleteConfirmation(panel, { send, complete, recover, accoun
     if (busy || panel.hidden || form.hidden || !matches()) return;
     busy = true;
     render();
-    status.textContent = "서버에 삭제를 요청하는 중입니다.";
+    status.textContent = "삭제를 요청하는 중입니다.";
     try {
       const result = await send({ confirmation: input.value });
       if (result.removed !== true) throw new Error();

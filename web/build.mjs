@@ -34,6 +34,7 @@ const runtimeFiles = [
   "public/cabinet-tools.js",
   "public/sync-save.js",
   "public/status-tone.js",
+  "public/date-echo.js",
   "public/journal-export.js",
   "public/weekly-summary.js",
   "public/space-display.js",

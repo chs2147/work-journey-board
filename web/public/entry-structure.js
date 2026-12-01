@@ -7,7 +7,7 @@ const messages = {
   SPACE_CHANGED: "다른 기기에서 기록이 바뀌었습니다. 최신 기록을 불러와 주세요.",
   ENTRY_TARGET_CHANGED: "대상 업무를 확인할 수 없습니다. 최신 기록을 불러와 주세요.",
   ENTRY_POSITION_UNAVAILABLE: "이 위치로 옮기거나 기록 구조를 바꿀 수 없습니다.",
-  SPACE_LIMIT: "서버 저장 한도에 도달했습니다.",
+  SPACE_LIMIT: "온라인 저장 한도에 도달했습니다.",
   READ_ONLY: "지금은 기록을 읽기만 할 수 있습니다.",
 };
 
@@ -170,7 +170,7 @@ export function mountEntryStructure(
     pending = { payload, selected };
     busy = true;
     controls();
-    status.textContent = "서버에 저장하는 중입니다.";
+    status.textContent = "저장하는 중입니다.";
     const inFlight = pending;
     try {
       await send(payload);
@@ -205,7 +205,7 @@ export function mountEntryStructure(
       ? payload.action === "delete"
         ? "선택한 기록을 삭제했습니다."
         : "기록 구조를 저장했습니다."
-      : "서버에 저장했습니다. 최신 기록을 불러와 주세요.";
+      : "저장했습니다. 최신 기록을 불러와 주세요.";
     drawRows(loaded);
   }
 

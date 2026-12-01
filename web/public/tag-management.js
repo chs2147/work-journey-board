@@ -15,7 +15,7 @@ const labels = { create: "태그 추가", rename: "태그 이름 변경", delete
 const messages = {
   TAG_NAME_EXISTS: "같은 이름의 태그가 이미 있습니다.",
   READ_ONLY: "지금은 태그를 읽기만 할 수 있습니다.",
-  SPACE_LIMIT: "서버 저장 한도에 도달했습니다.",
+  SPACE_LIMIT: "온라인 저장 한도에 도달했습니다.",
   INVALID_REQUEST: "태그 이름과 선택을 확인해 주세요.",
 };
 

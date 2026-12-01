@@ -32,7 +32,7 @@ export function mountSyncSave(dialog, { send, reload, recover, lock, saved, conf
     pending = payload;
     busy = true;
     draw();
-    status.textContent = "서버에 저장하는 중입니다.";
+    status.textContent = "저장하는 중입니다.";
     try {
       const result = await send(payload);
       if (started !== epoch) return;
@@ -43,7 +43,7 @@ export function mountSyncSave(dialog, { send, reload, recover, lock, saved, conf
       draw();
       saved(payload, result, loaded);
       if (dialog.open)
-        status.textContent = loaded ? "저장했습니다." : "서버에 저장했습니다. 최신 내용을 확인해 주세요.";
+        status.textContent = loaded ? "저장했습니다." : "저장했습니다. 최신 내용을 확인해 주세요.";
     } catch (error) {
       if (started !== epoch) return;
       if (error.status === 401 || error.status === 404) return recover(error);
@@ -61,7 +61,7 @@ export function mountSyncSave(dialog, { send, reload, recover, lock, saved, conf
             : "최신 내용을 불러오지 못했습니다. 연결을 확인해 주세요."
           : (errors[error.message] ??
               (error.message === "SPACE_LIMIT"
-                ? "서버 저장 한도에 도달했습니다."
+                ? "온라인 저장 한도에 도달했습니다."
                 : pending
                   ? "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다."
                   : "입력한 내용을 확인해 주세요.")),

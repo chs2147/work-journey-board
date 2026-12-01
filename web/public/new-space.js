@@ -69,7 +69,7 @@ form.addEventListener("submit", async (event) => {
   remember();
   busy = true;
   addEventListener("beforeunload", warn);
-  status.textContent = "서버에 온라인 공간을 만드는 중입니다.";
+  status.textContent = "온라인 공간을 만드는 중입니다.";
   render();
   try {
     const space = await api("/api/spaces/create", pending);
@@ -84,7 +84,7 @@ form.addEventListener("submit", async (event) => {
     const messages = {
       SPACE_LIMIT: "온라인 사용량 한도에 도달했습니다. 계정 사용량을 확인해 주세요.",
       READ_ONLY: "현재 이 계정은 온라인 공간을 만들 수 없습니다.",
-      SPACE_CREATION_PENDING: "서버에서 생성 요청을 처리 중입니다. 잠시 뒤 다시 시도해 주세요.",
+      SPACE_CREATION_PENDING: "공간 생성 요청을 처리 중입니다. 잠시 뒤 다시 시도해 주세요.",
       SPACE_REQUEST_CHANGED: "생성 요청이 변경됐습니다. 공간 목록을 확인한 뒤 새로 시작해 주세요.",
       SPACE_CREATION_CLOSED: "이전 생성 요청이 종료됐습니다. 새로 시작할 수 있습니다.",
       INVALID_REQUEST: "이름·색상·아이콘을 확인해 주세요.",

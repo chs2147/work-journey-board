@@ -51,7 +51,7 @@ async function diagnose() {
       : null;
 
   const entries = [
-    ["server", "웹 서버", serverOk ? "연결됨" : "연결 확인 필요"],
+    ["server", "웹 서비스", serverOk ? "연결됨" : "연결 확인 필요"],
     ["account", "온라인 공간 목록", accountOk ? "조회됨" : "조회 실패"],
     ["sync", "마지막 공간 동기화", formatted && sync ? `${sync} · ${formatted}` : "확인 기록 없음"],
   ];

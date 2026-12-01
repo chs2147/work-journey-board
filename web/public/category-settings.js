@@ -126,7 +126,7 @@ export function mountCategorySettings(dialog, { categories, tagsFor, send, reloa
         if (!preserveColor) color.value = latest.value.color;
         showTags(latest.value.id, preservedTags);
         stale = false;
-        status.textContent = `서버의 최신 업무 이름은 ‘${latest.value.name}’입니다. 입력을 확인해 주세요.`;
+        status.textContent = `최신 업무 이름은 ‘${latest.value.name}’입니다. 입력을 확인해 주세요.`;
       } else {
         select(undefined);
         toneStatus(status, "선택한 업무를 찾을 수 없습니다.");
@@ -170,7 +170,7 @@ export function mountCategorySettings(dialog, { categories, tagsFor, send, reloa
         : error.message === "READ_ONLY"
           ? "지금은 업무를 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
-            ? "서버 저장 한도에 도달했습니다."
+            ? "온라인 저장 한도에 도달했습니다."
             : error.status === 400
               ? "업무 이름, 색상과 선택한 태그를 확인해 주세요."
               : "저장을 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.";

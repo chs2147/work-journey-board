@@ -69,11 +69,11 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
 
   reloadButton.addEventListener("click", async () => {
     if (!canLeave()) return;
-    status.textContent = "서버 설정을 불러오는 중입니다.";
+    status.textContent = "최신 설정을 불러오는 중입니다.";
     if (await reload()) {
       adopt(latest);
-      status.textContent = "서버 설정을 불러왔습니다.";
-    } else toneStatus(status, "서버 설정을 불러오지 못했습니다.");
+      status.textContent = "최신 설정을 불러왔습니다.";
+    } else toneStatus(status, "최신 설정을 불러오지 못했습니다.");
   });
 
   form.addEventListener("submit", async (event) => {
@@ -107,7 +107,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
       else if (error.message === "APPEARANCE_CONFLICT") {
         pending = undefined;
         status.textContent =
-          "다른 기기에서 공간 설정을 변경했습니다. 입력한 값은 그대로 유지했습니다. 서버 설정을 불러온 뒤 다시 저장해 주세요.";
+          "다른 기기에서 공간 설정을 변경했습니다. 입력한 값은 그대로 유지했습니다. 최신 설정을 불러온 뒤 다시 저장해 주세요.";
       } else {
         status.textContent =
           error.message === "READ_ONLY"

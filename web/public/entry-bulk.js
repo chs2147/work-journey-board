@@ -127,7 +127,7 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
     pending = payload;
     busy = true;
     controls();
-    status.textContent = "서버에 상태를 저장하는 중입니다.";
+    status.textContent = "상태를 저장하는 중입니다.";
     let result;
     try {
       result = await send(payload);
@@ -157,7 +157,7 @@ export function mountEntryBulk(dialog, { sourceFor, cellFor, send, reload, recov
     stale = !loaded;
     status.textContent = loaded
       ? `${result.count}개 기록을 ${payload.action === "complete" ? "완료" : "완료 취소"}했습니다.`
-      : "서버에 저장했습니다. 최신 기록을 불러와 주세요.";
+      : "저장했습니다. 최신 기록을 불러와 주세요.";
     draw();
     title.focus();
   }

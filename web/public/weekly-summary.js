@@ -64,7 +64,7 @@ export function mountWeeklySummary(container, { request, applyRecord, reload, re
         const panel = node("section", "", "summary-conflict");
         const latest = draft.latest;
         panel.append(
-          node("h3", "서버에 저장된 요약"),
+          node("h3", "저장된 요약"),
           node("p", latest.edited ?? latest.ai ?? latest.auto, "summary-text"),
         );
         body.append(panel);
@@ -148,7 +148,7 @@ export function mountWeeklySummary(container, { request, applyRecord, reload, re
     if (!writable) return;
     if (draft) {
       if (draft.conflict) {
-        actions.append(quiet("서버 수정본 확인", inspectConflict));
+        actions.append(quiet("최신 수정본 확인", inspectConflict));
         if (draft.latest) actions.append(quiet("내 수정본으로 다시 저장", replaceConflict));
       } else {
         actions.append(quiet("저장", () => void saveDraft(true), true));
@@ -218,12 +218,12 @@ export function mountWeeklySummary(container, { request, applyRecord, reload, re
   async function inspectConflict() {
     if (!(await reload()) || !draft) return;
     draft.latest = data;
-    set("서버 요약을 확인한 뒤 현재 입력을 다시 저장할 수 있습니다.");
+    set("최신 요약을 확인한 뒤 현재 입력을 다시 저장할 수 있습니다.");
     render();
   }
 
   function replaceConflict() {
-    if (!draft.latest || !confirm("서버 수정본을 지금 입력한 내용으로 바꿀까요?")) return;
+    if (!draft.latest || !confirm("최신 수정본을 지금 입력한 내용으로 바꿀까요?")) return;
     draft.base = draft.latest;
     draft.attempt = null;
     draft.conflict = false;
@@ -290,7 +290,7 @@ export function mountWeeklySummary(container, { request, applyRecord, reload, re
     };
     if (editDraft) editDraft.attempt = attempt;
     saving = true;
-    set("서버에 저장하는 중");
+    set("저장하는 중");
     render();
     try {
       const response = await request("/summary", attempt);
@@ -310,7 +310,7 @@ export function mountWeeklySummary(container, { request, applyRecord, reload, re
           set("다른 기기에서 요약을 변경했습니다. 입력한 내용은 유지했습니다.");
         } else {
           await reload();
-          set("다른 기기에서 요약을 변경했습니다. 서버 요약을 확인해 주세요.");
+          set("다른 기기에서 요약을 변경했습니다. 최신 요약을 확인해 주세요.");
         }
       } else {
         set(

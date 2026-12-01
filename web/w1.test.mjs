@@ -2074,7 +2074,7 @@ test(
       await recordPanel.getByRole("textbox", { name: "본문", exact: true }).inputValue(),
       "주간에서 바꾼 기록",
     );
-    await other.getByRole("button", { name: "서버에 저장" }).tap();
+    await other.getByRole("button", { name: "저장", exact: true }).tap();
     await recordPanel.getByText("주간에서 바꾼 기록", { exact: true }).waitFor();
     await recordPanel.getByRole("button", { name: "닫기", exact: true }).tap();
     await recordPanel.waitFor({ state: "hidden" });
@@ -2232,7 +2232,7 @@ test(
     await other.getByRole("button", { name: "데스크탑에서 다시 바꾼 기록", exact: true }).tap();
     await recordPanel.getByRole("button", { name: "기록 편집", exact: true }).tap();
     await other.getByRole("textbox", { name: "본문", exact: true }).fill("모바일에서 바꾼 기록");
-    await other.getByRole("button", { name: "서버에 저장" }).tap();
+    await other.getByRole("button", { name: "저장", exact: true }).tap();
     await recordPanel.getByText("모바일에서 바꾼 기록", { exact: true }).waitFor();
     await recordPanel.getByRole("combobox", { name: /이동할 섹션/ }).selectOption("done");
     await recordPanel.getByRole("button", { name: "이동", exact: true }).tap();
@@ -2412,7 +2412,7 @@ test(
     await editSummary.fill("충돌해도 보존할 요약");
     await summary.getByRole("status").filter({ hasText: "입력한 내용은 유지했습니다" }).waitFor();
     assert.equal(await editSummary.inputValue(), "충돌해도 보존할 요약");
-    await summary.getByRole("button", { name: "서버 수정본 확인" }).tap();
+    await summary.getByRole("button", { name: "최신 수정본 확인" }).tap();
     await summary.getByText("다른 기기에서 저장한 요약", { exact: true }).waitFor();
     other.once("dialog", (dialog) => dialog.accept());
     await summary.getByRole("button", { name: "내 수정본으로 다시 저장" }).tap();
@@ -2513,7 +2513,7 @@ test(
     await startTimeInput.fill("10:15");
     await dueDateInput.fill(fixtureDate);
     assert.equal(await recordPanel.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
-    await recordPanel.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await recordPanel.getByRole("button", { name: "저장", exact: true }).tap();
     await recordPanel.getByText("10:15", { exact: true }).waitFor();
     await recordPanel.getByText(/오늘 마감/).waitFor();
     await recordPanel.getByText("모바일에서 바꾼 기록", { exact: true }).waitFor();
@@ -2522,7 +2522,7 @@ test(
     assert.equal(await dueDateInput.inputValue(), fixtureDate);
     await recordPanel.getByRole("button", { name: "시작 시각 지우기", exact: true }).tap();
     await recordPanel.getByRole("button", { name: "마감일 지우기", exact: true }).tap();
-    await recordPanel.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await recordPanel.getByRole("button", { name: "저장", exact: true }).tap();
     await recordPanel.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     assert.equal(await recordPanel.getByText("10:15", { exact: true }).count(), 0);
     assert.equal(await recordPanel.getByText(/오늘 마감/).count(), 0);
@@ -2669,11 +2669,11 @@ test(
     const textbox = dialog.getByLabel("본문");
     await textbox.fill("웹에서 첫 기록\n웹에서 둘째 기록\n");
     await textbox.dispatchEvent("compositionstart");
-    await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await dialog.getByRole("button", { name: "저장", exact: true }).tap();
     assert.equal(await dialog.isVisible(), true);
     await textbox.dispatchEvent("compositionend");
     loseNextEntryReply();
-    await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await dialog.getByRole("button", { name: "저장", exact: true }).tap();
     await dialog.getByText(/저장 결과를 확인하지 못했습니다/).waitFor();
     assert.equal(await textbox.isEnabled(), false);
     await dialog.getByRole("button", { name: "같은 요청 다시 시도", exact: true }).tap();
@@ -2689,7 +2689,7 @@ test(
     await dialog.getByLabel("업무 색상").selectOption("c7");
     await textbox.fill("모바일 첫 항목");
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
-    await dialog.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await dialog.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     await page.getByRole("heading", { name: "모바일 새 업무", exact: true }).waitFor();
   },
@@ -3052,7 +3052,7 @@ test(
     await add.getByText("적용할 태그 분기[점검]", { exact: true }).waitFor();
     await add.getByLabel("새 업무 이름").fill("태그가 연결된 업무");
     await add.getByLabel("본문").fill("필터에서 추가한 기록");
-    await add.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await add.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     await table.getByRole("rowheader", { name: "태그가 연결된 업무", exact: true }).waitFor();
   },
@@ -3331,7 +3331,7 @@ test(
     await compactAdd.tap();
     assert.equal(await editor.getByLabel("업무", { exact: true }).inputValue(), "category-a");
     await editor.getByLabel("본문", { exact: true }).fill("이월된 업무에 처음 작성한 기록");
-    await editor.getByRole("button", { name: "서버에 저장", exact: true }).tap();
+    await editor.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
   },
@@ -4516,7 +4516,7 @@ test(
     await page.getByRole("button", { name: "진단 복사" }).tap();
     await page.getByText("연결 진단을 복사했습니다.", { exact: true }).waitFor();
     const report = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(report, /웹 서버 연결됨\n온라인 공간 목록 조회됨/);
+    assert.match(report, /웹 서비스 연결됨\n온라인 공간 목록 조회됨/);
     assert.doesNotMatch(report, /example.invalid|검증 일지|22222222|Bearer|access-/);
 
     await page.route("**/healthz", (route) => route.abort());

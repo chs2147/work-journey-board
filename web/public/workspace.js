@@ -11,6 +11,7 @@ import {
 import { mountJournalExport } from "/assets/journal-export.js";
 import { iconLabel } from "/assets/web-icons.js";
 import { toneStatus } from "/assets/status-tone.js";
+import { mountDateEcho } from "/assets/date-echo.js";
 import { rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
 import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
@@ -476,7 +477,7 @@ async function loadSnapshot(full) {
   const snapshot = { records: fromBeginning ? new Map() : keys, cursor: fromBeginning ? "0" : cursor };
   let nextHeader = active;
   if (fromBeginning) {
-    status.textContent = "서버와 동기화 중";
+    status.textContent = "동기화 중";
     setSyncState("동기화 중");
   } else status.textContent = "";
   try {
@@ -720,7 +721,7 @@ const cabinetTools = cabinetUi?.mountCabinetTools({
   recover,
   select(key, action, loaded) {
     if (!loaded) {
-      status.textContent = "서버에 저장했습니다. 새로고침으로 최신 자료를 확인해 주세요.";
+      status.textContent = "저장했습니다. 새로고침으로 최신 자료를 확인해 주세요.";
       return;
     }
     if (action === "create") {
@@ -754,9 +755,7 @@ const kanbanAdd =
         workFilter.dataset.current = "";
       }
       render();
-      status.textContent = loaded
-        ? "카드를 추가했습니다."
-        : "서버에 저장했습니다. 새로고침으로 확인해 주세요.";
+      status.textContent = loaded ? "카드를 추가했습니다." : "저장했습니다. 새로고침으로 확인해 주세요.";
       if (loaded) {
         if (visibleKanbanCards.has(result.key)) focusRecord(result.key);
         else viewRecord(result.key);
@@ -843,9 +842,7 @@ const dayMarkEditor =
     reload: reloadWorkspace,
     recover,
     saved(loaded) {
-      status.textContent = loaded
-        ? "휴가 표시를 저장했습니다."
-        : "서버에 저장했습니다. 새로고침으로 확인해 주세요.";
+      status.textContent = loaded ? "휴가 표시를 저장했습니다." : "저장했습니다. 새로고침으로 확인해 주세요.";
       dayMarkButton.focus();
     },
   });
@@ -2308,7 +2305,7 @@ async function saveKanbanMove(attempt) {
     toneStatus(
       status,
       error.message === "SPACE_LIMIT"
-        ? "서버의 저장 한도에 도달해 카드를 이동할 수 없습니다."
+        ? "온라인 저장 한도에 도달해 카드를 이동할 수 없습니다."
         : ["ENTRY_CONFLICT", "SPACE_CHANGED"].includes(error.message)
           ? "카드나 섹션이 바뀌었습니다. 새로고침 후 다시 이동해 주세요."
           : error.message === "READ_ONLY"
@@ -2482,7 +2479,7 @@ async function saveRecordState(item, action) {
         error.message === "READ_ONLY"
           ? "지금은 이 기록을 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
-            ? "서버 저장 한도에 도달했습니다."
+            ? "온라인 저장 한도에 도달했습니다."
             : "저장을 확인하지 못했습니다. 다시 시도할 수 있습니다.",
       );
     }
@@ -2787,7 +2784,7 @@ editor.addEventListener("submit", async (event) => {
   controls.forEach((control) => {
     control.disabled = true;
   });
-  editorStatus.textContent = "서버에 저장하는 중입니다.";
+  editorStatus.textContent = "저장하는 중입니다.";
   try {
     await request("/text", current.payload);
     if (draft !== current) return;
@@ -2796,7 +2793,7 @@ editor.addEventListener("submit", async (event) => {
     await load();
     if (dialog.open) heading.focus();
     else focusRecord(current.key);
-    if (!status.textContent) status.textContent = "서버에 저장됐습니다.";
+    if (!status.textContent) status.textContent = "저장됐습니다.";
   } catch (error) {
     if (draft !== current) return;
     if (error.status === 401 || error.status === 404) return recover(error);
@@ -3022,6 +3019,7 @@ addEventListener("pageshow", (event) => {
   if (dateInput) dateInput.value = dateFromAddress();
   load(true);
 });
+mountDateEcho();
 // U1·U3: 떠 있는 상자(태그·칸반 필터, 기록 상세 옮기기·정리)는 바깥을 누르거나 Esc로 닫는다
 const popoverFilters = () =>
   document.querySelectorAll(

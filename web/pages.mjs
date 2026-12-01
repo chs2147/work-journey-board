@@ -97,10 +97,10 @@ const trashIcon =
 
 function deletePanel(account = false) {
   const heading = account ? "계정 삭제" : "온라인 공간 삭제";
-  const action = account ? "계정 삭제" : "서버에서 지우기";
+  const action = account ? "계정 삭제" : "공간 삭제";
   const warning = account
     ? "계정의 모든 온라인 공간과 기록, 첨부 이미지, 로그인 정보가 삭제됩니다. 요청이 접수되면 모든 기기의 온라인 접근 권한이 회수됩니다."
-    : "이 온라인 공간의 기록과 첨부 이미지가 서버에서 삭제되며, 데스크탑의 온라인 공간 목록에서도 사라집니다.";
+    : "이 온라인 공간의 기록과 첨부 이미지가 삭제되며, 데스크탑의 온라인 공간 목록에서도 사라집니다.";
   const label = account ? "이메일 주소" : "온라인 공간 이름";
   return `<section class="delete-panel" aria-labelledby="delete-heading" hidden>
     <h2 id="delete-heading">${heading}</h2>
@@ -187,11 +187,10 @@ function quickEntryDialog() {
         <p id="quick-entry-tags" class="record-meta" hidden></p>
       </div>
       <label for="quick-entry-text">본문</label>
-      <textarea id="quick-entry-text" rows="5" required aria-describedby="quick-entry-hint"></textarea>
-      <p id="quick-entry-hint" class="record-meta">여러 줄을 입력하면 줄마다 본 항목을 추가합니다. 한 번에 최대 20개까지 저장할 수 있습니다.</p>
+      <textarea id="quick-entry-text" rows="5" required title="줄마다 본 항목 1개 · 한 번에 최대 20개"></textarea>
       <p class="status" role="status"></p>
       <div class="actions">
-        <button type="submit" class="primary">서버에 저장</button>
+        <button type="submit" class="primary">저장</button>
         <button type="button" class="quiet" id="quick-entry-refresh" hidden>업무 다시 불러오기</button>
         <button type="button" class="quiet" id="quick-entry-cancel">취소</button>
       </div>
@@ -308,7 +307,7 @@ function cabinetDialogs() {
     <form class="record-editor">
       <div id="cabinet-link-fields" class="cabinet-link-fields">
         <label>링크 주소<input name="url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="2048" required></label>
-        <label>제목<input name="title" maxlength="200" placeholder="비워두면 사이트 이름을 사용합니다"></label>
+        <label>제목<input name="title" maxlength="200" title="비워 두면 사이트 이름"></label>
       </div>
       <fieldset class="cabinet-work">
         <legend>연결할 업무</legend><div id="cabinet-link-work"></div>
@@ -324,8 +323,7 @@ function cabinetDialogs() {
   <dialog id="cabinet-order-dialog" class="record-dialog" aria-labelledby="cabinet-order-title">
     <header class="record-panel-header"><h2 id="cabinet-order-title">링크 순서</h2></header>
     <div class="record-editor">
-      <p class="record-meta">손잡이를 끌거나 위·아래로 이동해 순서를 바꿀 수 있습니다.</p>
-      <ol id="cabinet-order-list" class="workspace-settings-list category-order-list"></ol>
+      <ol id="cabinet-order-list" title="손잡이를 끌거나 위·아래 단추로 순서 변경" class="workspace-settings-list category-order-list"></ol>
       <p class="status" role="status"></p>
       <div class="actions">
         <button type="button" class="quiet" data-retry hidden>다시 시도</button>
@@ -565,7 +563,7 @@ export function pageFor(path, version, workspace, release) {
           }
           </div>
         </div>
-        <p class="status" id="journal-status" role="status">서버와 동기화 중</p>
+        <p class="status" id="journal-status" role="status">동기화 중</p>
         ${["day", "week", "notes", "cabinet", "knowledge"].includes(view) ? '<nav id="search-trail" class="search-trail" aria-label="검색 결과 이동" hidden></nav>' : ""}
         ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-move-retry" hidden>같은 이동 다시 시도</button>' : ""}
         ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
@@ -582,7 +580,7 @@ export function pageFor(path, version, workspace, release) {
             ${appearanceFields("공간 외형 설정")}
             <div class="actions">
               <button type="submit" class="primary">저장</button>
-              <button type="button" class="quiet" id="appearance-reload">서버 설정 불러오기</button>
+              <button type="button" class="quiet" id="appearance-reload">최신 설정 불러오기</button>
             </div>
             <p id="appearance-status" class="status" role="status"></p>
           </form>
@@ -618,7 +616,7 @@ export function pageFor(path, version, workspace, release) {
           </div>
           <p id="record-status" role="status"></p>
           <div class="actions">
-            <button class="primary" type="submit">서버에 저장</button>
+            <button class="primary" type="submit">저장</button>
             <button class="quiet" type="button" id="record-cancel">편집 취소</button>
           </div>
         </form>
@@ -815,9 +813,9 @@ export function pageFor(path, version, workspace, release) {
     <h2>처리 항목과 목적</h2>
     <p>등록 이메일과 계정 식별자는 로그인 및 접근 권한 확인에 사용됩니다. 약관 동의 판과 시각은 동의 내역 확인을 위해 계정에 연결됩니다. 공간 목록은 로그인한 사용자의 권한에 따라 요청합니다.</p>
     <h2>쿠키와 보유 기간</h2>
-    <p>인증 요청 쿠키는 최대 60분, 로그인 쿠키는 최대 12시간 유지됩니다. 같은 브라우저 기기를 재사용하기 위한 식별 쿠키는 최대 365일 유지됩니다. 인증 토큰은 서버에서 암호화하여 보관합니다. DEV 동의 이력은 최대 365일 보관합니다.</p>
+    <p>인증 요청 쿠키는 최대 60분, 로그인 쿠키는 최대 12시간 유지됩니다. 같은 브라우저 기기를 재사용하기 위한 식별 쿠키는 최대 365일 유지됩니다. 인증 토큰은 암호화하여 보관합니다. DEV 동의 이력은 최대 365일 보관합니다.</p>
     <h2>서비스 제공과 이용자 권리</h2>
-    <p>Supabase의 DEV 인증 및 게이트웨이를 사용합니다. 웹 화면과 API는 Vercel에서 제공하며 웹 세션은 Supabase에 저장합니다. 계정 삭제를 요청하면 로그인 접근 권한이 회수되고 서버에서 데이터 정리가 진행됩니다. 계정과 개인정보 관련 문의는 운영자에게 전달해 주세요.</p>`,
+    <p>Supabase의 DEV 인증 및 게이트웨이를 사용합니다. 웹 화면과 API는 Vercel에서 제공하며 웹 세션은 Supabase에 저장합니다. 계정 삭제를 요청하면 로그인 접근 권한이 회수되고 데이터 정리가 진행됩니다. 계정과 개인정보 관련 문의는 운영자에게 전달해 주세요.</p>`,
     );
 
   return null;
@@ -853,7 +851,7 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
       <section aria-labelledby="web-diagnostics-title" class="web-settings-section">
         <h2 id="web-diagnostics-title">연결 진단</h2>
         <dl class="web-diagnostic-results">
-          <div><dt>웹 서버</dt><dd id="web-server">확인 전</dd></div>
+          <div><dt>웹 서비스</dt><dd id="web-server">확인 전</dd></div>
           <div><dt>온라인 공간 목록</dt><dd id="web-account">확인 전</dd></div>
           <div><dt>마지막 공간 동기화</dt><dd id="web-sync">확인 전</dd></div>
         </dl>
@@ -920,7 +918,8 @@ function helpPage(layout) {
         <h2>업무 기록 추가</h2>
         <ol>
           <li><strong>오늘</strong>이나 <strong>주간</strong>에서 날짜를 선택하고 <strong>기록 추가</strong>를 누릅니다.</li>
-          <li>업무와 내용을 입력한 뒤 저장합니다. 기록을 누르면 상세에서 편집과 상태 변경을 할 수 있습니다.</li>
+          <li>업무와 내용을 입력한 뒤 저장합니다. 본문을 여러 줄로 쓰면 줄마다 본 항목으로 추가되며, 한 번에 20개까지 저장할 수 있습니다.</li>
+          <li>기록을 누르면 상세에서 [기록 편집]·[완료]·중요 표시를 하고, [옮기기·정리]에서 기록 정리·일괄 상태 변경·다른 날짜로 옮기기·날짜 지정 복제를 엽니다.</li>
         </ol>
         <details class="web-help-example">
           <summary>기록 입력 예시</summary>
@@ -941,6 +940,7 @@ function helpPage(layout) {
       <section class="web-settings-section" id="materials">
         <h2>메모·자료·연결 찾기</h2>
         <p><strong>더 보기</strong>에서 주간 메모, Cabi.NET, Universe를 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
+        <p>Cabi.NET에서 링크를 등록할 때 제목을 비워 두면 사이트 이름을 씁니다. [링크 순서]에서는 손잡이를 끌거나 위·아래 단추로 순서를 바꿉니다.</p>
       </section>
       <section class="web-settings-section" id="settings">
         <h2>웹 설정과 도움 받기</h2>
