@@ -2696,6 +2696,69 @@ test(
 );
 
 test(
+  "Chromium shows week record handles on mouse hover and keyboard focus and keeps weekend columns narrow",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const key = "89".repeat(32);
+    const periods = lifecycleRecords.filter(({ value }) =>
+      ["category-a", "category-b"].includes(value.category_id),
+    );
+    const { origin } = await fixture(t, {
+      weeklyLayout: true,
+      entryStructureEnabled: true,
+      entryBoardToolsEnabled: true,
+      additionalBoardRecords: [
+        ...periods,
+        {
+          table: "entry_item",
+          key,
+          value: {
+            ...entryFixture,
+            id: "마우스 손잡이 항목",
+            seq: 2,
+            text: "마우스 손잡이 항목",
+            flagged: 0,
+          },
+        },
+      ],
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).click();
+    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
+    const opacity = (locator) => locator.evaluate((el) => getComputedStyle(el).opacity);
+    const grip = page.getByRole("button", { name: "마우스 손잡이 항목 이동 손잡이" });
+    const add = page.getByRole("button", { name: `프로젝트 ${fixtureDate} 기록 추가`, exact: true });
+    await grip.waitFor();
+    await page.mouse.move(0, 0);
+    assert.equal(await opacity(grip), "0");
+    assert.equal(await opacity(add), "0");
+    await page.locator("[data-board-row]").filter({ hasText: "마우스 손잡이 항목" }).hover();
+    assert.equal(await opacity(grip), "1");
+    assert.equal(await opacity(add), "1");
+    await page.mouse.move(0, 0);
+    await add.focus();
+    assert.equal(await opacity(add), "1");
+    await grip.focus();
+    assert.equal(await opacity(grip), "1");
+
+    const widths = await page
+      .locator(".week-grid thead th")
+      .evaluateAll((cells) => cells.map((cell) => [cell.dataset.weekNarrow !== undefined, cell.offsetWidth]));
+    const weekday = widths[1][1];
+    for (const [narrow, width] of widths.slice(1)) if (narrow) assert.ok(width < weekday * 0.75);
+    assert.ok(widths.some(([narrow]) => narrow));
+  },
+);
+
+test(
   "Chromium uses responsive important groups and record status actions",
   { skip: !process.env.WJB_TEST_CHROMIUM },
   async (t) => {
@@ -2772,6 +2835,7 @@ test(
     await page.goto(origin + `/app/${spaceId}/day?date=${fixtureDate}`);
     await page.getByRole("button", { name: /데스크탑 최신 기록/ }).tap();
     const detail = page.getByRole("dialog", { name: "기록 상세" });
+    await detail.locator(".record-more > summary").tap();
     await detail.getByRole("button", { name: "다른 날짜로 옮기기", exact: true }).tap();
     const transfer = page.locator("#entry-transfer");
     const date = transfer.getByLabel("대상 날짜");
@@ -2794,6 +2858,7 @@ test(
     await transfer.getByRole("button", { name: "옮기기", exact: true }).tap();
     await page.waitForURL(`**/day?date=${otherFixtureDate}&record=${itemKey}`);
     await detail.getByText("다른 기기의 최신 기록", { exact: true }).waitFor();
+    await detail.locator(".record-more > summary").tap();
     await detail.getByRole("button", { name: "날짜 지정 복제", exact: true }).tap();
     assert.equal(await date.inputValue(), otherFixtureDate);
     loseNextTransferReply();
@@ -3316,6 +3381,7 @@ test(
     await link.waitFor();
     assert.equal(await link.getAttribute("href"), "https://example.invalid/guide");
     assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+    await preview.locator(".record-more > summary").tap();
     await preview.getByRole("button", { name: "기록 정리", exact: true }).tap();
     const modal = page.getByRole("dialog", { name: "기록 정리", exact: true });
     const rows = modal.locator("[data-structure-row]");
@@ -3355,6 +3421,7 @@ test(
     await modal.getByRole("button", { name: "옮기기", exact: true }).tap();
     await preview.getByText(`운영 · ${fixtureDate}`, { exact: true }).waitFor();
 
+    await preview.locator(".record-more > summary").tap();
     await preview.getByRole("button", { name: "기록 정리", exact: true }).tap();
     await modal.getByRole("button", { name: "삭제", exact: true }).tap();
     await modal.getByText(/본 항목과 세부 항목 1개를 삭제합니다/).waitFor();
@@ -3443,6 +3510,7 @@ test(
     await page.setViewportSize({ width: 320, height: 844 });
     await movedRecord(parent).tap();
     const preview = page.locator("#record-preview");
+    await preview.locator(".record-more > summary").tap();
     await preview.getByRole("button", { name: "일괄 상태 변경", exact: true }).tap();
     const dialog = page.getByRole("dialog", { name: "일괄 상태 변경" });
     const confirmation = dialog.locator("#entry-bulk-confirm");

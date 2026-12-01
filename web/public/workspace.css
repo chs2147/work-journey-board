@@ -2901,3 +2901,137 @@
 .journal .kanban-tabs::-webkit-scrollbar {
   display: none;
 }
+
+/* ===== U3 기록 밀도(docs/web-ux-review-phase1.md 4·5·6) ===== */
+
+/* 4. 줄마다 붙는 손잡이·칸 ＋: 마우스가 있는 넓은 화면은 올리거나 초점이 갈 때만, 글 폭을 차지하지 않게 */
+.journal .board-entry-grip.quiet {
+  width: var(--web-control-h);
+}
+@media (hover: hover) and (pointer: fine) {
+  .journal .board-entry-row {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .journal .board-entry-grip.quiet {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 24px;
+    min-height: 0;
+    height: 28px;
+    border-color: var(--line-strong);
+    background: var(--surface-card);
+    opacity: 0;
+  }
+  .journal :is(.board-entry-row:hover, .board-entry-row:focus-within) .board-entry-grip,
+  .journal [data-board-dragging] .board-entry-grip {
+    opacity: 1;
+  }
+  .journal .cell-add-entry.quiet {
+    min-height: 24px;
+    margin-block: var(--sp-1);
+    padding-block: 0;
+    opacity: 0;
+  }
+  .journal
+    :is(td:hover, td:focus-within, .week-work-list > *:hover, .week-work-list > *:focus-within)
+    .cell-add-entry {
+    opacity: 1;
+  }
+}
+
+/* 5. 주간 격자 열 폭: 업무 열은 좁게, 기록 없는 주말 열(오늘·고른 날 제외)은 더 좁게 — 남는 폭은 평일 열로 */
+.journal .week-grid thead th:first-child {
+  width: clamp(104px, 9vw, 148px);
+}
+.journal .week-grid thead th[data-week-narrow] {
+  width: clamp(60px, 5.5vw, 88px);
+}
+.journal .week-grid thead th[data-week-narrow] .week-day {
+  padding-inline: var(--sp-2);
+}
+
+/* 6. 기록 상세 작업: 주 = [기록 편집] [완료], 중요 표시는 텍스트, 옮기기·정리는 펼침 메뉴 */
+.journal .record-panel-actions {
+  align-items: center;
+  gap: var(--sp-2);
+}
+.journal .record-panel-actions .record-state-complete {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: var(--fw-bold);
+}
+.journal .record-panel-actions .record-state-complete::before {
+  content: "✓";
+  content: "✓" / "";
+  margin-right: var(--sp-1);
+}
+.journal .record-panel-actions :is(.record-state-mark-important, .record-state-clear-important) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+.journal .record-panel-actions .record-state-mark-important::before {
+  content: "☆";
+  content: "☆" / "";
+  margin-right: var(--sp-1);
+}
+.journal .record-panel-actions .record-state-clear-important::before {
+  content: "★";
+  content: "★" / "";
+  margin-right: var(--sp-1);
+  color: var(--accent);
+}
+.journal .record-more {
+  flex: none;
+}
+.journal .record-more[open] {
+  flex-basis: 100%;
+}
+.journal .record-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--web-control-h);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-1);
+  cursor: pointer;
+  list-style: none;
+}
+.journal .record-more > summary::-webkit-details-marker {
+  display: none;
+}
+.journal .record-more > summary::after {
+  content: "▾";
+  content: "▾" / "";
+  color: var(--text-3);
+}
+.journal .record-more[open] > summary::after {
+  content: "▴";
+  content: "▴" / "";
+}
+.journal .record-more > summary:hover {
+  background: var(--btn-bg);
+}
+.journal .record-more-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+}
+.journal .record-more-list .record-more-item {
+  justify-content: flex-start;
+  border-color: transparent;
+  background: transparent;
+  text-align: start;
+}
+.journal .record-more-list .record-more-item:hover:not(:disabled) {
+  background: var(--btn-bg);
+}

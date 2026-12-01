@@ -1229,10 +1229,15 @@ function renderWeekGrid(week, groups, memos, writable, marks) {
   const corner = element("th", "업무");
   corner.scope = "col";
   head.append(corner);
+  const recordedDays = new Set();
+  for (const { dates } of groups) for (const [date, items] of dates) if (items.length) recordedDays.add(date);
+  for (const date of week) if (memos.get(date)) recordedDays.add(date);
   for (const [index, date] of week.entries()) {
     const cell = element("th");
     cell.scope = "col";
     cell.className = weekDayClass(date, index);
+    // U3: 기록 없는 주말(오늘·고른 날 제외) 열은 좁게
+    if (cell.className === "week-is-weekend" && !recordedDays.has(date)) cell.dataset.weekNarrow = "";
     cell.append(weekDayButton(date, index, marks.get(date)));
     head.append(cell);
   }
@@ -2341,20 +2346,36 @@ function closePanel() {
   preview.hidden = true;
 }
 
+/* U3: 옮기기·정리 작업은 펼침 메뉴로 묶는다(주 작업 = 기록 편집·완료) */
+function recordMoreMenu(buttons) {
+  const menu = element("details", "", "record-more");
+  const summary = element("summary", "옮기기·정리");
+  const list = element("div", "", "web-popover record-more-list");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "옮기기·정리");
+  for (const button of buttons) {
+    button.classList.add("record-more-item");
+    button.addEventListener("click", () => menu.removeAttribute("open"));
+  }
+  list.append(...buttons);
+  menu.append(summary, list);
+  return menu;
+}
+
 function recordStateButtons(item) {
   const { value } = item;
   const done = !value.flagged && Boolean(value.flag_done_at);
   const actions = done
     ? [["reopen", "완료 취소"]]
     : [
+        ["complete", "완료"],
         [
           value.flagged ? "clear-important" : "mark-important",
           value.flagged ? "중요 표시 해제" : "중요로 표시",
         ],
-        ["complete", "완료"],
       ];
   return actions.map(([action, label]) => {
-    const button = element("button", label, "quiet");
+    const button = element("button", label, `quiet record-state-${action}`);
     button.type = "button";
     button.addEventListener("click", () => saveRecordState(item, action));
     return button;
@@ -2460,13 +2481,14 @@ function renderRecordPanel(categories, query) {
     edit.type = "button";
     edit.addEventListener("click", () => openEditor(item, category.name));
     actions.append(edit, ...recordStateButtons(item));
+    const more = [];
     if (entryStructure && active.canOrganizeEntries && syncHead !== undefined) {
       const organize = element("button", "기록 정리", "quiet");
       organize.type = "button";
       organize.addEventListener("click", () => {
         if (!changingStatus && !draft && !loading) entryStructure.open(item.key);
       });
-      actions.append(organize);
+      more.push(organize);
     }
     if (entryBulk && (active.canUseBoardTools || active.canManageKanban) && syncHead !== undefined) {
       const bulk = element("button", "일괄 상태 변경", "quiet");
@@ -2474,7 +2496,7 @@ function renderRecordPanel(categories, query) {
       bulk.addEventListener("click", () => {
         if (!changingStatus && !draft && !loading) entryBulk.open(item.key);
       });
-      actions.append(bulk);
+      more.push(bulk);
     }
     if (entryTransfer && active.canTransferEntries && syncHead !== undefined) {
       for (const [mode, label] of [
@@ -2486,9 +2508,10 @@ function renderRecordPanel(categories, query) {
         button.addEventListener("click", () => {
           if (!changingStatus && !draft && !loading) entryTransfer.open(item.key, mode);
         });
-        actions.append(button);
+        more.push(button);
       }
     }
+    if (more.length) actions.append(recordMoreMenu(more));
     const destinations = destinationsByRecord.get(item.key);
     if (destinations?.length) actions.append(moveControls(item, destinations));
   }
@@ -2952,9 +2975,11 @@ addEventListener("pageshow", (event) => {
   if (dateInput) dateInput.value = dateFromAddress();
   load(true);
 });
-// U1: 도구 줄의 떠 있는 필터 상자(태그·칸반)는 바깥을 누르거나 Esc로 닫는다
+// U1·U3: 떠 있는 상자(태그·칸반 필터, 기록 상세 옮기기·정리)는 바깥을 누르거나 Esc로 닫는다
 const popoverFilters = () =>
-  document.querySelectorAll(".journal-tools details.journal-tag-filter[open]:has(> .web-popover)");
+  document.querySelectorAll(
+    ".journal-tools details.journal-tag-filter[open]:has(> .web-popover), details.record-more[open]",
+  );
 document.addEventListener("pointerdown", (event) => {
   for (const details of popoverFilters()) if (!details.contains(event.target)) details.open = false;
 });
