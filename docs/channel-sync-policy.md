@@ -56,6 +56,20 @@ Work Journey Board는 데스크탑(Windows·macOS)과 웹, 두 채널로 제공�
 - 공유 규칙은 한 곳에만 둡니다. 웹에 같은 규칙을 다시 구현하지 않고 `src/domain`·`src/export`를 가져다 씁니다. 웹에서 새 규칙이 필요하면 먼저 `src/domain`에 순수 함수로 넣고 두 채널이 함께 씁니다(CLAUDE.md 4-4 단일 출처).
 - 공유 파일에는 UI·저장소·플랫폼 의존을 넣지 않습니다(웹 빌드가 esbuild로 직접 묶음).
 
+## 5-1. UX/UI 개선은 채널별 디자인 리소스만 (2026-12-01 사용자 지시)
+
+웹 또는 데스크탑의 UX/UI를 개선할 때는 그 채널의 디자인 리소스만 고치고, 다른 채널 화면이 바뀌지 않게 합니다.
+
+| 채널 | 고칠 수 있는 디자인 리소스 |
+| --- | --- |
+| 웹 | `web/public/web-design.css`(웹 디자인 레이어), `web/public/*.css`·`*.js`, `web/pages.mjs` |
+| 데스크탑 | `src/ui/**`(화면 컴포넌트·CSS 모듈), `src/shared/tokens.css`의 데스크탑 값(아래 D7 참고) |
+| 공통(두 채널 함께 확인) | 업무 색 `src/shared/category-colors.json`·`palette.ts`, 공간 아이콘 `src/ui/common/workspaceIcons.tsx`·`WorkspaceMark.module.css`, 칸반 섹션 아이콘 `src/shared/sectionIcons.ts`, 글꼴, `src/shared/strings.ts` — 데이터 의미(색·아이콘 키)나 브랜드에 해당하므로 바꾸면 C로 분류 |
+
+- 웹 개선은 `node scripts/channel-report.mjs <기준> --web-only`가 통과해야 합니다(공유·데스크탑·서버 변경 0).
+- 데스크탑 개선은 같은 보고에서 웹 전용 변경이 0이어야 하고, 공유 목록(웹 빌드가 만든 `desktop-inputs.json`)에 든 파일을 바꾸면 웹 화면도 확인합니다.
+- **D7(결정 대기)**: 지금 웹은 데스크탑 토큰(`tokens.css`)을 실시간으로 계승하므로, 데스크탑에서 토큰 값을 바꾸면 웹 화면도 바뀝니다. 완전한 상호 분리를 위해 추천안은 웹이 데스크탑 토큰을 **고정 사본으로 계승**하고(웹 레이어 앞에 사본을 두고, 데스크탑 변경은 웹 작업으로 따로 가져옴, 차이는 보고 도구가 표시), 대안은 실시간 계승을 유지하고 데스크탑 토큰 변경 때 웹 화면을 함께 확인하는 것입니다.
+
 ## 6. 반영 전 점검표
 
 판올림·배포 전에 분류별로 확인합니다.
