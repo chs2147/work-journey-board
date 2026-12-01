@@ -2,18 +2,20 @@
 
 2026-12-01 · `web-service-v1` · 데스크탑 `1.55.2 Open Beta` · 채널 정책 [channel-sync-policy.md](channel-sync-policy.md)
 
-웹은 데스크탑 디자인(시그니처·라이트·다크 토큰, 업무 색, 글꼴, 공간 아이콘)을 계승합니다. 웹에서만 다르게 할 디자인과 배치는 `web/` 안의 레이어에서 바꾸고, 데스크탑 파일은 고치지 않습니다. 데스크탑은 `web/`의 어떤 파일도 불러오지 않으므로 이 규칙을 지키면 웹 디자인·배치 변경이 데스크탑에 닿지 않습니다.
+웹은 데스크탑 디자인(시그니처·라이트·다크 토큰 — 고정 사본, 업무 색, 글꼴, 공간 아이콘)을 계승합니다. 웹에서만 다르게 할 디자인과 배치는 `web/` 안의 레이어에서 바꾸고, 데스크탑 파일은 고치지 않습니다. 데스크탑은 `web/`의 어떤 파일도 불러오지 않으므로 이 규칙을 지키면 웹 디자인·배치 변경이 데스크탑에 닿지 않습니다.
 
 ## 1. 불러오는 순서
 
 | 순서 | 주소 | 원본 | 소유 |
 | --- | --- | --- | --- |
-| 1 | `/assets/workspace-theme.css` | `src/shared/tokens.css` | 데스크탑(읽기 전용 계승) |
+| 1 | `/assets/workspace-theme.css` | `web/public/desktop-tokens.css` = `src/shared/tokens.css`의 **고정 사본**(D7) | 데스크탑 계승(사본은 직접 고치지 않음) |
 | 2 | `/assets/workspace-palette.css` | `src/shared/category-colors.json` | 데스크탑(읽기 전용 계승) |
 | 3 | `/assets/web-design.css` | `web/public/web-design.css` | **웹 디자인 레이어** |
 | 4 | `/assets/workspace.css` 등 | `web/public/*.css` | 웹 화면 |
 
 순서는 `web/pages.mjs`가 고정하고 `web/design-boundary.test.mjs`가 검사합니다.
+
+**데스크탑 토큰 고정 사본(D7, 2026-12-01 확정)**: 웹은 `src/shared/tokens.css`를 직접 읽지 않고 사본 `web/public/desktop-tokens.css`를 씁니다. 사본 맨 위 줄에 원본의 SHA-256이 있어, `node scripts/web-tokens.mjs status`와 `scripts/channel-report.mjs`가 데스크탑 토큰이 바뀌었는지 알려 줍니다. 데스크탑의 디자인 변경을 웹에 들일 때만 웹 작업으로 `node scripts/web-tokens.mjs pull`을 실행하고 웹 화면을 확인한 뒤 커밋합니다. 그래서 데스크탑 UX/UI 개선이 웹 화면을 바꾸지 않고, 웹 개선도 데스크탑을 바꾸지 않습니다.
 
 ## 2. 레이어에서 하는 일
 
@@ -28,7 +30,7 @@
 
 | 점검 | 데스크탑 영향이 생기는 경우 | 웹에서 할 일 |
 | --- | --- | --- |
-| 공통 요소 규칙 | `tokens.css`의 `*`·`html`·`body`·`button` 기본 규칙을 고치면 데스크탑 화면 전체가 바뀜 | 웹 레이어·웹 CSS에서 덮어씀 |
+| 공통 요소 규칙 | 토큰 파일의 `*`·`html`·`body`·`button` 기본 규칙을 바꾸고 싶을 때 `src/shared/tokens.css`를 고치면 데스크탑 화면이 바뀜(웹은 사본이라 그대로) | 웹 레이어·웹 CSS에서 덮어씀 |
 | 공간 아이콘 | `src/ui/common/workspaceIcons.tsx`·`WorkspaceMark.module.css`를 고치면 데스크탑 아이콘이 바뀜 | 크기·배치는 웹 CSS에서 조정 |
 | 문구 | `src/shared/strings.ts`를 고치면 데스크탑 문구가 바뀜 | 웹 문구는 `web/pages.mjs`·`web/public/*.js`에 둠 |
 | 저장되는 배치 값 | 공간에 저장되는 값(업무 순서, 칸반 섹션 순서·아이콘, 태그 순서)의 의미를 바꾸거나, 데스크탑 전용 배치 값(칸반 자유 배치 좌표, 메모 캔버스 상자 위치·크기)을 덮어쓰면 데스크탑 화면이 바뀜 → 서버 계약(S) | 웹 전용 배치 상태(카드 직접 순서, 섹션 기간, 필터, 마지막 화면)는 브라우저에만 저장. 모르는 필드는 원래 값 그대로 왕복 |

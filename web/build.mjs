@@ -20,6 +20,7 @@ const runtimeFiles = [
   "public/style.css",
   "public/workspace.css",
   "public/web-design.css",
+  "public/desktop-tokens.css",
   "workspace.mjs",
   "universe-records.mjs",
   "public/universe.js",
@@ -138,7 +139,7 @@ copyFileSync(
 copy(excel, "web/" + excel);
 for (const file of runtimeFiles) copy(file, "web/" + file);
 for (const file of ["icon.svg", "wordmark.svg"]) copy("../site/" + file, "site/" + file);
-for (const file of ["tokens.css", "category-colors.json", "fonts/GowunDodum-Regular.woff2"])
+for (const file of ["category-colors.json", "fonts/GowunDodum-Regular.woff2"])
   copy("../src/shared/" + file, "src/shared/" + file);
 for (const file of ["GowunDodum-OFL-1.1.txt", "FluentEmoji-MIT.txt"])
   copy("../public/licenses/" + file, "public/licenses/" + file);
@@ -150,12 +151,8 @@ cpSync(new URL("./node_modules/postgres/", import.meta.url), new URL("web/node_m
   recursive: true,
 });
 
-// 런타임에 직접 읽는 공유 파일(번들·복사 밖): server.mjs의 업무 색 JSON·데스크탑 토큰, workspace.mjs·upstream.mjs의 poc 모듈
-for (const path of [
-  "src/shared/category-colors.json",
-  "src/shared/tokens.css",
-  "poc/v2-migration/kanban-command.mjs",
-])
+// 런타임에 직접 읽는 공유 파일(번들·복사 밖): server.mjs의 업무 색 JSON, workspace.mjs·upstream.mjs의 poc 모듈
+for (const path of ["src/shared/category-colors.json", "poc/v2-migration/kanban-command.mjs"])
   sharedInputs.add(path);
 writeFileSync(
   new URL(".vercel/generated/desktop-inputs.json", import.meta.url),

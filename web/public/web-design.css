@@ -2,13 +2,13 @@
  * Work Journey Board 웹 디자인 레이어 — 정본 docs/web-design-layer.md
  *
  * 불러오는 순서(web/pages.mjs가 고정, web/design-boundary.test.mjs가 검사):
- *   1. /assets/workspace-theme.css   = src/shared/tokens.css   데스크탑 디자인 토큰(읽기 전용, 계승)
+ *   1. /assets/workspace-theme.css   = public/desktop-tokens.css   데스크탑 디자인 토큰의 고정 사본(계승, 직접 고치지 않음)
  *   2. /assets/workspace-palette.css = 업무 색 c1~c8(src/shared/category-colors.json)
  *   3. /assets/web-design.css        = 이 파일. 웹에서만 다르게 할 값
  *   4. /assets/workspace.css 등      = 웹 화면 CSS
  *
  * 규칙
- * - 데스크탑 토큰은 이 파일에서 같은 이름으로 다시 정의해 웹에서만 바꾼다. src/shared/tokens.css는 고치지 않는다.
+ * - 데스크탑 토큰은 이 파일에서 같은 이름으로 다시 정의해 웹에서만 바꾼다. 데스크탑 토큰 변경은 node scripts/web-tokens.mjs pull로만 들인다.
  * - 데스크탑 토큰은 테마마다 :root[data-theme="…"]로 정의돼 있다. 모든 테마에서 바꾸려면 아래 2절처럼
  *   :root[data-theme]로(명시도가 같고 나중에 불러오므로 이긴다), 한 테마만 바꾸려면 그 테마 선택자로 쓴다.
  * - 웹에만 있는 값(배치·터치 크기 등)은 --web- 접두어로 3절에 둔다.

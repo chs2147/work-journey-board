@@ -65,7 +65,7 @@ const assets = new Map(
     ["/assets/tag-management.js", ["text/javascript; charset=utf-8", "./public/tag-management.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
-    ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "../src/shared/tokens.css"]],
+    ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "./public/desktop-tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
     [
       "/assets/fluent-emoji-license.txt",

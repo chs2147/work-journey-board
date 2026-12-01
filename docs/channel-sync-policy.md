@@ -10,7 +10,7 @@ Work Journey Board는 데스크탑(Windows·macOS)과 웹, 두 채널로 제공�
 | --- | --- | --- |
 | 도메인 규칙 | `src/domain/` — `week`·`items`·`categories`·`tags`·`kanban`·`important`·`dayMark`·`holidaysKr`·`aggregate`·`search`·`note`·`links`·`knowledgeCard`·`workspace` | **두 채널**(웹 빌드가 직접 묶음) |
 | 내보내기 | `src/export/excel`·`journalMarkdown`·`filterWeeks`·`filename` | **두 채널** |
-| 디자인·문구 자산 | `src/shared/tokens.css`·`theme`·`palette`·`category-colors.json`·`sectionIcons`·`strings`, 글꼴·라이선스 | **두 채널** |
+| 디자인·문구 자산 | `theme`·`palette`·`category-colors.json`·`sectionIcons`·`strings`, 글꼴·라이선스 | **두 채널** |
 | 동기화·서버 명령 | `poc/v2-sync/hash-core.mjs`, `poc/v2-migration/*-command.mjs`·`sync-rpc.mjs`, `poc/v2-cloud/cloud-environment.mjs`, `src/data/migrations/` | **두 채널 + 서버** |
 | 서버 SQL | `poc/v2-migration/postgres/`, `web/supabase/migrations/` | 서버(두 채널이 호출) |
 | 데스크탑 화면·플랫폼 | `src/ui/`, `src/platform/`, `src-tauri/` | 데스크탑 |
@@ -63,12 +63,12 @@ Work Journey Board는 데스크탑(Windows·macOS)과 웹, 두 채널로 제공�
 | 채널 | 고칠 수 있는 디자인 리소스 |
 | --- | --- |
 | 웹 | `web/public/web-design.css`(웹 디자인 레이어), `web/public/*.css`·`*.js`, `web/pages.mjs` |
-| 데스크탑 | `src/ui/**`(화면 컴포넌트·CSS 모듈), `src/shared/tokens.css`의 데스크탑 값(아래 D7 참고) |
+| 데스크탑 | `src/ui/**`(화면 컴포넌트·CSS 모듈), `src/shared/tokens.css`(웹은 고정 사본이라 바뀌지 않음, D7) |
 | 공통(두 채널 함께 확인) | 업무 색 `src/shared/category-colors.json`·`palette.ts`, 공간 아이콘 `src/ui/common/workspaceIcons.tsx`·`WorkspaceMark.module.css`, 칸반 섹션 아이콘 `src/shared/sectionIcons.ts`, 글꼴, `src/shared/strings.ts` — 데이터 의미(색·아이콘 키)나 브랜드에 해당하므로 바꾸면 C로 분류 |
 
 - 웹 개선은 `node scripts/channel-report.mjs <기준> --web-only`가 통과해야 합니다(공유·데스크탑·서버 변경 0).
 - 데스크탑 개선은 같은 보고에서 웹 전용 변경이 0이어야 하고, 공유 목록(웹 빌드가 만든 `desktop-inputs.json`)에 든 파일을 바꾸면 웹 화면도 확인합니다.
-- **D7(결정 대기)**: 지금 웹은 데스크탑 토큰(`tokens.css`)을 실시간으로 계승하므로, 데스크탑에서 토큰 값을 바꾸면 웹 화면도 바뀝니다. 완전한 상호 분리를 위해 추천안은 웹이 데스크탑 토큰을 **고정 사본으로 계승**하고(웹 레이어 앞에 사본을 두고, 데스크탑 변경은 웹 작업으로 따로 가져옴, 차이는 보고 도구가 표시), 대안은 실시간 계승을 유지하고 데스크탑 토큰 변경 때 웹 화면을 함께 확인하는 것입니다.
+- **D7(2026-12-01 확정 — 고정 사본)**: 웹은 데스크탑 토큰을 고정 사본 `web/public/desktop-tokens.css`로 계승합니다(맨 위 줄에 원본 SHA-256). 데스크탑에서 `tokens.css`를 바꿔도 웹 화면은 그대로이고, `scripts/channel-report.mjs`·`node scripts/web-tokens.mjs status`가 차이를 보고합니다. 데스크탑 변경을 웹에 들이려면 웹 작업(W)으로 `node scripts/web-tokens.mjs pull` → 웹 화면 확인 → 커밋합니다.
 
 ## 6. 반영 전 점검표
 

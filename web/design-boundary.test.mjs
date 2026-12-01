@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { classify, desktopImpact } from "../scripts/channel-report.mjs";
+import { classify, desktopImpact, webImpact } from "../scripts/channel-report.mjs";
 
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
@@ -36,7 +36,7 @@ test("web pages load desktop tokens first, then the web layer, then web screens"
   );
 });
 
-test("the web layer is served from web/ and the desktop tokens stay a read-only source", () => {
+test("the web layer and the fixed desktop-token copy are served from web/", () => {
   const server = read("web/server.mjs");
   assert.match(
     server,
@@ -44,7 +44,16 @@ test("the web layer is served from web/ and the desktop tokens stay a read-only 
   );
   assert.match(
     server,
-    /"\/assets\/workspace-theme\.css", \["text\/css; charset=utf-8", "\.\.\/src\/shared\/tokens\.css"\]/,
+    /"\/assets\/workspace-theme\.css", \["text\/css; charset=utf-8", "\.\/public\/desktop-tokens\.css"\]/,
+  );
+  assert.doesNotMatch(
+    server,
+    /src\/shared\/tokens\.css/,
+    "desktop tokens reach the web only through the copy",
+  );
+  assert.match(
+    read("web/public/desktop-tokens.css"),
+    /^\/\* desktop-tokens source=src\/shared\/tokens\.css sha256=[0-9a-f]{64} \*\/\n/,
   );
   for (const file of ["web/build.mjs", "web/server.mjs"]) {
     assert.doesNotMatch(
@@ -70,8 +79,8 @@ test("desktop code, styles and shell never load anything from web/", () => {
 
 test("the build manifest lists the desktop files the web consumes and nothing from web/", () => {
   const inputs = JSON.parse(read("web/.vercel/generated/desktop-inputs.json"));
+  assert.ok(!inputs.includes("src/shared/tokens.css"), "desktop token edits do not reach the web build");
   for (const path of [
-    "src/shared/tokens.css",
     "src/shared/theme.ts",
     "src/shared/palette.ts",
     "src/domain/week.ts",
@@ -89,6 +98,7 @@ test("channel report separates web-only work from changes that reach the desktop
     shared,
   );
   assert.equal(desktopImpact(webOnly), false);
+  assert.equal(webImpact(classify(["src/ui/board/Board.tsx", "src/shared/tokens.css"], new Set())), false);
   assert.deepEqual(webOnly.web, ["web/public/web-design.css", "web/pages.mjs"]);
   const mixed = classify(
     [

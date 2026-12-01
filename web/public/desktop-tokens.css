@@ -1,0 +1,415 @@
+/* desktop-tokens source=src/shared/tokens.css sha256=969257c77fdf1095473957997f6c7d6c7c90446d19604118ba989c941fb3bcea */
+/* 웹이 계승하는 데스크탑 디자인 토큰 고정 사본 — 직접 고치지 말고 web-design.css에서 덮어쓴다. 갱신: node scripts/web-tokens.mjs pull */
+/* 디자인 토큰 — 화면은 여기 정의된 값만 쓴다(일회성 값 금지, 공통 규칙 6절).
+   업무 색 --cat-cN 의 실제 값은 shared/palette.ts가 주입한 --cat-cN-light/-dark 에서 고른다.
+   다크 = <html data-theme="dark">(shared/theme.ts·public/theme-early.js가 시스템/라이트/다크 설정으로 정함, improve-1027v5-spec 4-3).
+   시그니처 = <html data-theme="signature">(docs/renewal/design-style-spec.md Warm Beige + 고운돋움, design-renewal-v1). */
+:root {
+  /* DEV 검증판(비공식 판) 타이틀 영역 — docs/release-channel-spec.md 5절. 정식판에서는 쓰이지 않는다 */
+  --dev-accent: #c2410c;
+  --dev-on-accent: #ffffff;
+  --dev-band: #fdebd8;
+  --dev-band-text: #7c2d12;
+  /* 칸반 섹션 색(improve-v21-spec 2절, 2026-11-12 사용자 지시): 업무 색과 섞이지 않게 무채색 두 가지만 —
+     TODO·사용자 섹션 = 같은 연한 회색, DONE = 진한 회색(채도 0) */
+  --kanban-section: #a3a3a3;
+  --kanban-done: #3d3d3d;
+  color-scheme: light;
+  --font-sans: "Pretendard Variable", "Malgun Gothic", "맑은 고딕", "Segoe UI", system-ui, sans-serif;
+  --font-mono: Consolas, "Malgun Gothic", monospace;
+
+  /* 글자 크기 단계 */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 19px;
+  --fw-regular: 400;
+  --fw-bold: 700;
+
+  /* 간격·모서리 */
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 16px;
+  --sp-6: 24px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* 색 — 라이트 */
+  --surface-page: #faf9f5;
+  --surface-card: #ffffff;
+  --surface-sub: #f1efe8;
+  --surface-focus: #f4f9fe;
+  --line: #d3d1c7;
+  --timeline-divider: var(--line);
+  --line-strong: #b4b2a9;
+  --text-1: #2c2c2a;
+  --text-2: #5f5e5a;
+  --text-3: #8a8983;
+  --accent: #185fa5;
+  --accent-soft: #e6f1fb;
+  --on-accent: #ffffff;
+  --ok: #0f6e56;
+  --warn: #8a5a00;
+  --warn-soft: #fdf3e1;
+  --danger: #b3261e;
+  --danger-soft: #fbe4e6;
+  /* 마감일 꼬리표(improve-1104v10-spec 2-1): 지남 빨강 · 오늘 진한 주황 · 7일 안 연한 주황 */
+  --due-late: #9b1c1c;
+  --due-late-bg: #f6d2d2;
+  --due-today: #a33a00;
+  --due-today-bg: #ffd9c2;
+  --due-soon: #9a4b00;
+  --due-soon-bg: #fbe9d6;
+  --due-stripe: #d8682a;
+  --today-mark: #d85a30;
+  /* 연차·반차(improve-1026-spec 1-1) — 업무 색·중요 표시와 겹치지 않는 주황. --leave는 --leave-soft·카드 바탕에서 4.5:1 이상 */
+  --leave: #a8471a;
+  --leave-soft: #fbeee6;
+  /* 공휴일·기타 휴가(features-1102-spec F2) — 글자는 옅은 바탕에서 4.5:1 이상 */
+  --holiday: #b03a2e;
+  --holiday-soft: #fbe7e2;
+  --other-off: #2f7468;
+  --other-off-soft: #e3f0ed;
+  /* Cabinet(features-1102-spec F5) — 제목 앞 폴더·링크 아이콘 */
+  --cab-folder: #f0c35a;
+  --cab-folder-line: #b98a24;
+  --cab-link: #2f6db5;
+  /* 중요 업무 날짜 띠(improve-1027v3-spec 6절): 옅은 바탕 + 왼쪽 막대 + 글자 — 글자는 띠 바탕에서 4.5:1 이상 */
+  --band-late-bg: #fbe4e6;
+  --band-late-bar: #b3261e;
+  --band-late-text: #9a2019;
+  --band-today-bg: #e6f1fb;
+  /* 중요 업무 패널 "오늘" 묶음 바탕(improve-1103v9-spec N3) — 보드 오늘 강조색 계열 */
+  --today-area: #fff3ea;
+  --band-today-bar: #185fa5;
+  --band-today-text: #124a80;
+  --band-week-bg: #e3f1ea;
+  --band-week-bar: #0f6e56;
+  --band-week-text: #0b5a46;
+  --band-later-bg: #f1efe8;
+  --band-later-bar: #8a8983;
+  --band-later-text: #5f5e5a;
+  /* 중요 업무 처리 완료 뱃지(improve-1027v4-spec 2-1) — 바탕 대비 3:1 이상 */
+  --done: #0f6e56;
+  --on-done: #ffffff;
+  /* 저장됨 알약(improve-1027v5-spec 2절) — 글자는 --ok(바탕 대비 약 5.7:1) */
+  --save-ok-bg: #eef7f2;
+  --save-ok-line: #8cc7b2;
+  /* 가져오기 AI 지시문 코드 블록(improve-1027v5-spec 3-3) — 글자는 --text-1 */
+  --code-bg: #f7f6f2;
+  --code-head: #eceae3;
+  /* 중요 표시(important-repeat-spec 2-1) */
+  --star: #c98500;
+  --mark: #fff1bf;
+  --mark-line: #f0cf6a;
+  --toast-bg: #2c2c2a;
+  --toast-text: #ffffff;
+  --toast-action: #86b6ef;
+  /* 주간 메모(weekly-note-spec 4절): 판 바탕·점 격자, 상자 배경, 글자색 — 카드 바탕에서 4.5:1 이상 */
+  --note-canvas: #fbfaf7;
+  --note-dot: #dcd9cf;
+  --note-bg-yellow: #fff6c9;
+  --note-bg-blue: #e6eefb;
+  --note-bg-green: #e3f1ea;
+  --note-bg-pink: #fbe4ec;
+  --note-orange: #a8471a;
+  --note-blue: #1f5fa8;
+  --note-green: #0f6e46;
+  --note-red: #b3261e;
+
+  /* 순차 색(연간 미니맵·히트맵, viz-spec 2-3) */
+  --heat-0: #efeee9;
+  --heat-1: #cde2fb;
+  --heat-2: #86b6ef;
+  --heat-3: #3987e5;
+  --heat-4: #1c5cab;
+  --heat-on-strong: #ffffff;
+  /* 히트맵 툴팁(m3-s2-spec 6절) */
+  --tip-bg: #2c2c2a;
+  --tip-fg: #ffffff;
+  --tip-go: #86b6ef;
+
+  /* 역할 토큰(design-renewal-v1 R2·R3) — 라이트·다크는 지금 표현 그대로, 시그니처만 다른 값을 준다 */
+  --surface-chrome: var(--surface-card);
+  --line-v: var(--line);
+  --btn-bg: var(--surface-card);
+  --btn-line: var(--line-strong);
+  --btn-hover: var(--btn-bg);
+  --pill-radius: 999px;
+  --day-today-bg: var(--accent);
+  --day-today-fg: var(--on-accent);
+  --today-badge-bg: var(--on-accent);
+  --today-badge-fg: var(--accent);
+  --today-badge-radius: 999px;
+  --focus-head-shadow: inset 0 3px 0 var(--text-1);
+  /* 주간 보드 요일 상태(오늘·선택·연차·주말)별 머리·칸 바탕 — 라이트·다크는 지금 그대로(주말 = 보통 칸) */
+  --day-focus-bg: var(--surface-sub);
+  --day-leave-bg: var(--leave-soft);
+  --day-weekend-bg: var(--surface-sub);
+  --day-weekend-fg: var(--text-2);
+  --cell-today-bg: var(--surface-focus);
+  --cell-focus-bg: var(--surface-focus);
+  --cell-leave-bg: var(--leave-soft);
+  --cell-weekend-bg: var(--surface-card);
+  --cell-narrow-bg: var(--surface-sub);
+  --edit-ring: 0 0 0 1px var(--accent);
+  --primary-bg: var(--accent);
+  --primary-fg: var(--on-accent);
+  --primary-line: var(--accent);
+  /* 오늘 뷰 머리의 [오늘] = 채운 강조색(보드 머리 안의 흰 표식과 반대) */
+  --today-chip-bg: var(--accent);
+  --today-chip-fg: var(--on-accent);
+  --today-chip-radius: 999px;
+
+  --cat-c1: var(--cat-c1-light);
+  --cat-c2: var(--cat-c2-light);
+  --cat-c3: var(--cat-c3-light);
+  --cat-c4: var(--cat-c4-light);
+  --cat-c5: var(--cat-c5-light);
+  --cat-c6: var(--cat-c6-light);
+  --cat-c7: var(--cat-c7-light);
+  --cat-c8: var(--cat-c8-light);
+}
+
+:root[data-theme="dark"] {
+  --dev-accent: #f97316;
+  --dev-on-accent: #1a1a19;
+  --dev-band: #3a2416;
+  --dev-band-text: #fdba74;
+  --kanban-section: #6b6b6b;
+  --kanban-done: #d4d4d4;
+  color-scheme: dark;
+  --surface-page: #1a1a19;
+  --surface-card: #232322;
+  --surface-sub: #2c2c2a;
+  --surface-focus: #1d2a38;
+  --line: #3d3d3a;
+  --line-strong: #55554f;
+  --text-1: #f0efec;
+  --text-2: #c3c2b7;
+  --text-3: #8f8e86;
+  --accent: #6da7ec;
+  --accent-soft: #1d2a38;
+  --on-accent: #0b0b0b;
+  --ok: #4fc29a;
+  --warn: #e0a83a;
+  --warn-soft: #3a2f17;
+  --danger: #f08b84;
+  --danger-soft: #42201f;
+  --due-late: #ffb4ae;
+  --due-late-bg: #4a1f1d;
+  --due-today: #ffc08f;
+  --due-today-bg: #4a2a12;
+  --due-soon: #e8c08a;
+  --due-soon-bg: #3a2d1a;
+  --due-stripe: #d8823f;
+  --today-mark: #ef7a4d;
+  --leave: #f0a070;
+  --leave-soft: #33241b;
+  --holiday: #f08b84;
+  --holiday-soft: #3d2120;
+  --other-off: #7cc7b8;
+  --other-off-soft: #1c302c;
+  --cab-folder: #c9a24a;
+  --cab-folder-line: #8f7130;
+  --cab-link: #7fb0e8;
+  --band-late-bg: #42201f;
+  --band-late-bar: #f08b84;
+  --band-late-text: #f5b0aa;
+  --band-today-bg: #1d2a38;
+  --today-area: #33241c;
+  --band-today-bar: #6da7ec;
+  --band-today-text: #a3c8f3;
+  --band-week-bg: #1f3329;
+  --band-week-bar: #4fc29a;
+  --band-week-text: #8ad9b9;
+  --band-later-bg: #2c2c2a;
+  --band-later-bar: #8f8e86;
+  --band-later-text: #c3c2b7;
+  --done: #4fc29a;
+  --on-done: #0b0b0b;
+  --save-ok-bg: #1a2c24;
+  --save-ok-line: #2f7a60;
+  --code-bg: #171716;
+  --code-head: #1f1f1e;
+  --star: #e0a83a;
+  --mark: #3a3116;
+  --mark-line: #7a6222;
+  --toast-bg: #f0efec;
+  --toast-text: #1a1a19;
+  --toast-action: #185fa5;
+  --note-canvas: #1e1e1d;
+  --note-dot: #3a3a37;
+  --note-bg-yellow: #3a3420;
+  --note-bg-blue: #1f2c3d;
+  --note-bg-green: #1f3329;
+  --note-bg-pink: #3a2430;
+  --note-orange: #f0a070;
+  --note-blue: #8cbcf2;
+  --note-green: #6fd3a6;
+  --note-red: #f08b84;
+
+  --heat-0: #262624;
+  --heat-1: #184f95;
+  --heat-2: #256abf;
+  --heat-3: #3987e5;
+  --heat-4: #86b6ef;
+  --heat-on-strong: #0b0b0b;
+  --tip-bg: #efeee9;
+  --tip-fg: #1a1a19;
+  --tip-go: #185fa5;
+
+  --cat-c1: var(--cat-c1-dark);
+  --cat-c2: var(--cat-c2-dark);
+  --cat-c3: var(--cat-c3-dark);
+  --cat-c4: var(--cat-c4-dark);
+  --cat-c5: var(--cat-c5-dark);
+  --cat-c6: var(--cat-c6-dark);
+  --cat-c7: var(--cat-c7-dark);
+  --cat-c8: var(--cat-c8-dark);
+}
+
+/* 시그니처 테마(docs/renewal/design-style-spec.md 2·3절) — 따뜻한 베이지 면, 짙은 웜그레이 본문, 브라운 강조, 고운돋움.
+   로고(워드마크 Journey = --today-mark)는 바꾸지 않는다(라이트 값 그대로, 2026-10-28 사용자 지시). 업무 색은 라이트 값. */
+:root[data-theme="signature"] {
+  --dev-accent: #c2410c;
+  --dev-on-accent: #ffffff;
+  --dev-band: #f8dfc6;
+  --dev-band-text: #7c2d12;
+  --kanban-section: #a6a6a6;
+  --kanban-done: #404040;
+  color-scheme: light;
+  --font-sans: "Gowun Dodum", "Malgun Gothic", "맑은 고딕", sans-serif;
+  /* 고운돋움은 굵기 400 하나 — 굵은 글자를 흉내 내지 않고(font-synthesis: none) 크기·색으로 위계 */
+  --fw-bold: 400;
+  --surface-page: #ede6dc;
+  --surface-card: #fcf9f3;
+  --surface-sub: #f3ede3;
+  --surface-focus: #f4ebdd;
+  --line: #e9e1d5;
+  --line-strong: #d6c3aa;
+  --timeline-divider: #947b62;
+  --text-1: #423c34;
+  --text-2: #6b6054;
+  --text-3: #786f63;
+  --accent: #856748;
+  --accent-soft: #f0e5d5;
+  --on-accent: #fcf9f3;
+  --ok: #526847;
+  --warn: #806031;
+  --warn-soft: #f6eedc;
+  --danger: #a94f42;
+  --danger-soft: #f8ece6;
+  --due-late: #93271c;
+  --due-late-bg: #f3d6cf;
+  --due-today: #9a3f0e;
+  --due-today-bg: #f7dcc6;
+  --due-soon: #8a5418;
+  --due-soon-bg: #f5e6d2;
+  --due-stripe: #c46a35;
+  --today-mark: #d85a30;
+  --leave: #8a4f24;
+  --leave-soft: #f6eedc;
+  --holiday: #9e3b2c;
+  --holiday-soft: #f6e1da;
+  --other-off: #2f6b60;
+  --other-off-soft: #e2ece6;
+  --cab-folder: #e2b04f;
+  --cab-folder-line: #a97d2a;
+  --cab-link: #3d6e9e;
+  --band-late-bg: #f8ece6;
+  --band-late-bar: #a94f42;
+  --band-late-text: #8f3f34;
+  --band-today-bg: #e8d9c3;
+  --today-area: #f7e6d6;
+  --band-today-bar: #856748;
+  --band-today-text: #5f4b36;
+  --band-week-bg: #eef1e7;
+  --band-week-bar: #526847;
+  --band-week-text: #435737;
+  --band-later-bg: #f0e9df;
+  --band-later-bar: #786f63;
+  --band-later-text: #6b6054;
+  --done: #526847;
+  --on-done: #fcf9f3;
+  --save-ok-bg: #eef1e7;
+  --save-ok-line: #c9d3bc;
+  --code-bg: #f7f2e9;
+  --code-head: #f0e9df;
+  --star: #ac7754;
+  --mark: #f6eedc;
+  --toast-bg: #423c34;
+  --toast-text: #fcf9f3;
+  --toast-action: #e8d9c3;
+  --note-canvas: #f7f2e9;
+  --note-dot: #e3d8c8;
+  --note-bg-yellow: #f6ecd0;
+  --note-bg-blue: #e6ebee;
+  --note-bg-green: #e6ede0;
+  --note-bg-pink: #f4e3df;
+  --tip-bg: #423c34;
+  --tip-fg: #fcf9f3;
+  --tip-go: #e8d9c3;
+  /* 표현(design-renewal-v1 2-1): 조작 면 분리, 세로선 옅게, 단추는 테두리 없는 옅은 면, 오늘 = 작은 표식, 선택 열 = 밑줄 */
+  --mark-line: #ac7754;
+  --surface-chrome: #f7f1e7;
+  --line-v: #f1ebe1;
+  --btn-bg: #efe7da;
+  --btn-line: transparent;
+  --btn-hover: #e9ddcc;
+  --pill-radius: var(--radius-md);
+  /* 요일 상태는 색 계열을 나눠 한눈에 구분(2026-10-28 사용자 지시): 오늘 = 브라운 채움 + 꿀색 칸,
+     선택 = 세이지 회색 + 브라운 밑줄 3px, 연차 = 로즈, 주말 = 흐린 회베이지 */
+  --day-today-bg: #856748;
+  --day-today-fg: #fcf9f3;
+  --today-badge-bg: #fcf9f3;
+  --today-badge-fg: #71583e;
+  --today-badge-radius: var(--radius-sm);
+  --focus-head-shadow: inset 0 -3px 0 var(--accent);
+  --day-focus-bg: #dfe5df;
+  --day-leave-bg: #f0d6cc;
+  --day-weekend-bg: #e4ddd2;
+  --day-weekend-fg: #786f63;
+  --cell-today-bg: #f8e9d2;
+  --cell-focus-bg: #edf1ec;
+  --cell-leave-bg: #f9e8e2;
+  --cell-weekend-bg: #f2eee8;
+  --cell-narrow-bg: #e9e3d9;
+  --edit-ring: 0 0 0 2px var(--accent);
+  /* 주요 동작 단추 = 샌드색 면 + 짙은 갈색 글자(명세 6-1, 대비 약 6.2:1) */
+  --primary-bg: #e9ddcc;
+  --primary-fg: #5f4b36;
+  --primary-line: #e9ddcc;
+  --today-chip-bg: #e8d9c3;
+  --today-chip-fg: #71583e;
+  --today-chip-radius: var(--radius-sm);
+}
+
+:root[data-theme="signature"] body {
+  font-synthesis: none;
+}
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  color: var(--text-1);
+  background: var(--surface-page);
+}
+
+button {
+  font: inherit;
+}

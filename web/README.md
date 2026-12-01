@@ -24,7 +24,7 @@
 
 ## 디자인 레이어
 
-웹은 데스크탑 디자인 토큰을 계승하고, 웹에서만 다르게 할 디자인·배치는 `public/web-design.css`와 웹 CSS에서 바꿉니다. 데스크탑 파일(`src/shared/` 등)은 고치지 않습니다. 작업 뒤 `node scripts/channel-report.mjs <기준> --web-only`로 데스크탑 영향이 없는지 확인합니다. [웹 디자인 레이어](../docs/web-design-layer.md)
+웹은 데스크탑 디자인 토큰을 고정 사본(`public/desktop-tokens.css`, 갱신 `node scripts/web-tokens.mjs pull`)으로 계승하고, 웹에서만 다르게 할 디자인·배치는 `public/web-design.css`와 웹 CSS에서 바꿉니다. 데스크탑 파일(`src/shared/` 등)은 고치지 않습니다. 작업 뒤 `node scripts/channel-report.mjs <기준> --web-only`로 데스크탑 영향이 없는지 확인합니다. [웹 디자인 레이어](../docs/web-design-layer.md)
 
 ## 로컬 빌드
 
