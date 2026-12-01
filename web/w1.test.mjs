@@ -1998,6 +1998,9 @@ test(
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
     // 인증번호 8칸: 붙여넣으면 첫 칸부터 한 칸에 한 숫자씩, 덜 채우면 보내지 않음, Backspace는 앞 칸으로
     const digits = page.locator(".otp-digit");
+    // 인증번호 화면이 뜰 때 8칸을 비우므로, 화면이 뜬 뒤에 붙여 넣는다
+    await page.locator("#code-form").waitFor();
+    await digits.first().waitFor();
     assert.equal(await digits.count(), 8);
     await digits.nth(3).focus();
     await digits.nth(3).evaluate((box) => {
