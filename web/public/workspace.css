@@ -2843,3 +2843,61 @@
 .journal .week-entry-control {
   min-height: calc(var(--web-control-h) - 8px);
 }
+
+/* ===== U2 화면 머리 마무리(docs/web-ux-review-phase1.md 13·20) ===== */
+
+/* 검색 결과 탐색 막대: 한 줄 [← 검색으로 돌아가기] 1 / N [‹] [›] */
+.journal .search-trail:not([hidden]) {
+  flex-wrap: nowrap;
+  gap: var(--sp-1);
+}
+.journal .search-trail .trail-back {
+  margin-right: auto;
+}
+.journal .search-trail .trail-count {
+  flex: none;
+  padding-inline: var(--sp-2);
+  font-variant-numeric: tabular-nums;
+}
+.journal .search-trail .trail-step {
+  justify-content: center;
+  min-width: var(--web-control-h);
+  padding: 0;
+}
+.journal .search-trail .trail-step > .web-label,
+.journal .search-trail .trail-count > .web-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  .journal .search-trail .trail-back {
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
+  .journal .search-trail .trail-back > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* 칸반 섹션 탭: 가로로 넘치면 양 끝에 그림자(더 있다는 표시), 스크롤 막대는 숨김 */
+.journal .kanban-tabs {
+  scrollbar-width: none;
+  background:
+    linear-gradient(to right, var(--surface-card) 30%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface-card) 30%, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, rgb(0 0 0 / 22%), transparent) left / 16px 100% no-repeat scroll,
+    linear-gradient(to left, rgb(0 0 0 / 22%), transparent) right / 16px 100% no-repeat scroll;
+}
+.journal .kanban-tabs::-webkit-scrollbar {
+  display: none;
+}

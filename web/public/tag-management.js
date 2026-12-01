@@ -1,5 +1,6 @@
 /* global document, crypto, confirm */
 import { normalizeTagName, tagNameProblem } from "/assets/tag-data.js";
+import { toneStatus } from "/assets/status-tone.js";
 
 function button(text, ariaLabel, className = "quiet") {
   const element = document.createElement("button");
@@ -195,7 +196,7 @@ export function mountTagManagement(panel, { send, reload, recover }) {
       stale = false;
       describe();
       status.textContent = "최신 태그를 불러왔습니다. 저장할 내용을 확인해 주세요.";
-    } else status.textContent = "태그 목록을 다시 불러오지 못했습니다.";
+    } else toneStatus(status, "태그 목록을 다시 불러오지 못했습니다.");
     controls();
   });
   form.addEventListener("submit", (event) => {

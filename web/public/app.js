@@ -2,6 +2,7 @@
 import { displaySpaceMark, orderSpaces, rememberSpaceOrder } from "/assets/space-display.js";
 import { recentWorkspace, showFirstHelp, spaceStart } from "/assets/web-preferences.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
+import { toneStatus } from "/assets/status-tone.js";
 
 const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
@@ -77,7 +78,7 @@ if (emailForm) {
         status.textContent = "";
       } catch (error) {
         if (error.code === "SIGN_OUT_FIRST") return location.assign("/spaces");
-        status.textContent = error.status ? error.message : fallback;
+        toneStatus(status, error.status ? error.message : fallback);
       } finally {
         form.removeAttribute("aria-busy");
         form.querySelectorAll("button").forEach((button) => {
@@ -310,7 +311,7 @@ if (list || usageList) {
       if (current !== requestNumber) return;
       if (error.status === 401 || error.status === 403) return returnToLogin();
       clearPage();
-      status.textContent = error.status ? error.message : fallback;
+      toneStatus(status, error.status ? error.message : fallback);
       reload.hidden = false;
     } finally {
       reload.disabled = false;
@@ -325,7 +326,7 @@ if (list || usageList) {
       sessionEvents?.postMessage("logout");
       returnToLogin();
     } catch (error) {
-      status.textContent = error.status ? error.message : fallback;
+      toneStatus(status, error.status ? error.message : fallback);
       reload.hidden = false;
     } finally {
       logout.disabled = false;

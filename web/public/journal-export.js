@@ -1,4 +1,5 @@
 /* global Blob, document, URL, Worker, setTimeout */
+import { toneStatus } from "/assets/status-tone.js";
 
 export function mountJournalExport(container, date, getSnapshot) {
   const form = document.createElement("form");
@@ -140,12 +141,13 @@ export function mountJournalExport(container, date, getSnapshot) {
     if (target === from || target === to) to.setCustomValidity("");
   });
 
-  function finish(message) {
+  function finish(message, tone) {
     worker?.terminate();
     worker = undefined;
     fields.disabled = download.disabled = false;
     cancelButton.hidden = progress.hidden = true;
-    status.textContent = message;
+    if (tone) toneStatus(status, message, tone);
+    else status.textContent = message;
     if (cancelButton === document.activeElement || document.activeElement === document.body) download.focus();
   }
 
@@ -205,7 +207,7 @@ export function mountJournalExport(container, date, getSnapshot) {
       const job = new Worker("/assets/export-worker.js");
       worker = job;
       job.onerror = () => {
-        if (worker === job) finish(errorMessage);
+        if (worker === job) finish(errorMessage, "error");
       };
       job.onmessage = ({ data }) => {
         if (worker !== job) return;
@@ -221,6 +223,7 @@ export function mountJournalExport(container, date, getSnapshot) {
             data.error === "range"
               ? "한 번에 최대 530주까지 내보낼 수 있습니다. 기간을 나눠 주세요."
               : errorMessage,
+            "error",
           );
           return;
         }
@@ -240,7 +243,7 @@ export function mountJournalExport(container, date, getSnapshot) {
       };
       job.postMessage({ ...getSnapshot(), choice });
     } catch {
-      finish(errorMessage);
+      finish(errorMessage, "error");
     }
   });
   return {

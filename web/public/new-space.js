@@ -2,6 +2,7 @@
 import { api } from "/assets/app.js";
 import { spaceStart } from "/assets/web-preferences.js";
 import { displaySpaceMark } from "/assets/space-display.js";
+import { toneStatus } from "/assets/status-tone.js";
 
 const form = document.querySelector("#new-space form");
 const fields = form.querySelector("fieldset");
@@ -132,6 +133,6 @@ try {
   }
 } catch (error) {
   if (error.status === 401) goToLogin();
-  else status.textContent = "계정 정보를 불러오지 못했습니다. 이 화면을 새로고침해 주세요.";
+  else toneStatus(status, "계정 정보를 불러오지 못했습니다. 이 화면을 새로고침해 주세요.");
 }
 render();

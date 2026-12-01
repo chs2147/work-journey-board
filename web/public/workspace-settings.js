@@ -1,6 +1,7 @@
 /* global document, crypto, confirm, addEventListener, removeEventListener */
 import { displaySpaceMark } from "/assets/space-display.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
+import { toneStatus } from "/assets/status-tone.js";
 
 function warn(event) {
   event.preventDefault();
@@ -72,7 +73,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
     if (await reload()) {
       adopt(latest);
       status.textContent = "서버 설정을 불러왔습니다.";
-    } else status.textContent = "서버 설정을 불러오지 못했습니다.";
+    } else toneStatus(status, "서버 설정을 불러오지 못했습니다.");
   });
 
   form.addEventListener("submit", async (event) => {
@@ -125,7 +126,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
       if (!base || (!saving && !dirty())) adopt(next);
       else render();
       if (!next.writable && !status.textContent)
-        status.textContent = "이 공간은 현재 설정을 저장할 수 없습니다.";
+        toneStatus(status, "이 공간은 현재 설정을 저장할 수 없습니다.", "warn");
     },
     canLeave,
     reset() {

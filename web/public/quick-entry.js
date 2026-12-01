@@ -1,4 +1,5 @@
 /* global document, crypto, confirm, addEventListener, removeEventListener */
+import { toneStatus } from "/assets/status-tone.js";
 
 const newWork = "__new__";
 const chooseWork = (value, label) => {
@@ -103,7 +104,7 @@ export function mountQuickEntry(
       stale = false;
       populate(select.value);
       status.textContent = "업무 목록을 갱신했습니다. 대상과 본문을 확인해 주세요.";
-    } else status.textContent = "업무 목록을 확인하지 못했습니다. 연결을 확인해 주세요.";
+    } else toneStatus(status, "업무 목록을 확인하지 못했습니다. 연결을 확인해 주세요.");
     busy = false;
     render();
   });

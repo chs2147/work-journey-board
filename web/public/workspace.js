@@ -1828,6 +1828,17 @@ function renderKanban(items, categories, inWeek) {
   updateKanbanSelection(lanes, buttons);
   kanbanBulkButton.disabled = !visibleKanbanCards.size;
   content.append(tabs, board);
+  revealKanbanTab(buttons.get(selectedKanbanSection));
+}
+
+// U2: 선택한 섹션 탭이 가로 목록 밖에 있으면 보이는 곳으로 밀어 준다(세로 스크롤은 건드리지 않음)
+function revealKanbanTab(button) {
+  const row = button?.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const box = button.getBoundingClientRect();
+  const frame = row.getBoundingClientRect();
+  if (box.left < frame.left || box.right > frame.right)
+    row.scrollLeft += box.left - frame.left - (frame.width - box.width) / 2;
 }
 
 function updateKanbanSelection(lanes, buttons) {
@@ -1836,6 +1847,7 @@ function updateKanbanSelection(lanes, buttons) {
     lane.dataset.selected = String(selected);
     buttons.get(key).setAttribute("aria-pressed", String(selected));
   }
+  revealKanbanTab(buttons.get(selectedKanbanSection));
 }
 
 function focusKanbanSection(key) {

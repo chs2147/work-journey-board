@@ -63,23 +63,45 @@ export function openSearchNavigation(workspace, scope) {
       host.hidden = index < 0;
       host.replaceChildren();
       if (index < 0) return;
-      const back = element("a", "검색으로 돌아가기", "journal-tool-link");
+      // U2: 한 줄 탐색 막대 — [검색으로 돌아가기] 1 / N [‹] [›] (좁은 화면은 아이콘만, 이름은 화면 읽기용)
+      const icon = (path) =>
+        `<svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+      const labelled = (node, path, title) => {
+        node.dataset.webIcon = "trail";
+        node.title = title;
+        const label = element("span", title, "web-label");
+        node.replaceChildren();
+        node.insertAdjacentHTML("afterbegin", icon(path));
+        node.append(label);
+        return node;
+      };
+      const back = labelled(
+        element("a", "", "journal-tool-link trail-back"),
+        "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3.5 3.5",
+        "검색으로 돌아가기",
+      );
       const date =
         typeof trail.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(trail.date) ? "?date=" + trail.date : "";
       back.href = prefix + "search" + date;
-      const counter = element("span", `검색 결과 ${index + 1} / ${links.length}`, "record-meta");
-      function step(title, href) {
+      const counter = element("span", "", "record-meta trail-count");
+      counter.append(element("span", "검색 결과 ", "web-label"), `${index + 1} / ${links.length}`);
+      function step(title, href, path) {
         if (!href) {
-          const disabled = element("button", title, "quiet");
+          const disabled = labelled(element("button", "", "quiet trail-step"), path, title);
           disabled.type = "button";
           disabled.disabled = true;
           return disabled;
         }
-        const link = element("a", title, "journal-tool-link");
+        const link = labelled(element("a", "", "journal-tool-link trail-step"), path, title);
         link.href = href;
         return link;
       }
-      host.append(back, counter, step("이전 결과", links[index - 1]), step("다음 결과", links[index + 1]));
+      host.append(
+        back,
+        counter,
+        step("이전 결과", links[index - 1], "M10 3.5 5.5 8l4.5 4.5"),
+        step("다음 결과", links[index + 1], "M6 3.5l4.5 4.5L6 12.5"),
+      );
     },
   };
 }

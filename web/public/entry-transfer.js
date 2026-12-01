@@ -1,4 +1,5 @@
 /* global crypto, confirm, location */
+import { toneStatus } from "/assets/status-tone.js";
 
 const actions = { move: "옮기기", copy: "복제하기" };
 
@@ -68,7 +69,7 @@ export function mountEntryTransfer(dialog, { sourceFor, send, reload, recover, t
       status.textContent = source
         ? "최신 기록을 불러왔습니다. 범위와 날짜를 확인해 주세요."
         : "선택한 기록을 찾을 수 없습니다.";
-    } else if (dialog.open) status.textContent = "기록을 다시 불러오지 못했습니다.";
+    } else if (dialog.open) toneStatus(status, "기록을 다시 불러오지 못했습니다.");
     busy = false;
     render();
   });

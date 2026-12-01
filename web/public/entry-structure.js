@@ -1,5 +1,6 @@
 /* global document, crypto, confirm */
 import { enableCardReordering } from "/assets/kanban.js";
+import { toneStatus } from "/assets/status-tone.js";
 
 const messages = {
   ENTRY_CONFLICT: "다른 기기에서 기록이 바뀌었습니다. 최신 기록을 불러와 주세요.",
@@ -265,7 +266,8 @@ export function mountEntryStructure(
     busy = false;
     stale = !loaded;
     if (loaded) staged = undefined;
-    status.textContent = loaded ? "최신 기록을 불러왔습니다." : "기록을 다시 불러오지 못했습니다.";
+    if (loaded) status.textContent = "최신 기록을 불러왔습니다.";
+    else toneStatus(status, "기록을 다시 불러오지 못했습니다.");
     drawRows(loaded);
   });
   form.addEventListener("submit", (event) => {

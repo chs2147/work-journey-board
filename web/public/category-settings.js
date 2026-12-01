@@ -1,4 +1,5 @@
 /* global document, crypto, confirm, addEventListener, removeEventListener */
+import { toneStatus } from "/assets/status-tone.js";
 
 function warn(event) {
   event.preventDefault();
@@ -128,9 +129,9 @@ export function mountCategorySettings(dialog, { categories, tagsFor, send, reloa
         status.textContent = `서버의 최신 업무 이름은 ‘${latest.value.name}’입니다. 입력을 확인해 주세요.`;
       } else {
         select(undefined);
-        status.textContent = "선택한 업무를 찾을 수 없습니다.";
+        toneStatus(status, "선택한 업무를 찾을 수 없습니다.");
       }
-    } else status.textContent = "업무를 다시 불러오지 못했습니다.";
+    } else toneStatus(status, "업무를 다시 불러오지 못했습니다.");
     busy = false;
     render();
   });

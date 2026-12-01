@@ -1,4 +1,5 @@
 /* global document, crypto, confirm */
+import { toneStatus } from "/assets/status-tone.js";
 
 const actions = {
   archive: {
@@ -125,7 +126,7 @@ export function mountCategoryLifecycle(panel, { send, reload, recover, today }) 
         reset();
         if (["CATEGORY_LIFECYCLE_CONFLICT", "SPACE_CHANGED", "CATEGORY_NOT_EMPTY"].includes(error.message))
           await reload();
-        status.textContent = messages[error.message] ?? "업무 상태를 저장할 수 없습니다.";
+        toneStatus(status, messages[error.message] ?? "업무 상태를 저장할 수 없습니다.");
         heading.focus();
       } else {
         feedback.textContent = "저장 결과를 확인할 수 없습니다. 같은 요청을 다시 시도해 주세요.";
