@@ -126,12 +126,25 @@ export async function promote(env, { fetch = globalThis.fetch, log = console.log
     return { id, promoted: false };
   }
 
-  // 5. 승격
+  // 5. 승격 — 승격 API는 프로젝트 이름·팀 slug가 아니라 ID를 받으므로 프로젝트를 조회해 ID로 바꾼다
+  const projectResponse = await vercel(`/v9/projects/${encodeURIComponent(env.VERCEL_PROJECT)}?${team}`);
+  if (!projectResponse.ok) throw new Error(`Vercel 프로젝트 조회 실패 (${projectResponse.status})`);
+  const project = await projectResponse.json();
+  const projectId = deployment.projectId ?? project.id;
+  const teamId = project.accountId?.startsWith("team_")
+    ? `teamId=${encodeURIComponent(project.accountId)}`
+    : team;
   const promoted = await vercel(
-    `/v10/projects/${encodeURIComponent(env.VERCEL_PROJECT)}/promote/${encodeURIComponent(id)}?${team}`,
+    `/v10/projects/${encodeURIComponent(projectId)}/promote/${encodeURIComponent(id)}?${teamId}`,
     { method: "POST" },
   );
-  if (![200, 201, 202].includes(promoted.status)) throw new Error(`승격 요청 실패 (${promoted.status})`);
+  if (![200, 201, 202].includes(promoted.status)) {
+    const detail = await promoted.json().then(
+      (body) => body?.error?.code ?? body?.error?.message ?? "",
+      () => "",
+    );
+    throw new Error(`승격 요청 실패 (${promoted.status}${detail ? " " + detail : ""})`);
+  }
   log("승격 요청 완료");
 
   // 6. 공개 주소 확인

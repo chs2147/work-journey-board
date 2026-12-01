@@ -56,6 +56,8 @@ function fakeFetch({
       });
     if (url === "https://new.example.invalid/healthz") return json(deployHealth);
     if (url === "https://new.example.invalid/login") return text("<h1>웹 로그인</h1>");
+    if (url.includes("/v9/projects/"))
+      return json({ id: "prj_test", accountId: "team_test", name: "work-journey-board" });
     if (url.includes("/promote/")) {
       promoted = true;
       return json({}, 201);
@@ -94,7 +96,11 @@ test("promotes a READY build after CI, pre-checks and confirms the public revisi
   assert.deepEqual(await promote(env, { fetch, ...quiet }), { id: "dpl_new", promoted: true });
   const promoteCall = calls.find(({ url }) => url.includes("/promote/"));
   assert.equal(promoteCall.method, "POST");
-  assert.match(promoteCall.url, /\/v10\/projects\/work-journey-board\/promote\/dpl_new\?slug=example-team$/);
+  assert.match(promoteCall.url, /\/v10\/projects\/prj_test\/promote\/dpl_new\?teamId=team_test$/);
+  assert.match(
+    calls.find(({ url }) => url.includes("/v9/projects/")).url,
+    /\/v9\/projects\/work-journey-board\?slug=example-team$/,
+  );
   const precheck = calls.find(({ url }) => url === "https://new.example.invalid/healthz");
   assert.equal(precheck.headers["x-vercel-protection-bypass"], "bypass-for-test");
   assert.equal(
