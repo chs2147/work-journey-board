@@ -2202,6 +2202,10 @@ test(
     assert.equal(await done.getByRole("button", { name: /기간 설정/ }).count(), 0);
     assert.equal(await todo.getByText("이전 주 TODO", { exact: true }).count(), 0);
     assert.equal(await done.getByText("이전 주 DONE", { exact: true }).count(), 0);
+    // U1: 칸반 필터·정렬은 접힌 버튼 — 펼친 뒤 고른다
+    const kanbanFilters = other.locator("#kanban-filters");
+    if (!(await kanbanFilters.evaluate((details) => details.open)))
+      await kanbanFilters.locator("summary").tap();
     await other.getByRole("combobox", { name: "표시 기간" }).selectOption("all");
     assert.equal(await todo.getByText("이전 주 TODO", { exact: true }).count(), 1);
     assert.equal(await done.getByText("이전 주 DONE", { exact: true }).count(), 1);
@@ -3555,6 +3559,8 @@ test(
     };
     await addCard("칸반 확인 A", fixtureDate, "category-a");
     await addCard("칸반 확인 B", otherFixtureDate, "category-b");
+    // U1: 칸반 필터·정렬은 접힌 버튼 — 펼친 뒤 고른다
+    await page.locator("#kanban-filters summary").tap();
     const filter = page.getByRole("combobox", { name: "업무", exact: true });
     await filter.selectOption("category-a");
     await card(review, "칸반 확인 A").waitFor();

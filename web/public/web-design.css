@@ -22,18 +22,31 @@ body {
   --accent-dark: var(--primary-fg);
 }
 
-/* 2. 데스크탑 토큰 덮어쓰기 — 지금은 없음(데스크탑과 같은 값)
-:root[data-theme] {
-  --surface-page: …;
+/* 선택된 메뉴·기간 칩의 진한 글자는 주 버튼 글자색과 떼어 둔다(시그니처는 주 버튼이 진한 바탕이라 글자가 밝음) */
+:root[data-theme="signature"] body {
+  --accent-dark: #5f4b36;
 }
-*/
+
+/* 2. 데스크탑 토큰 덮어쓰기(웹에서만) — U1 버튼 위계: 시그니처 주 버튼 = 진한 갈색 채움 */
+:root[data-theme] {
+  --web-primary-hover: color-mix(in srgb, var(--primary-bg) 82%, #000);
+}
+:root[data-theme="signature"] {
+  --primary-bg: #856748;
+  --primary-fg: #fcf9f3;
+  --primary-line: #856748;
+  --web-primary-hover: #6f553b;
+}
 
 /* 3. 웹 전용 토큰
  * 화면 폭 기준(미디어 쿼리에는 변수를 쓸 수 없어 값으로 적는다):
- *   ~599px 휴대폰 · 600px~ 펼친 폴드·태블릿 · 1160px~ 넓은 화면(레일에 이름 표시)
+ *   ~599px 휴대폰 · 600px~1023px 펼친 폴드·태블릿(도구 줄 2줄) · 1024px~ 넓은 화면(도구 줄 1줄)
+ *   1160px~ 레일에 이름 표시 · ~380px 작은 휴대폰(도구 아이콘 버튼 좁게)
+ * 컨트롤 높이(버튼·입력칸·날짜 이동·도구 아이콘·손잡이) = --web-control-h, U1 높이 B안 36px(2026-12-01 확정)
  */
 :root {
-  --web-touch-target: 44px;
+  --web-control-h: 36px;
+  --web-touch-target: var(--web-control-h);
   --web-rail-width: 64px;
   --web-rail-width-wide: 164px;
 }

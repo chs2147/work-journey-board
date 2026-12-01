@@ -2514,3 +2514,332 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ===== U1 버튼·알림·폼·화면 머리(docs/web-ux-review-phase1.md U1, 시안 docs/mockups/web-ux-v1/u1·u1-height) =====
+ * 토큰(주 버튼 색·--web-control-h 36px)은 web-design.css. 웹 전용 — 데스크탑 파일은 바꾸지 않는다. */
+
+/* 1. 버튼 위계: 주 / 보조 / 텍스트 / 위험 */
+.journal .kanban-period-chip {
+  color: var(--accent-dark);
+}
+
+:is(.journal, .web-entry) .primary {
+  border: 1px solid var(--primary-line);
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  font-weight: var(--fw-bold);
+}
+:is(.journal, .web-entry) .primary:hover:not(:disabled) {
+  background: var(--web-primary-hover);
+  color: var(--primary-fg);
+}
+
+/* 보조: 밝은 바탕 + 테두리 */
+:is(.journal, .web-entry) .quiet {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--text-1);
+}
+:is(.journal, .web-entry) .quiet:hover:not(:disabled) {
+  background: var(--btn-bg);
+}
+
+/* 텍스트: 제목 줄 보조 이동(중요 업무·주간 요약·도움말·내보내기 등) */
+.journal .journal-tool-link {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+}
+.journal .journal-tool-link:hover {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+
+/* 줄마다 붙는 조작(손잡이·칸 추가)은 배경 없이 흐리게 */
+.journal :is(.board-entry-grip, .cell-add-entry, .kanban-handle).quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-3);
+}
+.journal :is(.board-entry-grip, .cell-add-entry, .kanban-handle).quiet:hover:not(:disabled) {
+  background: var(--btn-bg);
+  color: var(--text-1);
+}
+
+/* 비활성은 보조 버튼과 구분되게 */
+:is(.journal, .web-entry) button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 2. 알림: 상태 문구를 띠(직각)가 있는 상자로, 오류·경고는 data-tone(status-tone.js)으로 구분 */
+:is(.journal, .web-entry) [role="status"]:not(:empty):not(.journal-sync) {
+  margin-block: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--line-strong);
+  background: var(--surface-sub);
+  color: var(--text-1);
+}
+:is(.journal, .web-entry) [role="status"][data-tone="error"]:not(:empty) {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+:is(.journal, .web-entry) [role="status"][data-tone="warn"]:not(:empty) {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+/* 3. 입력·선택 상자 통일(브라우저 기본 모양 제거, 휴대폰 확대 방지 16px) */
+:is(.journal, .web-entry) :is(select, input:not([type="checkbox"], [type="radio"]), textarea) {
+  min-height: var(--web-touch-target);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-card);
+  color: var(--text-1);
+  font-size: max(16px, var(--fs-md));
+}
+
+/* 4. 기록 본문은 보통 굵기(라이트·다크에서 모두 굵게 보이던 문제) */
+.journal .week-entry-control {
+  font-weight: var(--fw-regular);
+}
+
+/* 5. 시트를 열 때 제목으로 옮긴 초점은 테두리를 그리지 않음 */
+.journal :is(h1, h2, h3)[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* 6. 보조 정보(날짜·업무) 글자 한 단계 크게 */
+.journal .record-meta {
+  font-size: var(--fs-sm);
+}
+
+/* 7. 화면 머리 한 줄 정돈 — 부메뉴·도구 버튼에 데스크탑 아이콘(16px)
+ *    넓은 화면: 아이콘 + 이름 / 휴대폰(~599px): 아이콘만(이름은 화면 읽기·툴팁으로 유지)
+ *    부메뉴 줄과 도구 줄은 줄바꿈하지 않는다(넘치면 가로로 밀어 보기). */
+.web-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.journal :is(a, button, summary)[data-web-icon] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.journal .journal-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+
+/* 제목 줄: 제목 + 부메뉴(한 줄) */
+.journal .journal-title {
+  flex-wrap: nowrap;
+  gap: var(--sp-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.journal .journal-title h1 {
+  flex: none;
+  margin: 0 auto 0 0;
+  padding-right: var(--sp-2);
+}
+.journal .journal-title .journal-tool-link {
+  flex: none;
+  min-height: var(--web-control-h);
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-md);
+}
+.journal .journal-title .important-count {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  text-align: center;
+}
+
+/* 도구 줄: [기간 이동] ……… [보조 도구 아이콘] [주 버튼] — 한 줄 */
+.journal .journal-tools:not([hidden]) {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.journal .journal-tools .journal-period {
+  flex: none;
+  flex-wrap: nowrap;
+  width: auto;
+  margin-right: auto;
+  gap: var(--sp-1);
+}
+.journal .journal-tools #journal-add-entry {
+  order: 9;
+  margin-left: var(--sp-1);
+}
+.journal .journal-tools :is(button, summary)[data-web-icon]:not(.primary) {
+  min-height: var(--web-touch-target);
+  padding: 0 var(--sp-2);
+}
+.journal .day-mark-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+/* 태그·칸반 필터는 펼칠 때 아래로 떠 있는 상자(줄을 밀어내지 않음) */
+.journal .journal-tools .journal-tag-filter {
+  position: static;
+  flex: none;
+}
+.journal .journal-tools .journal-tag-filter > summary {
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--text-1);
+  border-radius: var(--radius-md);
+}
+.journal .journal-tools .journal-tag-filter > summary::-webkit-details-marker {
+  display: none;
+}
+.journal .journal-tools .journal-tag-filter[open] > .web-popover {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + 4px);
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+}
+
+@media (max-width: 1023px) {
+  /* 폴드·태블릿·휴대폰: 1줄 = 기간 이동, 2줄 = [주 버튼] ……… [보조 도구 아이콘] */
+  .journal .journal-tools:not([hidden]) {
+    flex-wrap: wrap;
+  }
+  .journal .journal-tools .journal-period {
+    order: -2;
+    flex: 1 0 100%;
+    margin-right: 0;
+  }
+  .journal .journal-tools .journal-period .period-picker {
+    flex: 1;
+  }
+  .journal .journal-tools #journal-add-entry {
+    order: -1;
+    margin: 0 auto 0 0;
+  }
+  .journal .journal-tools [data-web-icon]:not(.primary) > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .journal .journal-tools [data-web-icon]:not(.primary) {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-touch-target);
+    padding: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  .journal .journal-tools .journal-tag-filter[open] > .web-popover {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  /* 아이콘만: 이름은 화면 읽기용으로 남김 */
+  .journal :is(.journal-title, .journal-header) [data-web-icon]:not(.primary) > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .journal :is(.journal-title, .journal-header) [data-web-icon] {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
+  .journal .journal-title .important-count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 16px;
+    font-size: 10px;
+    line-height: 16px;
+  }
+}
+
+/* 8. 컨트롤 높이(--web-control-h, B안 36px) */
+/* 버튼: 위아래 여백을 없애고 높이로만 맞춤 */
+:is(.journal, .web-entry) button:not(.week-entry-control),
+:is(.journal, .web-entry) .journal-tool-link,
+:is(.journal, .web-entry) summary[data-web-icon] {
+  min-height: var(--web-control-h);
+  padding-block: 0;
+  line-height: 1.2;
+}
+:is(.journal, .web-entry)
+  button:not(.period-step, .journal-refresh, .board-entry-grip, .kanban-handle, .week-entry-control),
+.journal .journal-tool-link {
+  padding-inline: calc(var(--web-control-h) * 0.33);
+}
+
+/* 입력·선택 상자 */
+:is(.journal, .web-entry) :is(select, input:not([type="checkbox"], [type="radio"]), textarea) {
+  min-height: var(--web-control-h);
+  padding-block: 0;
+}
+:is(.journal, .web-entry) textarea {
+  padding-block: calc(var(--web-control-h) * 0.2);
+}
+
+/* 정사각 단추(날짜 이동·새로고침·손잡이·도구 아이콘) */
+.journal :is(.period-step, .journal-refresh, .board-entry-grip.quiet, .kanban-handle) {
+  width: var(--web-control-h);
+  min-width: var(--web-control-h);
+}
+.journal .period-step {
+  font-size: 20px;
+}
+.journal .journal-tools [data-web-icon]:not(.primary),
+.journal :is(.journal-title, .journal-header) [data-web-icon] {
+  min-height: var(--web-control-h);
+}
+
+/* 화면 머리·요일 칩 */
+.journal .journal-toolbar {
+  min-height: calc(var(--web-control-h) + 12px);
+  padding-block: 6px;
+}
+.journal .journal-header {
+  min-height: calc(var(--web-control-h) + 12px);
+}
+.journal .week-days .week-day {
+  min-height: calc(var(--web-control-h) + 16px);
+  padding-block: 3px 5px;
+  line-height: 1.25;
+}
+.journal .week-entry-control {
+  min-height: calc(var(--web-control-h) - 8px);
+}

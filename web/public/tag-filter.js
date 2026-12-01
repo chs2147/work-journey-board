@@ -11,7 +11,9 @@ export function mountTagFilter(details, changed) {
   let assigned = new Map();
 
   function updateControls() {
-    summary.textContent = selected.length ? `태그 필터 · ${selected.length}` : "태그 필터";
+    const label = summary.querySelector(".web-label") ?? summary;
+    label.textContent = selected.length ? `태그 필터 · ${selected.length}` : "태그 필터";
+    summary.toggleAttribute("data-active", selected.length > 0);
     clear.hidden = !selected.length;
     for (const input of options.querySelectorAll("input")) input.checked = selected.includes(input.value);
   }

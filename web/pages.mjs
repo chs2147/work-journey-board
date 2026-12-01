@@ -1,3 +1,5 @@
+import { iconAttrs, iconLabel } from "./web-icons.mjs";
+
 const teaser = "https://chs2147.github.io/work-journey-board/";
 
 function renderLayout(
@@ -431,7 +433,7 @@ export function pageFor(path, version, workspace, release) {
           </a>
           <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-space-mark" hidden></span><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
           <output class="journal-sync" id="journal-sync" aria-live="off">연결 중</output>
-          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings">공간 설정</a>`}
+          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings" ${iconAttrs("space", "공간 설정")}>${iconLabel("space", "공간 설정")}</a>`}
           <button type="button" class="quiet journal-refresh" id="journal-refresh" aria-label="새로고침" title="새로고침">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-1.6 5"/></svg>
           </button>
@@ -445,16 +447,16 @@ export function pageFor(path, version, workspace, release) {
         <section class="journal-body" aria-labelledby="journal-title">
         <div class="journal-toolbar">
           <div class="journal-title"><h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1>
-            ${["day", "week"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/important" data-view-link="important">중요 업무 <span id="important-count" class="important-count" hidden></span></a>` : ""}
-            ${["week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary">주간 요약</a>` : ""}
-            ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes">주간 메모</a>` : ""}
-            ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
-            ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet">Cabi.NET</a>` : ""}
-            ${view === "knowledge" ? `<a class="journal-tool-link" href="/app/${id}/universe" data-view-link="universe">Universe</a><a class="journal-tool-link" href="/app/${id}/search" data-view-link="search">통합 검색</a>` : ""}
-            ${["day", "week", "kanban"].includes(view) ? `<a class="journal-tool-link" href="/help#${view === "kanban" ? "kanban" : "records"}">${view === "kanban" ? "칸반 도움말" : "기록 도움말"}</a>` : ""}
-            ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export">내보내기</a>` : ""}
-            ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week">주간 보드</a>` : ""}
-            ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a><a class="journal-tool-link" href="/app/${id}/day" data-view-link="day">데일리 보드</a>` : ""}
+            ${["day", "week"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/important" data-view-link="important" ${iconAttrs("star", "중요 업무")}>${iconLabel("star", "중요 업무")}<span id="important-count" class="important-count" hidden></span></a>` : ""}
+            ${["week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary" ${iconAttrs("summary", "주간 요약")}>${iconLabel("summary", "주간 요약")}</a>` : ""}
+            ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes" ${iconAttrs("note", "주간 메모")}>${iconLabel("note", "주간 메모")}</a>` : ""}
+            ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week" ${iconAttrs("week", "주간 보드")}>${iconLabel("week", "주간 보드")}</a>` : ""}
+            ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet" ${iconAttrs("folder", "Cabi.NET")}>${iconLabel("folder", "Cabi.NET")}</a>` : ""}
+            ${view === "knowledge" ? `<a class="journal-tool-link" href="/app/${id}/universe" data-view-link="universe" ${iconAttrs("universe", "Universe")}>${iconLabel("universe", "Universe")}</a><a class="journal-tool-link" href="/app/${id}/search" data-view-link="search" ${iconAttrs("search", "통합 검색")}>${iconLabel("search", "통합 검색")}</a>` : ""}
+            ${["day", "week", "kanban"].includes(view) ? `<a class="journal-tool-link" href="/help#${view === "kanban" ? "kanban" : "records"}" ${iconAttrs("help", view === "kanban" ? "칸반 도움말" : "기록 도움말")}>${iconLabel("help", view === "kanban" ? "칸반 도움말" : "기록 도움말")}</a>` : ""}
+            ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export" ${iconAttrs("export", "내보내기")}>${iconLabel("export", "내보내기")}</a>` : ""}
+            ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week" ${iconAttrs("week", "주간 보드")}>${iconLabel("week", "주간 보드")}</a>` : ""}
+            ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a><a class="journal-tool-link" href="/app/${id}/day" data-view-link="day" ${iconAttrs("day", "데일리 보드")}>${iconLabel("day", "데일리 보드")}</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
@@ -489,34 +491,36 @@ export function pageFor(path, version, workspace, release) {
           }
           ${
             view === "kanban"
-              ? `<details class="journal-tag-filter" id="kanban-filters" open>
-            <summary class="journal-tool-link">필터·정렬</summary>
-            <div class="kanban-filters">
+              ? `<details class="journal-tag-filter" id="kanban-filters">
+            <summary class="journal-tool-link" ${iconAttrs("filter", "필터·정렬")}>${iconLabel("filter", "필터·정렬")}</summary>
+            <div class="web-popover"><div class="kanban-filters">
               <label>표시 기간<select id="board-period"><option value="week">선택한 주</option><option value="all">전체 기간</option></select></label>
               <label>업무<select id="secondary-work"><option value="">전체 업무</option></select></label>
               <label>정렬<select id="kanban-sort"><option value="">기존 순서</option><option value="new">최신 기록</option><option value="old">오래된 기록</option><option value="due">마감 임박</option></select></label>
-            </div></details>
-            <button type="button" class="quiet" id="kanban-manage" hidden>섹션 관리</button>
-            <button type="button" class="quiet" id="kanban-bulk" hidden>일괄 상태 변경</button>`
+            </div></div></details>
+            <button type="button" class="quiet" id="kanban-manage" ${iconAttrs("section", "섹션 관리")} hidden>${iconLabel("section", "섹션 관리")}</button>
+            <button type="button" class="quiet" id="kanban-bulk" ${iconAttrs("complete", "일괄 상태 변경")} hidden>${iconLabel("complete", "일괄 상태 변경")}</button>`
               : ""
           }
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
-          ${view === "notes" ? '<button type="button" class="quiet" id="notes-markdown" disabled>Markdown 다운로드</button>' : ""}
-          ${view === "cabinet" ? '<button type="button" class="primary" id="cabinet-add-link" hidden>링크 등록</button><button type="button" class="quiet" id="cabinet-order-links" hidden>링크 순서</button>' : ""}
-          ${view === "summary" ? '<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy">요약 복사</button><button type="button" class="quiet" id="journal-download">Markdown 다운로드</button></div>' : ""}
+          ${view === "notes" ? `<button type="button" class="quiet" id="notes-markdown" ${iconAttrs("export", "Markdown 다운로드")} disabled>${iconLabel("export", "Markdown 다운로드")}</button>` : ""}
+          ${view === "cabinet" ? `<button type="button" class="primary" id="cabinet-add-link" ${iconAttrs("link", "링크 등록")} hidden>${iconLabel("link", "링크 등록")}</button><button type="button" class="quiet" id="cabinet-order-links" ${iconAttrs("list", "링크 순서")} hidden>${iconLabel("list", "링크 순서")}</button>` : ""}
+          ${view === "summary" ? `<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy" ${iconAttrs("copy", "요약 복사")}>${iconLabel("copy", "요약 복사")}</button><button type="button" class="quiet" id="journal-download" ${iconAttrs("export", "Markdown 다운로드")}>${iconLabel("export", "Markdown 다운로드")}</button></div>` : ""}
           ${
             ["day", "week"].includes(view)
-              ? `<button type="button" class="primary" id="journal-add-entry" hidden>기록 추가</button>
-          <button type="button" class="quiet" id="journal-category-settings" hidden>업무 설정</button>
+              ? `<button type="button" class="primary" id="journal-add-entry" ${iconAttrs("add", "기록 추가")} hidden>${iconLabel("add", "기록 추가")}</button>
+          <button type="button" class="quiet" id="journal-category-settings" ${iconAttrs("tune", "업무 설정")} hidden>${iconLabel("tune", "업무 설정")}</button>
           <div class="day-mark-tools" id="journal-day-mark-tools" hidden>
             <span id="journal-day-mark" class="day-mark-label" hidden></span>
-            <button type="button" class="quiet" id="journal-edit-day-mark" hidden>휴가 설정</button>
+            <button type="button" class="quiet" id="journal-edit-day-mark" ${iconAttrs("leave", "휴가 설정")} hidden>${iconLabel("leave", "휴가 설정")}</button>
           </div>
-          ${view === "day" ? '<button type="button" class="quiet" id="journal-recorded-only" aria-pressed="false" hidden>기록 있는 업무만</button>' : ""}
+          ${view === "day" ? `<button type="button" class="quiet" id="journal-recorded-only" aria-pressed="false" ${iconAttrs("filter", "기록 있는 업무만")} hidden>${iconLabel("filter", "기록 있는 업무만")}</button>` : ""}
           <details id="journal-tag-filter" class="journal-tag-filter">
-            <summary class="journal-tool-link">태그 필터</summary>
-            <div class="tag-filter-options" role="group" aria-label="태그 필터"></div>
-            <button type="button" class="quiet tag-filter-clear" hidden>태그 필터 해제</button>
+            <summary class="journal-tool-link" ${iconAttrs("tag", "태그 필터")}>${iconLabel("tag", "태그 필터")}</summary>
+            <div class="web-popover">
+              <div class="tag-filter-options" role="group" aria-label="태그 필터"></div>
+              <button type="button" class="quiet tag-filter-clear" hidden>태그 필터 해제</button>
+            </div>
           </details>`
               : ""
           }

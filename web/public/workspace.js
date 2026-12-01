@@ -9,6 +9,7 @@ import {
   renderRelatedList,
 } from "/assets/materials.js";
 import { mountJournalExport } from "/assets/journal-export.js";
+import { toneStatus } from "/assets/status-tone.js";
 import { rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
 import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
@@ -422,10 +423,12 @@ function recover(error) {
     location.replace("/spaces");
   } else {
     setSyncState("연결 확인", "error");
-    status.textContent =
+    toneStatus(
+      status,
       error.message === "UNSUPPORTED_SCHEMA"
         ? "이 온라인 공간을 열려면 최신 웹 버전이 필요합니다."
-        : "기록을 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.";
+        : "기록을 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.",
+    );
   }
 }
 
@@ -2238,7 +2241,8 @@ async function saveKanbanMove(attempt) {
     if (started !== generation) return;
     if (error.status === 401 || error.status === 404) return recover(error);
     if (error.status < 500) pendingKanbanMove = undefined;
-    status.textContent =
+    toneStatus(
+      status,
       error.message === "SPACE_LIMIT"
         ? "서버의 저장 한도에 도달해 카드를 이동할 수 없습니다."
         : ["ENTRY_CONFLICT", "SPACE_CHANGED"].includes(error.message)
@@ -2247,7 +2251,8 @@ async function saveKanbanMove(attempt) {
             ? "지금은 카드를 읽기만 할 수 있습니다."
             : pendingKanbanMove
               ? "이동을 확인하지 못했습니다. 같은 요청을 다시 시도할 수 있습니다."
-              : "카드를 이동하지 못했습니다.";
+              : "카드를 이동하지 못했습니다.",
+    );
     const panelStatus = pick("record-panel-status");
     if (panelStatus) panelStatus.textContent = status.textContent;
     kanbanMoveRetry.hidden = !pendingKanbanMove;
@@ -2389,15 +2394,17 @@ async function saveRecordState(item, action) {
       const message = loaded
         ? "다른 기기에서 상태가 바뀌었습니다. 최신 기록을 확인해 주세요."
         : "상태를 저장하지 못했습니다. 새로고침으로 최신 기록을 확인해 주세요.";
-      (pick("record-panel-status") ?? status).textContent = message;
+      toneStatus(pick("record-panel-status") ?? status, message, loaded ? "warn" : "error");
       if (loaded && dialog.open) heading.focus();
     } else {
-      panelStatus.textContent =
+      toneStatus(
+        panelStatus,
         error.message === "READ_ONLY"
           ? "지금은 이 기록을 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
             ? "서버 저장 한도에 도달했습니다."
-            : "저장을 확인하지 못했습니다. 다시 시도할 수 있습니다.";
+            : "저장을 확인하지 못했습니다. 다시 시도할 수 있습니다.",
+      );
     }
   } finally {
     if (started === generation) changingStatus = false;
@@ -2711,12 +2718,14 @@ editor.addEventListener("submit", async (event) => {
   } catch (error) {
     if (draft !== current) return;
     if (error.status === 401 || error.status === 404) return recover(error);
-    editorStatus.textContent =
+    toneStatus(
+      editorStatus,
       error.message === "ENTRY_CONFLICT"
         ? "다른 기기에서 기록을 수정했습니다. 입력한 내용을 보관한 뒤 화면을 새로고침해 주세요."
         : error.message === "READ_ONLY"
           ? "지금은 이 기록을 읽기만 할 수 있습니다."
-          : "저장을 확인하지 못했습니다. 입력한 내용으로 다시 시도할 수 있습니다.";
+          : "저장을 확인하지 못했습니다. 입력한 내용으로 다시 시도할 수 있습니다.",
+    );
   } finally {
     controls.forEach((control) => {
       control.disabled = false;
@@ -2894,7 +2903,7 @@ pick("journal-copy")?.addEventListener("click", async () => {
     await navigator.clipboard.writeText(summaryPanel.current().notes);
     status.textContent = "요약을 복사했습니다.";
   } catch {
-    status.textContent = "요약을 복사하지 못했습니다. 본문을 선택해 복사할 수 있습니다.";
+    toneStatus(status, "요약을 복사하지 못했습니다. 본문을 선택해 복사할 수 있습니다.");
   }
 });
 function downloadMarkdown(markdown, filename) {
@@ -2930,6 +2939,19 @@ addEventListener("pageshow", (event) => {
   if (hasRecordPanel) selectedRecordKey = recordFromAddress();
   if (dateInput) dateInput.value = dateFromAddress();
   load(true);
+});
+// U1: 도구 줄의 떠 있는 필터 상자(태그·칸반)는 바깥을 누르거나 Esc로 닫는다
+const popoverFilters = () =>
+  document.querySelectorAll(".journal-tools details.journal-tag-filter[open]:has(> .web-popover)");
+document.addEventListener("pointerdown", (event) => {
+  for (const details of popoverFilters()) if (!details.contains(event.target)) details.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  for (const details of popoverFilters()) {
+    details.open = false;
+    details.querySelector("summary")?.focus();
+  }
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) load();
