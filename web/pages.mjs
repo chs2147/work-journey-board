@@ -5,7 +5,7 @@ const teaser = "https://chs2147.github.io/work-journey-board/";
 function renderLayout(
   title,
   content,
-  { script = false, workspace = false, entry = false, openBeta = false, account = "" } = {},
+  { script = false, workspace = false, entry = false, openBeta = false, account = "", bodyClass = "" } = {},
 ) {
   // U4: 로그인 뒤 계정 화면(공간 목록·새 공간·계정 설정·웹 설정)은 앱 틀(머리줄 + 레일/하단 메뉴)로 감싼다.
   // 이용 가이드·약관·처리방침·로그인은 로그인하지 않아도 보므로 공개 틀을 쓴다.
@@ -21,8 +21,9 @@ function renderLayout(
   <link rel="stylesheet" href="/assets/style.css">
   ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/web-design.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
   ${script ? '<script type="module" src="/assets/app.js"></script>' : ""}
+  <script type="module" src="/assets/web-back.js"></script>
 </head>
-<body${entry ? ' class="web-entry"' : ""}>
+<body${entry || bodyClass ? ` class="${[entry ? "web-entry" : "", bodyClass].filter(Boolean).join(" ")}"` : ""}>
   ${
     workspace || account
       ? ""
@@ -57,6 +58,42 @@ function renderLayout(
 }
 
 // [키, 주소, 아이콘, 이름, 레일에 보이는 짧은 이름(없으면 이름)]
+// 뒤로가기: 모노그램 아이콘 버튼 하나로 통일(텍스트 없음, 이름은 화면 읽기·툴팁).
+// web-back.js가 같은 사이트의 이전 화면이 있으면 그리로, 없으면 href(상위 화면)로 보낸다.
+function backButton(href, attrs = "") {
+  return `<a class="web-back" href="${href}" data-web-back aria-label="뒤로" title="뒤로"${attrs}><svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${WEB_ICONS.back}</svg></a>`;
+}
+
+// 기본 화면(하단 메뉴·레일 첫 묶음)이 아닌 화면의 상위 화면
+const backTargets = {
+  important: "day",
+  summary: "week",
+  notes: "week",
+  export: "week",
+  settings: "day",
+  knowledge: "universe",
+  search: "more",
+  cabinet: "more",
+  universe: "more",
+};
+
+// 로그인 화면(C안 모노그램 패턴, docs/mockups/web-ux-v1/login): 데스크탑 공간 아이콘을 옅게 깐 배경 + 큰 앱 아이콘·워드마크.
+// 아이콘은 /assets/workspace-icons.svg(데스크탑 workspaceIcons 계승)의 기호를 쓴다.
+const loginPatternIcons =
+  "briefcase folder calendar clipboard memo pencil notebook books bulb chartUp chartBar pin paperclip laptop envelope package tag lock key wrench search alarm hourglass cardIndex scissors ruler".split(
+    " ",
+  );
+
+function loginBackdrop() {
+  const cells = Array.from(
+    { length: 240 },
+    (_, index) =>
+      `<span><svg><use href="/assets/workspace-icons.svg#${loginPatternIcons[(index * 7) % loginPatternIcons.length]}"></use></svg></span>`,
+  ).join("");
+  return `<div class="login-pattern" aria-hidden="true">${cells}</div>
+    <div class="login-brand"><span class="login-mark"><img src="/assets/icon.svg" alt="" width="52" height="52"></span><span class="brand-wordmark login-wordmark" role="img" aria-label="Work Journey Board"></span></div>`;
+}
+
 const accountViews = [
   ["spaces", "/spaces", "space", "공간 목록", "공간"],
   ["new", "/spaces/new", "add", "새 공간"],
@@ -483,7 +520,7 @@ export function pageFor(path, version, workspace, release) {
           .join("")}</nav>
         <section class="journal-body" aria-labelledby="journal-title">
         <div class="journal-toolbar">
-          <div class="journal-title"><h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1>
+          <div class="journal-title">${backTargets[view] ? backButton(`/app/${id}/${backTargets[view]}`, ` data-view-link="${backTargets[view]}"`) : ""}<h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1>
             ${["day", "week"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/important" data-view-link="important" ${iconAttrs("star", "중요 업무")}>${iconLabel("star", "중요 업무")}<span id="important-count" class="important-count" hidden></span></a>` : ""}
             ${["week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary" ${iconAttrs("summary", "주간 요약")}>${iconLabel("summary", "주간 요약")}</a>` : ""}
             ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes" ${iconAttrs("note", "주간 메모")}>${iconLabel("note", "주간 메모")}</a>` : ""}
@@ -492,8 +529,7 @@ export function pageFor(path, version, workspace, release) {
             ${view === "knowledge" ? `<a class="journal-tool-link" href="/app/${id}/universe" data-view-link="universe" ${iconAttrs("universe", "Universe")}>${iconLabel("universe", "Universe")}</a><a class="journal-tool-link" href="/app/${id}/search" data-view-link="search" ${iconAttrs("search", "통합 검색")}>${iconLabel("search", "통합 검색")}</a>` : ""}
             ${["day", "week", "kanban"].includes(view) ? `<a class="journal-tool-link" href="/help#${view === "kanban" ? "kanban" : "records"}" ${iconAttrs("help", view === "kanban" ? "칸반 도움말" : "기록 도움말")}>${iconLabel("help", view === "kanban" ? "칸반 도움말" : "기록 도움말")}</a>` : ""}
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export" ${iconAttrs("export", "내보내기")}>${iconLabel("export", "내보내기")}</a>` : ""}
-            ${view === "export" ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week" ${iconAttrs("week", "주간 보드")}>${iconLabel("week", "주간 보드")}</a>` : ""}
-            ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a><a class="journal-tool-link" href="/app/${id}/day" data-view-link="day" ${iconAttrs("day", "데일리 보드")}>${iconLabel("day", "데일리 보드")}</a>` : ""}
+            ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
@@ -551,6 +587,7 @@ export function pageFor(path, version, workspace, release) {
             <span id="journal-day-mark" class="day-mark-label" hidden></span>
             <button type="button" class="quiet" id="journal-edit-day-mark" ${iconAttrs("leave", "휴가 설정")} hidden>${iconLabel("leave", "휴가 설정")}</button>
           </div>
+          <button type="button" class="quiet" id="journal-move-mode" aria-pressed="false" ${iconAttrs("move", "기록 옮기기")} hidden>${iconLabel("move", "기록 옮기기")}</button>
           ${view === "day" ? `<button type="button" class="quiet" id="journal-recorded-only" aria-pressed="false" ${iconAttrs("filter", "기록 있는 업무만")} hidden>${iconLabel("filter", "기록 있는 업무만")}</button>` : ""}
           <details id="journal-tag-filter" class="journal-tag-filter">
             <summary class="journal-tool-link" ${iconAttrs("tag", "태그 필터")}>${iconLabel("tag", "태그 필터")}</summary>
@@ -665,6 +702,7 @@ export function pageFor(path, version, workspace, release) {
     return layout(
       "웹 로그인",
       `
+    ${loginBackdrop()}
     <main class="auth card">
       <h1 id="login-title" tabindex="-1">웹 로그인</h1>
       <p id="login-description">등록된 이메일로 온라인 워크스페이스에 로그인하세요.</p>
@@ -684,9 +722,20 @@ export function pageFor(path, version, workspace, release) {
         <button class="primary" type="submit">인증번호 받기</button>
       </form>
       <form id="code-form" hidden>
-        <label for="code">인증번호</label>
-        <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-          pattern="[0-9]{8}" minlength="8" maxlength="8" aria-describedby="login-description" required>
+        <fieldset class="otp" aria-describedby="login-description">
+          <legend>인증번호</legend>
+          <div class="otp-boxes">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 1번째 자리" autocomplete="one-time-code">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 2번째 자리" autocomplete="off">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 3번째 자리" autocomplete="off">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 4번째 자리" autocomplete="off">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 5번째 자리" autocomplete="off">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 6번째 자리" autocomplete="off">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 7번째 자리" autocomplete="off">
+            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 8번째 자리" autocomplete="off">
+          </div>
+        </fieldset>
+        <input id="code" name="code" type="hidden">
         <button class="primary" type="submit">로그인</button>
         <div class="actions">
           <button class="quiet" type="button" id="change-email">이메일 수정</button>
@@ -696,7 +745,7 @@ export function pageFor(path, version, workspace, release) {
       <p id="login-status" class="status" role="status"></p>
       <noscript>로그인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
-      { script: true, entry: true },
+      { script: true, entry: true, bodyClass: "web-login" },
     );
 
   if (path === "/spaces")
@@ -741,7 +790,7 @@ export function pageFor(path, version, workspace, release) {
       `
     <main class="spaces card new-space" id="new-space">
       <div class="space-heading">
-        <h1>새 온라인 워크스페이스</h1>
+        <div class="web-title-row">${backButton("/spaces")}<h1>새 온라인 워크스페이스</h1></div>
       </div>
       <form class="workspace-appearance">
         <div class="workspace-appearance-heading">
@@ -767,7 +816,7 @@ export function pageFor(path, version, workspace, release) {
       `
     <main class="spaces card account-settings">
       <div class="space-heading">
-        <div><h1>계정 설정</h1><p id="account-email"></p></div>
+        <div><div class="web-title-row">${backButton("/spaces")}<h1>계정 설정</h1></div><p id="account-email"></p></div>
         <div class="actions">
           <button id="logout" class="quiet" type="button">로그아웃</button>
         </div>
@@ -832,7 +881,7 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
     `
     <main class="spaces card web-settings">
       <div class="space-heading">
-        <h1>웹 설정</h1>
+        <div class="web-title-row">${backButton("/spaces")}<h1>웹 설정</h1></div>
       </div>
       <section aria-labelledby="web-display-title" class="web-settings-section">
         <h2 id="web-display-title">표시</h2>
@@ -896,8 +945,7 @@ function helpPage(layout) {
     `
     <main class="spaces card web-help">
       <div class="space-heading">
-        <h1>웹 이용 가이드</h1>
-        <a class="journal-tool-link" href="/spaces">온라인 워크스페이스</a>
+        <div class="web-title-row">${backButton("/spaces")}<h1>웹 이용 가이드</h1></div>
       </div>
       <nav class="actions web-help-topics" aria-label="웹 가이드 목차">
         <a href="#spaces">온라인 공간</a><a href="#records">업무 기록</a><a href="#kanban">칸반</a>
@@ -958,10 +1006,9 @@ function policyPage(layout, openBeta, title, version, content) {
     title,
     `
     <main class="policy card">
-      <h1>${title}</h1>
+      <div class="web-title-row">${backButton("/login")}<h1>${title}</h1></div>
       <p>${openBeta ? "Open Beta" : "DEV 검토 문안"} · ${version}</p>
       ${content}
-      <p><a href="/login">로그인으로 돌아가기</a></p>
     </main>`,
     { entry: true },
   );

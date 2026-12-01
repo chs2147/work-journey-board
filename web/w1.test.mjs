@@ -1,4 +1,4 @@
-/* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator, structuredClone */
+/* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator, structuredClone, DataTransfer, ClipboardEvent */
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -1996,10 +1996,31 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill("11111111");
+    // 인증번호 8칸: 붙여넣으면 첫 칸부터 한 칸에 한 숫자씩, 덜 채우면 보내지 않음, Backspace는 앞 칸으로
+    const digits = page.locator(".otp-digit");
+    assert.equal(await digits.count(), 8);
+    await digits.nth(3).focus();
+    await digits.nth(3).evaluate((box) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", " 1234-5678 ");
+      box.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    });
+    assert.deepEqual(await digits.evaluateAll((boxes) => boxes.map((box) => box.value)), [..."12345678"]);
+    await digits.nth(7).press("Backspace");
+    await digits.nth(7).press("Backspace");
+    assert.equal(
+      await digits.nth(6).evaluate((box) => box.value === "" && box === document.activeElement),
+      true,
+    );
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.getByRole("status").filter({ hasText: "8자리 인증번호를 입력해 주세요." }).waitFor();
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill("11111111");
+    assert.equal(await page.locator("#code").inputValue(), "11111111");
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.getByRole("status").filter({ hasText: "인증번호를 확인해 주세요" }).waitFor();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.getByText("검증 일지").waitFor();
     const other = await context.newPage();
@@ -2630,7 +2651,7 @@ test(
     await other.getByLabel("이메일", { exact: true }).fill(secondEmail);
     await other.getByRole("checkbox").check();
     await other.getByRole("button", { name: "인증번호 받기" }).tap();
-    await other.getByLabel("인증번호", { exact: true }).fill(code);
+    await other.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await other.getByRole("button", { name: "로그인", exact: true }).tap();
     await other.waitForURL("**/spaces");
     await page.goto(origin + "/spaces");
@@ -2659,7 +2680,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
@@ -2729,7 +2750,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).click();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).click();
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
@@ -2759,6 +2780,47 @@ test(
 );
 
 test(
+  "Chromium back icon returns through visited screens and falls back to the parent screen",
+  {
+    skip: !process.env.WJB_TEST_CHROMIUM,
+  },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).tap();
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).tap();
+    await page.waitForURL("**/spaces");
+    const back = page.getByRole("link", { name: "뒤로", exact: true });
+    assert.equal(await back.count(), 0);
+    await page.goto(`${origin}/app/${spaceId}/more`);
+    assert.equal(await back.count(), 0);
+    await page.getByRole("link", { name: "주간 요약", exact: true }).tap();
+    await page.waitForURL("**/summary**");
+    await page.getByRole("link", { name: "주간 메모", exact: true }).tap();
+    await page.waitForURL("**/notes**");
+    await back.tap();
+    await page.waitForURL("**/summary**");
+    await back.tap();
+    await page.waitForURL("**/more**");
+    await page.goto(origin + "/settings/account");
+    await back.tap();
+    await page.waitForURL("**/more**");
+
+    const fresh = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await fresh.context().addCookies(await page.context().cookies());
+    await fresh.goto(`${origin}/app/${spaceId}/export?date=${fixtureDate}`);
+    await fresh.getByRole("link", { name: "뒤로", exact: true }).click();
+    await fresh.waitForURL(`**/app/${spaceId}/week?date=${fixtureDate}`);
+  },
+);
+
+test(
   "Chromium uses responsive important groups and record status actions",
   { skip: !process.env.WJB_TEST_CHROMIUM },
   async (t) => {
@@ -2770,7 +2832,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/day?date=${fixtureDate}`);
@@ -2829,7 +2891,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/day?date=${fixtureDate}`);
@@ -2983,7 +3045,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     const week = origin + `/app/${spaceId}/week?date=${fixtureDate}`;
@@ -3070,7 +3132,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/settings`);
@@ -3133,7 +3195,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
@@ -3193,7 +3255,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
@@ -3284,7 +3346,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
 
@@ -3372,7 +3434,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/day?date=${fixtureDate}&record=${secondKey}`);
@@ -3484,7 +3546,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
@@ -3543,6 +3605,14 @@ test(
     await page.goto(`${origin}/app/${spaceId}/day?date=${fixtureDate}`);
     const original = cell(categoryKey, fixtureDate);
     await original.scrollIntoViewIfNeeded();
+    // 휴대폰은 손잡이를 [기록 옮기기]를 켰을 때만 보인다
+    await page.locator(`[data-record-key="${parent}"]`).waitFor();
+    const hiddenGrip = page.locator(`[data-board-row="${parent}"] [data-board-grip]`);
+    assert.equal(await hiddenGrip.count(), 1);
+    assert.equal(await hiddenGrip.isVisible(), false);
+    const moveMode = page.getByRole("button", { name: "기록 옮기기", exact: true });
+    await moveMode.tap();
+    assert.equal(await moveMode.getAttribute("aria-pressed"), "true");
     await grip.scrollIntoViewIfNeeded();
     const [touchStart, touchTarget] = await Promise.all([grip.boundingBox(), original.boundingBox()]);
     assert.ok(touchStart && touchTarget);
@@ -3576,7 +3646,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/kanban?date=${fixtureDate}`);
@@ -3801,7 +3871,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
 
@@ -4053,7 +4123,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/search?date=${searchDate}`);
@@ -4143,7 +4213,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
 
@@ -4347,7 +4417,7 @@ test(
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "인증번호 받기" }).tap();
-    await page.getByLabel("인증번호", { exact: true }).fill(code);
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/more?date=${universeAnchor}`);
@@ -4469,7 +4539,7 @@ test(
       await page.getByLabel("이메일", { exact: true }).fill(address);
       await page.getByRole("checkbox").check();
       await page.getByRole("button", { name: "인증번호 받기" }).tap();
-      await page.getByLabel("인증번호", { exact: true }).fill(code);
+      await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
       await page.getByRole("button", { name: "로그인", exact: true }).tap();
       await page.waitForURL("**/spaces");
     }

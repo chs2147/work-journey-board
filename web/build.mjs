@@ -35,6 +35,8 @@ const runtimeFiles = [
   "public/sync-save.js",
   "public/status-tone.js",
   "public/date-echo.js",
+  "public/web-back.js",
+  "public/otp-input.js",
   "public/journal-export.js",
   "public/weekly-summary.js",
   "public/space-display.js",

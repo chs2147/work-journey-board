@@ -1,0 +1,21 @@
+/* A안 — 주간 보드 미리보기(넓은 화면 2단: 왼쪽 브랜드 + 축소된 주간 보드, 오른쪽 로그인) */
+@media (min-width: 900px) {
+  body.web-entry { display: grid; grid-template: "head head" auto "hero main" 1fr "foot foot" auto / minmax(0, 1.15fr) minmax(0, 1fr); }
+  .web-entry .site-header { grid-area: head; }
+  .web-entry .site-footer { grid-area: foot; }
+  .web-entry .auth.card { grid-area: main; align-self: center; margin: 0 auto; }
+  .login-hero { grid-area: hero; align-self: stretch; display: grid; align-content: center; gap: 28px; padding: 40px 56px; background: linear-gradient(160deg, #f6efe4 0%, #eadfce 100%); border-right: 1px solid var(--line-strong); }
+}
+@media (max-width: 899px) {
+  .login-hero { display: grid; gap: 14px; padding: 8px 16px 0; }
+  .login-hero .mini-board { height: 132px; overflow: hidden; }
+  .login-hero h2 { font-size: 22px !important; }
+}
+.login-hero h2 { margin: 0; color: var(--text-1); font-size: clamp(26px, 2.6vw, 36px); font-weight: 400; line-height: 1.35; letter-spacing: -0.02em; word-break: keep-all; }
+.mini-board { display: grid; grid-template-columns: 64px repeat(7, minmax(0, 1fr)); border: 1px solid var(--line-strong); background: var(--surface-card); box-shadow: 0 12px 32px #5f4b361a; font-size: 11px; color: var(--text-3); }
+.mini-board > div { min-height: 22px; padding: 4px 5px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.mini-board .mb-head { background: var(--surface-sub); }
+.mini-board .mb-today { background: #f4e6d2; }
+.mini-board .mb-work { border-left: 4px solid var(--work-color); color: var(--text-2); }
+.mini-board .mb-line { display: block; height: 5px; margin: 4px 0; background: var(--work-color); opacity: 0.55; }
+.mini-board .mb-line.short { width: 60%; }

@@ -224,19 +224,45 @@ export function renderCabinet(entries, key, select) {
   return list;
 }
 
-export function renderMaterial({ kind, value, categories }, related = []) {
+export function renderMaterial({ kind, value, categories }, related = [], siblings = [], select = () => {}) {
   const detail = element("div", "", "material-detail");
   const context = [kinds[kind], ...categories.map(({ name }) => name)].filter(Boolean).join(" · ");
   detail.append(element("p", context, "record-meta"), element("h3", value.title || kinds[kind]));
+  // U4(11): 연결 업무를 업무 색 띠와 함께 보이고, 같은 업무의 다른 자료로 바로 옮겨 갈 수 있게 한다
+  if (categories.length) {
+    const works = element("ul", "", "material-works");
+    works.setAttribute("aria-label", "연결 업무");
+    for (const category of categories) {
+      const item = element("li", category.name, "work-stripe");
+      if (category.color) item.dataset.workColor = category.color;
+      works.append(item);
+    }
+    detail.append(works);
+  }
   if (kind === "note") {
     const date = value.updated_at?.slice(0, 10);
     if (date) detail.append(element("p", "최근 수정 · " + date, "record-meta"));
     detail.append(element("p", value.text || "표시할 본문이 없습니다.", "summary-text"));
   } else if (kind === "folder") {
-    detail.append(element("p", "연결된 폴더는 해당 데스크탑 앱에서 열 수 있습니다."));
+    detail.append(element("p", "연결된 폴더는 해당 데스크탑 앱에서 열 수 있습니다.", "material-notice"));
   } else if (value.url) detail.append(externalLink(value.url));
   else detail.append(element("p", "웹에서 열 수 있는 주소가 없습니다."));
   const entries = renderRelatedList("연결 기록", related);
   if (entries) detail.append(entries);
+  if (siblings.length) {
+    const group = element("section", "", "material-siblings");
+    group.append(element("h4", `같은 업무의 자료 ${siblings.length}개`));
+    const list = element("ul");
+    for (const item of siblings.slice(0, 8)) {
+      const row = element("li");
+      const button = element("button", item.value.title || kinds[item.kind], "journal-tool-link");
+      button.type = "button";
+      button.addEventListener("click", () => select(item.key));
+      row.append(button, element("span", kinds[item.kind], "record-meta"));
+      list.append(row);
+    }
+    group.append(list);
+    detail.append(group);
+  }
   return detail;
 }

@@ -1,0 +1,12 @@
+/* C안 — 모노그램 패턴: 공간 아이콘(데스크탑 계승 28종)을 아주 옅게 깔고, 가운데 큰 앱 아이콘 + 워드마크 */
+body.web-entry { position: relative; overflow-x: hidden; background: radial-gradient(ellipse at 50% 35%, #fbf6ee 0%, #efe6d8 60%, #e6d9c6 100%); }
+.login-pattern { position: fixed; inset: 0; z-index: 0; display: grid; grid-template-columns: repeat(auto-fill, 72px); grid-auto-rows: 72px; justify-content: center; align-content: start; overflow: hidden; pointer-events: none; mask-image: radial-gradient(ellipse at 50% 40%, transparent 0 22%, #000 62%); }
+.login-pattern span { display: grid; place-items: center; }
+.login-pattern span:nth-child(odd) { transform: translateY(36px); }
+.login-pattern svg { width: 26px; height: 26px; color: #a88b6a; opacity: 0.38; }
+.web-entry .site-header, .web-entry .site-footer, .login-brand { position: relative; z-index: 1; }
+.login-brand { display: grid; justify-items: center; gap: 14px; margin: clamp(1.5rem, 6vw, 3.5rem) auto 0; }
+.login-brand .mark { display: grid; place-items: center; width: 84px; height: 84px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--surface-card); box-shadow: 0 14px 36px #5f4b3626; }
+.login-brand .mark img { width: 52px; height: 52px; }
+.login-brand .wordmark { width: 240px; height: 40px; background: url("/assets/wordmark.svg") center / contain no-repeat; }
+.web-entry .auth.card { margin-top: 1.5rem; }

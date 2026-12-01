@@ -3,6 +3,7 @@ import { displaySpaceMark, orderSpaces, rememberSpaceOrder } from "/assets/space
 import { recentWorkspace, showFirstHelp, spaceStart } from "/assets/web-preferences.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 import { toneStatus } from "/assets/status-tone.js";
+import { mountOtp } from "/assets/otp-input.js";
 
 const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
@@ -38,6 +39,7 @@ if (emailForm) {
   const codeForm = document.querySelector("#code-form");
   const emailInput = document.querySelector("#email");
   const codeInput = document.querySelector("#code");
+  const otp = mountOtp([...codeForm.querySelectorAll(".otp-digit")], codeInput);
   const resend = document.querySelector("#resend-code");
   const status = document.querySelector("#login-status");
   if (notice === "account-removed") status.textContent = "계정 삭제 요청이 접수되었습니다.";
@@ -55,8 +57,8 @@ if (emailForm) {
     emailForm.hidden = true;
     codeForm.hidden = false;
     description.textContent = "등록된 이메일이라면 인증번호가 도착합니다. 메일함을 확인해 주세요.";
-    codeInput.value = "";
-    codeInput.focus();
+    otp.clear();
+    otp.focus();
     resendAfter = Date.now() + 60000;
     resend.disabled = true;
     setTimeout(() => {
@@ -96,6 +98,10 @@ if (emailForm) {
     "submit",
     codeForm,
     async () => {
+      if (!/^\d{8}$/.test(codeInput.value)) {
+        otp.focus();
+        throw Object.assign(new Error("8자리 인증번호를 입력해 주세요."), { status: 400 });
+      }
       await api("/api/auth/verify", { code: codeInput.value });
       location.assign("/spaces");
     },

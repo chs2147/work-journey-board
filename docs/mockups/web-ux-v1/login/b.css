@@ -1,0 +1,13 @@
+/* B안 — 줄 노트(종이 일지): 배경 = 가로 괘선 + 왼쪽 여백선, 카드 = 위쪽 직각 띠가 붙은 노트 한 장 */
+body.web-entry {
+  background:
+    linear-gradient(90deg, transparent calc(12% - 1px), #c9a98466 calc(12% - 1px), #c9a98466 12%, transparent 12%),
+    repeating-linear-gradient(180deg, transparent 0 31px, #d6c3aa55 31px 32px),
+    linear-gradient(180deg, #f5eee3, #ede4d6);
+}
+.web-entry .auth.card { margin-top: clamp(1rem, 4vw, 2.5rem); border-radius: 2px; border-top: 0; padding-top: calc(clamp(1rem, 5vw, 2.25rem) + 10px); }
+.web-entry .auth.card::before { content: ""; position: absolute; inset: 0 0 auto; height: 10px; background: linear-gradient(90deg, #2a78d6 0 25%, #1baf7a 25% 50%, #eda100 50% 75%, #e87ba4 75%); }
+.login-brand { display: grid; justify-items: center; gap: 10px; margin: clamp(1.5rem, 6vw, 3.5rem) auto 0; text-align: center; }
+.login-brand img { width: 56px; height: 56px; }
+.login-brand .login-tagline { max-width: 26rem; }
+.login-date { color: var(--accent); font-size: 13px; letter-spacing: 0.04em; }

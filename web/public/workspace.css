@@ -3183,3 +3183,220 @@
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
+
+/* ===== U4 보강: Cabi.NET 자료 상세(docs/web-ux-review-phase1.md 11) ===== */
+.material-works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.material-works li {
+  padding: 2px var(--sp-3);
+  background: var(--surface-sub);
+  font-size: var(--fs-sm);
+}
+.material-detail .material-notice {
+  padding: var(--sp-3);
+  border-left: 3px solid var(--line-strong);
+  background: var(--surface-sub);
+  color: var(--text-2);
+}
+.material-siblings {
+  display: grid;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+.material-siblings h4 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.material-siblings ul {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.material-siblings li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+/* ===== U3 보강: 휴대폰 기록 줄 손잡이는 [기록 옮기기]를 켰을 때만(docs/web-ux-review-phase1.md 4) ===== */
+.journal #journal-move-mode {
+  display: none;
+}
+@media (max-width: 599px) {
+  .journal #journal-move-mode:not([hidden]) {
+    display: inline-flex;
+  }
+  .journal:not([data-move-mode]) .board-entry-grip {
+    display: none;
+  }
+  .journal #journal-move-mode[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+  }
+}
+
+/* ===== 뒤로가기 아이콘 버튼(모든 하위 화면 공통, pages.mjs backButton · web-back.js) ===== */
+.web-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--web-control-h);
+  height: var(--web-control-h);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-1);
+  text-decoration: none;
+}
+.web-back:hover {
+  background: var(--btn-bg);
+}
+.web-back .web-icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+.web-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.journal .journal-title > .web-back {
+  margin-right: var(--sp-1);
+}
+
+/* ===== 로그인 인증번호 8칸 ===== */
+.otp {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.otp legend {
+  margin-bottom: var(--sp-2);
+  padding: 0;
+}
+.otp-boxes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) var(--sp-2) repeat(4, minmax(0, 1fr));
+  gap: var(--sp-1);
+}
+.otp-boxes .otp-digit:nth-child(5) {
+  grid-column: 6;
+}
+.web-entry .otp-digit {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  text-align: center;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 로그인 화면 C안: 모노그램 패턴(docs/mockups/web-ux-v1/login) ===== */
+body.web-login {
+  position: relative;
+  overflow-x: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #fbf6ee 0%, #efe6d8 60%, #e6d9c6 100%);
+}
+:root[data-theme="dark"] body.web-login {
+  background: radial-gradient(ellipse at 50% 35%, #2c2925 0%, #232120 70%);
+}
+.web-login .login-pattern {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 72px);
+  grid-auto-rows: 72px;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  /* 가운데(로그인 카드)와 위·아래(머리줄·바닥글 글자)는 비운다 */
+  -webkit-mask-image:
+    radial-gradient(ellipse at 50% 42%, transparent 0 24%, #000 62%),
+    linear-gradient(transparent 0 64px, #000 160px, #000 calc(100% - 160px), transparent calc(100% - 64px));
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse at 50% 42%, transparent 0 24%, #000 62%),
+    linear-gradient(transparent 0 64px, #000 160px, #000 calc(100% - 160px), transparent calc(100% - 64px));
+  mask-composite: intersect;
+}
+.web-login .login-pattern span {
+  display: grid;
+  place-items: center;
+}
+.web-login .login-pattern span:nth-child(odd) {
+  transform: translateY(36px);
+}
+.web-login .login-pattern svg {
+  width: 26px;
+  height: 26px;
+  color: #a88b6a;
+  opacity: 0.36;
+}
+.web-login .site-header,
+.web-login .site-footer {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+}
+.web-login .login-brand {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-4);
+  margin: clamp(1.5rem, 6vw, 3.5rem) auto 0;
+}
+.web-login .login-mark {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--surface-card);
+  box-shadow: 0 14px 36px #5f4b3626;
+}
+.web-login .login-wordmark {
+  width: 240px;
+  height: 40px;
+}
+.web-login .auth.card {
+  position: relative;
+  z-index: 1;
+  margin-top: var(--sp-5);
+  border-color: var(--line-strong);
+  box-shadow: 0 18px 48px #5f4b3622;
+}
+@media (max-width: 599px) {
+  .web-login .login-mark {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+  }
+  .web-login .login-mark img {
+    width: 40px;
+    height: 40px;
+  }
+  .web-login .login-wordmark {
+    width: 190px;
+    height: 32px;
+  }
+}

@@ -137,6 +137,8 @@ const entryDialog = pick("quick-entry");
 const categoryDialog = pick("category-settings");
 const categoryButton = pick("journal-category-settings");
 const recordedOnlyButton = pick("journal-recorded-only");
+// U3: 휴대폰은 기록 줄 손잡이를 평소 숨기고, [기록 옮기기]를 켰을 때만 보인다(넓은 화면·마우스는 그대로)
+const moveModeButton = pick("journal-move-mode");
 const tagDetails = pick("journal-tag-filter");
 const transferDialog = pick("entry-transfer");
 const structureDialog = pick("entry-structure");
@@ -916,6 +918,12 @@ function cellAddButton(category, date, text = "+") {
   return button;
 }
 
+moveModeButton?.addEventListener("click", () => {
+  const on = moveModeButton.getAttribute("aria-pressed") !== "true";
+  moveModeButton.setAttribute("aria-pressed", String(on));
+  journal.toggleAttribute("data-move-mode", on);
+});
+
 recordedOnlyButton?.addEventListener("click", () => {
   recordedOnly = !recordedOnly;
   try {
@@ -1598,7 +1606,11 @@ function showCabinet(categories) {
   const related = connections
     .map(({ value }) => recordSource(entriesByKey.get(value.entry_id), categories))
     .filter(Boolean);
-  preview.replaceChildren(renderMaterial(selected, related));
+  const shared = new Set(selected.categories.map(({ id }) => id));
+  const siblings = entries.filter(
+    (item) => item.key !== selected.key && item.categories.some(({ id }) => shared.has(id)),
+  );
+  preview.replaceChildren(renderMaterial(selected, related, siblings, viewRecord));
   if (selected.kind === "link" && active.canManageCabinet && syncHead !== undefined) {
     const actions = element("div", "", "actions");
     actions.append(cabinetTools.bindingButton(selected.key));
@@ -2193,6 +2205,7 @@ function render() {
   if (view === "week" && journal.dataset.layout === "wide") {
     renderWeekGrid(week, groups, memos, writable, marks);
   } else renderDayList(week, groups, memos.get(date), writable, marks);
+  if (moveModeButton) moveModeButton.hidden = !content.querySelector("[data-board-grip]");
   if (fromSearch && view === "day" && location.hash === "#day-memo") {
     const memo = pick("day-memo");
     if (memo) {
