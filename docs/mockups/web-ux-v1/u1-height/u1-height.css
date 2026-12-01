@@ -1,0 +1,60 @@
+/*
+ * U1 높이 조정 시안 — U1 후보(u1-candidate.css) 뒤에 덧붙인다. 웹 전용(W).
+ * 컨트롤 높이 하나(--web-control-h)로 버튼·입력칸·날짜 이동·도구 아이콘·손잡이를 함께 낮춘다.
+ * 안 B = 36px, 안 C = 32px(데스크탑 상단 막대와 비슷한 밀도). 맨 아래 변수만 다르다.
+ */
+:root {
+  --web-touch-target: var(--web-control-h);
+}
+
+/* 버튼: 위아래 여백을 없애고 높이로만 맞춤 */
+:is(.journal, .web-entry) button:not(.week-entry-control),
+:is(.journal, .web-entry) .journal-tool-link,
+:is(.journal, .web-entry) summary[data-web-icon] {
+  min-height: var(--web-control-h);
+  padding-block: 0;
+  line-height: 1.2;
+}
+:is(.journal, .web-entry) button:not(.period-step, .journal-refresh, .board-entry-grip, .kanban-handle, .week-entry-control),
+.journal .journal-tool-link {
+  padding-inline: calc(var(--web-control-h) * 0.33);
+}
+
+/* 입력·선택 상자 */
+:is(.journal, .web-entry) :is(select, input:not([type="checkbox"], [type="radio"]), textarea) {
+  min-height: var(--web-control-h);
+  padding-block: 0;
+}
+:is(.journal, .web-entry) textarea {
+  padding-block: calc(var(--web-control-h) * 0.2);
+}
+
+/* 정사각 단추(날짜 이동·새로고침·손잡이·도구 아이콘) */
+.journal :is(.period-step, .journal-refresh, .board-entry-grip.quiet, .kanban-handle) {
+  width: var(--web-control-h);
+  min-width: var(--web-control-h);
+}
+.journal .period-step {
+  font-size: 20px;
+}
+.journal .journal-tools [data-web-icon]:not(.primary),
+.journal :is(.journal-title, .journal-header) [data-web-icon] {
+  min-height: var(--web-control-h);
+}
+
+/* 화면 머리·요일 칩 */
+.journal .journal-toolbar {
+  min-height: calc(var(--web-control-h) + 12px);
+  padding-block: 6px;
+}
+.journal .journal-header {
+  min-height: calc(var(--web-control-h) + 12px);
+}
+.journal .week-days .week-day {
+  min-height: calc(var(--web-control-h) + 16px);
+  padding-block: 3px 5px;
+  line-height: 1.25;
+}
+.journal .week-entry-control {
+  min-height: calc(var(--web-control-h) - 8px);
+}

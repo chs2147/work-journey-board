@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>웹 U1 높이 비교 · 주간 보드</title>
+    <style>
+      :root {
+        --bg: #ede6dc;
+        --card: #fcf9f3;
+        --ink: #423c34;
+        --muted: #6b6054;
+        --line: #d6c3aa;
+        --accent: #856748;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.6 system-ui,
+          "Apple SD Gothic Neo",
+          "Malgun Gothic",
+          sans-serif;
+      }
+      main {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 24px 16px 64px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+      }
+      h2 {
+        margin: 32px 0 10px;
+        font-size: 19px;
+      }
+      p.lead {
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--card);
+      }
+      th,
+      td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      .phones {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 390px));
+        gap: 16px;
+      }
+      .wides {
+        display: grid;
+        gap: 16px;
+      }
+      figure {
+        margin: 0;
+        background: var(--card);
+        border-left: 4px solid var(--accent);
+        padding: 10px 12px 12px;
+      }
+      figcaption {
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+      figcaption span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+      }
+      @media (max-width: 900px) {
+        .phones {
+          grid-template-columns: 1fr;
+          max-width: 420px;
+        }
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>웹 U1 높이 비교 — 주간 보드</h1>
+      <p class="lead">
+        2026-12-01 · 웹 전용(W) · U1 시안(<a href="../u1/index.html">u1</a>) 위에 컨트롤 높이만 바꿈 · 조정 CSS
+        <a href="u1-height.css">u1-height.css</a>
+      </p>
+      <p>
+        버튼·입력칸·날짜 이동·도구 아이콘·손잡이의 높이를 변수 하나(<code>--web-control-h</code>)로 묶어 함께 낮췄습니다. 글자 크기와 기록
+        본문 폭은 그대로입니다.
+      </p>
+
+      <table>
+        <tr>
+          <th></th>
+          <th>A · 44px(지금 U1)</th>
+          <th>B · 36px(추천)</th>
+          <th>C · 32px</th>
+        </tr>
+        <tr>
+          <td>버튼·입력칸·도구 아이콘</td>
+          <td>44px</td>
+          <td>36px</td>
+          <td>32px</td>
+        </tr>
+        <tr>
+          <td>요일 칩</td>
+          <td>62px</td>
+          <td>52px</td>
+          <td>48px</td>
+        </tr>
+        <tr>
+          <td>휴대폰 390px 첫 업무 카드 위치</td>
+          <td>약 290px</td>
+          <td>약 244px</td>
+          <td>약 230px</td>
+        </tr>
+        <tr>
+          <td>느낌</td>
+          <td>버튼이 크고 무거워 화면이 버튼 위주로 보임</td>
+          <td>강조가 줄고 기록이 먼저 보임. 손가락으로 누르기 무리 없음</td>
+          <td>데스크탑 상단 막대와 비슷한 밀도. 휴대폰에서는 누르는 면이 작음</td>
+        </tr>
+      </table>
+
+      <h2>휴대폰 390px</h2>
+      <div class="phones">
+        <figure>
+          <figcaption>A · 44px <span>지금 U1</span></figcaption>
+          <img src="week-phone-a-44.png" alt="주간 보드 휴대폰, 컨트롤 높이 44px" />
+        </figure>
+        <figure>
+          <figcaption>B · 36px <span>추천</span></figcaption>
+          <img src="week-phone-b-36.png" alt="주간 보드 휴대폰, 컨트롤 높이 36px" />
+        </figure>
+        <figure>
+          <figcaption>C · 32px</figcaption>
+          <img src="week-phone-c-32.png" alt="주간 보드 휴대폰, 컨트롤 높이 32px" />
+        </figure>
+      </div>
+
+      <h2>넓은 화면 1280px(머리 부분)</h2>
+      <div class="wides">
+        <figure>
+          <figcaption>A · 44px <span>지금 U1</span></figcaption>
+          <img src="week-wide-a-44.png" alt="주간 보드 넓은 화면, 컨트롤 높이 44px" />
+        </figure>
+        <figure>
+          <figcaption>B · 36px <span>추천</span></figcaption>
+          <img src="week-wide-b-36.png" alt="주간 보드 넓은 화면, 컨트롤 높이 36px" />
+        </figure>
+        <figure>
+          <figcaption>C · 32px</figcaption>
+          <img src="week-wide-c-32.png" alt="주간 보드 넓은 화면, 컨트롤 높이 32px" />
+        </figure>
+      </div>
+    </main>
+  </body>
+</html>
