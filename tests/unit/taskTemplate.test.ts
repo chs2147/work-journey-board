@@ -61,7 +61,7 @@ describe("parseTaskTemplate", () => {
     expect(parseTaskTemplate("  \n", TODAY).kind).toBe("empty");
     expect(parseTaskTemplate("제목: 가상 요청\n- 할 일", TODAY).kind).toBe("raw");
     const r = parseTaskTemplate("[업무]\n[할 일]\n- 가상", TODAY);
-    expect(r.problem).toBe("[업무] 줄에 업무 이름을 적어 주세요");
+    expect(r.problem).toBe("업무 이름(# 업무: …)을 적어 주세요");
     expect(r.plan!.startDate).toBe(TODAY);
   });
   it("중요: 예 = 본 항목 전체 ★, 50줄 넘으면 자름", () => {
@@ -75,6 +75,67 @@ describe("parseTaskTemplate", () => {
     const p = parseTaskTemplate(SAMPLE, TODAY).plan!;
     const again = parseTaskTemplate(formatTaskTemplate(p), TODAY).plan!;
     expect(again).toEqual({ ...p });
+  });
+});
+
+const MD = `# 업무: 가상 협력사 점검 지원
+
+- 시작일: 2026-12-03
+- 마감일: 2026-12-12
+- **태그**: #보안 #협력사
+
+## 할 일
+
+- [ ] 점검 체크리스트 받기 (마감 12/05)
+  - [ ] 담당자 연락처 확인
+- [x] 현장 점검 일정 잡기 ★
+- [ ] 결과 보고서 초안
+
+## 원문
+
+안녕하세요, 가상 점검 안내입니다.
+
+둘째 문단.
+
+## 링크
+
+- [점검 안내](https://intra.example.local/security/2026)
+`;
+
+describe("마크다운 템플릿", () => {
+  const expected = () => parseTaskTemplate(SAMPLE, TODAY).plan!;
+  it("마크다운 형식 = 예전 평문 형식과 같은 계획", () => {
+    const r = parseTaskTemplate(MD, TODAY);
+    expect(r.problem).toBeNull();
+    expect(r.warnings).toEqual([]);
+    expect(r.plan).toEqual(expected());
+  });
+  it("코드 블록 울타리(```markdown)는 무시", () => {
+    expect(parseTaskTemplate("```markdown\n" + MD + "```\n", TODAY).plan).toEqual(expected());
+  });
+  it("줄바꿈이 모두 빠진 한 줄 글도 표식 앞에서 줄을 되살려 읽는다", () => {
+    const flat =
+      "# 업무: 가상 협력사 점검 지원 - 시작일: 2026-12-03 - 마감일: 2026-12-12 ## 할 일 - [ ] 점검 체크리스트 받기 (마감 12/05) - [ ] 현장 점검 일정 잡기 ★ ## 원문 안녕하세요, 가상 점검 안내입니다. ## 링크 - [점검 안내](https://intra.example.local/security/2026)";
+    const r = parseTaskTemplate(flat, TODAY);
+    expect(r.problem).toBeNull();
+    expect(r.plan).toMatchObject({
+      name: "가상 협력사 점검 지원",
+      startDate: "2026-12-03",
+      dueDate: "2026-12-12",
+      original: "안녕하세요, 가상 점검 안내입니다.",
+      links: [{ title: "점검 안내", url: "https://intra.example.local/security/2026" }],
+    });
+    expect(r.plan!.items.map((i) => [i.text, i.dueDate])).toEqual([
+      ["점검 체크리스트 받기", "2026-12-05"],
+      ["현장 점검 일정 잡기", "2026-12-12"],
+    ]);
+    const old = "[업무] 가상 업무 시작일: 2026-12-03 [할 일] - 가상 하나 - 가상 둘";
+    expect(parseTaskTemplate(old, TODAY).plan!.items.map((i) => i.text)).toEqual(["가상 하나", "가상 둘"]);
+  });
+  it("빈 마크다운 템플릿은 이름 없음 문제", () => {
+    const r = parseTaskTemplate(blankTaskTemplate(TODAY), TODAY);
+    expect(r.kind).toBe("template");
+    expect(r.problem).not.toBeNull();
   });
 });
 
@@ -116,7 +177,8 @@ describe("도움 함수", () => {
   });
   it("빈 템플릿·지시문·내 템플릿 검사", () => {
     expect(parseTaskTemplate(blankTaskTemplate(TODAY), TODAY).problem).not.toBeNull();
-    expect(taskTemplatePrompt(TODAY)).toContain("[업무] ");
+    expect(taskTemplatePrompt(TODAY)).toContain("# 업무: ");
+    expect(taskTemplatePrompt(TODAY)).toContain("```markdown");
     expect(
       validTaskTemplates([
         { id: "a", name: " 출장 ", body: "x" },

@@ -271,3 +271,16 @@
     border-top: 1px solid var(--line);
   }
 }
+.excerpt {
+  margin: 2px 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface-card);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 96px;
+  overflow: auto;
+}

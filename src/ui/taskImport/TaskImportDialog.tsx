@@ -21,6 +21,7 @@ import { closeTaskImport, runTaskImport, sameJournal, useTaskImport } from "./ta
 import styles from "./TaskImportDialog.module.css";
 
 const T = STR.taskImport;
+const FILE_MAX = 1024 * 1024;
 
 export function TaskImportDialog() {
   const repo = useTaskImport((s) => s.repo);
@@ -33,6 +34,7 @@ export function TaskImportDialog() {
   const [mine, setMine] = useState<TaskTemplate[]>([]);
   const [mineName, setMineName] = useState("");
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(document.activeElement as HTMLElement | null);
 
@@ -72,6 +74,19 @@ export function TaskImportDialog() {
     try {
       await useAppStore.getState().platform?.writeClipboard(value);
       toast(done);
+    } catch (e) {
+      reportError(e);
+    }
+  };
+  /** .md·.txt 파일 읽기(웹 표준 파일 선택·끌어 놓기 — 읽기만, 새 Rust 명령 없음) */
+  const readFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/\.(md|markdown|txt)$/i.test(file.name)) return toast(T.fileType);
+    if (file.size > FILE_MAX) return toast(T.fileTooBig);
+    try {
+      setText(await file.text());
+      setTab("paste");
+      requestAnimationFrame(() => areaRef.current?.focus());
     } catch (e) {
       reportError(e);
     }
@@ -190,8 +205,37 @@ export function TaskImportDialog() {
                   disabled={busy}
                   data-testid="task-import-text"
                   onChange={(e) => setText(e.target.value)}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes("Files")) {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "copy";
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (!e.dataTransfer.files.length) return;
+                    e.preventDefault();
+                    void readFile(e.dataTransfer.files[0]);
+                  }}
+                />
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".md,.markdown,.txt,text/markdown,text/plain"
+                  hidden
+                  data-testid="task-import-file"
+                  onChange={(e) => {
+                    void readFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
                 />
                 <div className={styles.row}>
+                  <button
+                    type="button"
+                    data-testid="task-import-open-file"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    {T.openFile}
+                  </button>
                   <button
                     type="button"
                     data-testid="task-import-copy-template"
@@ -335,9 +379,14 @@ export function TaskImportDialog() {
                   </ul>
                 )}
                 {plan.original && (
-                  <p className={styles.obj}>
-                    📝 {T.note(`${plan.name} ${plan.startDate.slice(5).replace("-", "/")}`)}
-                  </p>
+                  <>
+                    <p className={styles.obj}>
+                      📝 {T.note(`${plan.name} ${plan.startDate.slice(5).replace("-", "/")}`)}
+                    </p>
+                    <blockquote className={styles.excerpt} data-testid="task-import-original">
+                      {plan.original.length > 240 ? `${plan.original.slice(0, 240)}…` : plan.original}
+                    </blockquote>
+                  </>
                 )}
                 {plan.links.length > 0 && (
                   <p className={styles.obj}>🔗 {T.links(plan.links.length, plan.links[0]!.title)}</p>

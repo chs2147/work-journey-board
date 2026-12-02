@@ -49,8 +49,11 @@ export interface TaskTemplate {
   body: string;
 }
 
-const SECTION_RE = /^\s*\[(할\s*일|원문|링크)\]\s*$/;
-const TASK_HEAD_RE = /^\s*\[업무\]\s*(.*)$/;
+// 마크다운 형식(정본, `# 업무: …`·`## 할 일`…)과 예전 평문 형식(`[업무]`·`[할 일]`…)을 함께 읽는다
+const SECTION_RE = /^\s*(?:\[(할\s*일|원문|링크)\]|#{2,3}\s*(할\s*일|원문|링크)\s*[:：]?)\s*$/;
+const TASK_HEAD_RE = /^\s*(?:\[업무\]|#\s*업무\s*[:：]|#(?!#))\s*(.*)$/;
+const MD_LINK_RE = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/i;
+const KEYS = "시작일|마감일|중요|태그";
 const URL_RE = /https?:\/\/[^\s<>"'()]+/i;
 const BULLET_RE = /^(\s*)(?:[-*•·]|\d{1,2}[.)])\s+(.*)$/;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -111,13 +114,48 @@ function itemMarks(text: string, base: DateStr): { text: string; due: DateStr | 
 }
 
 function headerValue(line: string): [string, string] | null {
-  const m = /^\s*([^:：]{1,8})\s*[:：]\s*(.*)$/.exec(line);
+  const clean = line.replace(/^\s*(?:[-*•·]\s+)?/, "").replace(/\*\*/g, "");
+  const m = /^\s*([^:：]{1,8})\s*[:：]\s*(.*)$/.exec(clean);
   return m ? [m[1]!.replace(/\s+/g, ""), m[2]!.trim()] : null;
+}
+
+/**
+ * 붙여 넣은 글 손보기: 코드 블록 울타리(```) 줄을 빼고, 줄바꿈이 모두 빠진 한 줄 글(사내 AI 화면에서 복사할 때 흔함)은
+ * 표식(`#`·`##`·`- [ ]`·`시작일:`…) 앞에서 줄을 되살린다.
+ */
+export function normalizeTemplateText(input: string): string {
+  let t = input.replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "");
+  t = t
+    .split("\n")
+    .filter((l) => !/^\s*(?:```|~~~)/.test(l))
+    .join("\n");
+  if ((t.trim().match(/\n/g) ?? []).length >= 2) return t;
+  if (!/(?:^|\s)(?:#{1,3}\s|\[업무\])/.test(t)) return t;
+  const sec = "(?:할\\s*일|원문|링크)";
+  t = t
+    .replace(/\s+(?=#{1,3}\s)/g, "\n")
+    .replace(new RegExp(`\\s+(?=\\[(?:업무|${sec.slice(3, -1)})\\])`, "g"), "\n")
+    .replace(new RegExp(`^(#{2,3}\\s*${sec}|\\[${sec}\\])[ \\t]+`, "gm"), "$1\n")
+    .replace(new RegExp(`\\s+(?=(?:[-*]\\s+)?(?:${KEYS})\\s*[:：])`, "g"), "\n");
+  // 할 일·링크 구역의 목록 줄 나누기(원문은 그대로)
+  let section = "head";
+  return t
+    .split("\n")
+    .flatMap((line) => {
+      const m = SECTION_RE.exec(line);
+      if (m) {
+        section = (m[1] ?? m[2] ?? "").replace(/\s/g, "");
+        return [line];
+      }
+      if (section !== "할일" && section !== "링크") return [line];
+      return line.split(/\s+(?=[-*]\s)/).filter((x) => x.trim());
+    })
+    .join("\n");
 }
 
 /** 템플릿 글 읽기. today = 시작일이 없을 때의 날짜 */
 export function parseTaskTemplate(input: string, today: DateStr): TemplateResult {
-  const text = input.replace(/\r\n?/g, "\n");
+  const text = normalizeTemplateText(input);
   if (!text.trim()) return { kind: "empty", plan: null, problem: null, warnings: [] };
   const lines = text.split("\n");
   const headAt = lines.findIndex((l) => TASK_HEAD_RE.test(l));
@@ -148,7 +186,8 @@ export function parseTaskTemplate(input: string, today: DateStr): TemplateResult
     }
     const sec = SECTION_RE.exec(line);
     if (sec) {
-      section = sec[1]!.startsWith("할") ? "items" : sec[1] === "원문" ? "original" : "links";
+      const name = sec[1] ?? sec[2] ?? "";
+      section = name.startsWith("할") ? "items" : name === "원문" ? "original" : "links";
       return;
     }
     if (section === "original") {
@@ -187,18 +226,23 @@ export function parseTaskTemplate(input: string, today: DateStr): TemplateResult
       const b = BULLET_RE.exec(line);
       if (!b) return skip(line);
       const indent = b[1]!.replace(/\t/g, "  ").length;
-      const m = itemMarks(b[2]!, plan.startDate);
+      const m = itemMarks(b[2]!.replace(/^\[[ xX]\]\s*/, "").replace(/\*\*/g, ""), plan.startDate);
       if (!m.text) return;
       items.push({ text: m.text, depth: indent >= 2 && items.length ? 1 : 0, due: m.due, star: m.star });
       return;
     }
-    // links
+    // links — 마크다운 링크 `[제목](주소)` 먼저
+    const md = MD_LINK_RE.exec(line);
+    if (md) {
+      plan.links.push({ title: (md[1]!.trim() || md[2]!).slice(0, 200), url: md[2]! });
+      return;
+    }
     const u = URL_RE.exec(line);
     if (!u) return skip(line);
     const title = line
       .slice(0, u.index)
       .replace(/^\s*(?:[-*•·]|\d{1,2}[.)])\s*/, "")
-      .replace(/[\s:：-]+$/, "")
+      .replace(/[\s:：<-]+$/, "")
       .trim();
     plan.links.push({ title: (title || u[0]).slice(0, 200), url: u[0] });
   });
@@ -209,7 +253,7 @@ export function parseTaskTemplate(input: string, today: DateStr): TemplateResult
   }
   const name = normalizeCategoryName(plan.name);
   if (!name)
-    problem = plan.name.trim() ? "업무 이름은 1~40자여야 합니다" : "[업무] 줄에 업무 이름을 적어 주세요";
+    problem = plan.name.trim() ? "업무 이름은 1~40자여야 합니다" : "업무 이름(# 업무: …)을 적어 주세요";
   else plan.name = name;
   if (items.length > TASK_ITEMS_MAX)
     warnings.push(`할 일은 ${TASK_ITEMS_MAX}줄까지 — ${items.length - TASK_ITEMS_MAX}줄은 넣지 않습니다`);
@@ -235,19 +279,19 @@ export function parseTaskTemplate(input: string, today: DateStr): TemplateResult
   return { kind: "template", plan, problem, warnings };
 }
 
-/** 계획 → 템플릿 글(초안·내 템플릿 저장에 같이 씀) */
+/** 계획 → 템플릿 글(마크다운 — 초안·내 템플릿 저장에 같이 씀) */
 export function formatTaskTemplate(p: TaskPlan): string {
-  const head = [`[업무] ${p.name}`, `시작일: ${p.startDate}`];
-  if (p.dueDate) head.push(`마감일: ${p.dueDate}`);
-  if (p.important) head.push("중요: 예");
-  if (p.tags.length) head.push(`태그: ${p.tags.map((t) => `#${t}`).join(" ")}`);
-  const out = [...head, "", "[할 일]"];
+  const out = [`# 업무: ${p.name}`, "", `- 시작일: ${p.startDate}`];
+  if (p.dueDate) out.push(`- 마감일: ${p.dueDate}`);
+  if (p.important) out.push("- 중요: 예");
+  if (p.tags.length) out.push(`- 태그: ${p.tags.map((t) => `#${t}`).join(" ")}`);
+  out.push("", "## 할 일", "");
   for (const it of p.items) {
     const due = it.dueDate && it.dueDate !== p.dueDate ? ` (마감 ${shortDue(it.dueDate)})` : "";
-    out.push(`${it.depth ? "  " : ""}- ${it.text}${due}`);
+    out.push(`${it.depth ? "  " : ""}- [ ] ${it.text}${due}`);
   }
-  out.push("", "[원문]", p.original, "", "[링크]");
-  for (const l of p.links) out.push(l.title === l.url ? `- ${l.url}` : `- ${l.title} ${l.url}`);
+  out.push("", "## 원문", "", p.original, "", "## 링크", "");
+  for (const l of p.links) out.push(l.title === l.url ? `- <${l.url}>` : `- [${l.title}](${l.url})`);
   return (
     out
       .join("\n")
@@ -256,42 +300,51 @@ export function formatTaskTemplate(p: TaskPlan): string {
   );
 }
 
-/** 빈 템플릿 */
+/** 빈 템플릿(마크다운) */
 export function blankTaskTemplate(today: DateStr): string {
   return [
-    "[업무] ",
-    `시작일: ${today}`,
-    "마감일: ",
-    "중요: 아니오",
-    "태그: ",
+    "# 업무: ",
     "",
-    "[할 일]",
-    "- ",
-    "  - ",
+    `- 시작일: ${today}`,
+    "- 마감일: ",
+    "- 중요: 아니오",
+    "- 태그: ",
     "",
-    "[원문]",
+    "## 할 일",
+    "",
+    "- [ ] ",
+    "  - [ ] ",
+    "",
+    "## 원문",
     "",
     "",
-    "[링크]",
-    "- ",
+    "## 링크",
+    "",
+    "- [제목](https://)",
     "",
   ].join("\n");
 }
 
-/** 사내 AI에 붙여 넣을 지시문(클립보드 다리 — 앱은 보내지 않는다) */
+/** 사내 AI에 붙여 넣을 지시문(클립보드 다리 — 앱은 보내지 않는다). 답은 마크다운 코드 블록 하나 또는 .md 파일로 */
 export function taskTemplatePrompt(today: DateStr): string {
   return [
-    "아래 [원문]을 읽고 다음 템플릿 형식 그대로 채워 주세요. 템플릿 밖의 설명은 쓰지 마세요.",
-    "- [업무]: 업무 이름 40자 이내",
+    "아래 [원문]을 읽고, 다음 마크다운 템플릿 형식 그대로 채워 주세요.",
+    "답은 ```markdown 코드 블록 하나로만 쓰고(줄바꿈 유지), 블록 밖의 설명은 쓰지 마세요. 파일로 줄 수 있으면 .md 파일로 주세요.",
+    "",
+    "규칙:",
+    "- `# 업무:` 뒤에 업무 이름(40자 이내)",
     `- 시작일·마감일: YYYY-MM-DD (모르면 시작일은 ${today}, 마감일은 비움)`,
-    "- [할 일]: 해야 할 일을 `- ` 줄로, 세부는 두 칸 들여쓴 `- `. 날짜가 있으면 줄 끝에 (마감 MM/DD)",
-    "- [원문]: 원문을 그대로",
-    "- [링크]: 원문의 주소를 `- 제목 주소` 줄로",
+    "- 중요: 예 또는 아니오 · 태그: #태그 여러 개",
+    "- `## 할 일`: 해야 할 일을 `- [ ] ` 줄로, 세부는 두 칸 들여쓴 `- [ ] `. 날짜가 있으면 줄 끝에 (마감 MM/DD)",
+    "- `## 원문`: 원문을 그대로",
+    "- `## 링크`: 원문의 주소를 `- [제목](주소)` 줄로",
     "",
-    "--- 템플릿 ---",
+    "템플릿:",
+    "```markdown",
     blankTaskTemplate(today).trimEnd(),
+    "```",
     "",
-    "--- [원문] ---",
+    "[원문]",
     "(여기에 메일·문서 내용을 붙여 넣으세요)",
     "",
   ].join("\n");

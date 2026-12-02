@@ -155,7 +155,7 @@ test("업무 가져오기: 원문 → 초안 · 같은 이름 업무에 더하�
     .fill(`제목: ${name}\n\n1. 가상 후속 확인 (10/27까지)\n2. 가상 회의록 공유`);
   await expect(dlg.getByTestId("task-import-add")).toBeDisabled();
   await dlg.getByTestId("task-import-draft").click();
-  await expect(dlg.getByTestId("task-import-text")).toHaveValue(new RegExp(`^\\[업무\\] ${name}`));
+  await expect(dlg.getByTestId("task-import-text")).toHaveValue(new RegExp(`^# 업무: ${name}`));
   await expect(dlg.getByTestId("task-import-mode-existing")).toHaveAttribute("aria-checked", "true");
   // 내 템플릿 저장
   await dlg.getByTestId("task-import-tab-mine").click();
@@ -167,4 +167,58 @@ test("업무 가져오기: 원문 → 초안 · 같은 이름 업무에 더하�
   await expect(page.getByText(`‘${name}’ 업무에 더했습니다 — 할 일 2 · 노트 1 · 링크 0`)).toBeVisible();
   await expect(page.getByTestId("category-header").filter({ hasText: name })).toHaveCount(1);
   await expect(page.getByText("가상 후속 확인").first()).toBeVisible();
+});
+
+test("업무 가져오기: AI가 준 마크다운 .md 파일 열기 · 줄바꿈이 빠진 한 줄 글도 미리보기", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto(`/?today=${TODAY}&sample=showcase`);
+  await expect(page.getByTestId("week-title")).toContainText("2026-W43");
+  await page.keyboard.press("Control+Shift+KeyI");
+  const dlg = page.getByTestId("task-import");
+  const md = [
+    "```markdown",
+    "# 업무: 가상 마크다운 업무",
+    "",
+    "- 시작일: 2026-10-20",
+    "- 마감일: 2026-10-29",
+    "",
+    "## 할 일",
+    "",
+    "- [ ] 가상 자료 정리 (마감 10/23)",
+    "  - [ ] 가상 세부 확인",
+    "- [ ] 가상 공유",
+    "",
+    "## 원문",
+    "",
+    "가상 메일 본문입니다.",
+    "",
+    "## 링크",
+    "",
+    "- [가상 안내](https://intra.example.local/md)",
+    "```",
+  ].join("\n");
+  await dlg.getByTestId("task-import-file").setInputFiles({
+    name: "가상-업무.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(md, "utf8"),
+  });
+  await expect(dlg.getByTestId("task-import-name")).toHaveText("가상 마크다운 업무");
+  await expect(dlg.getByTestId("task-import-items").locator("li")).toHaveCount(3);
+  await expect(dlg.getByTestId("task-import-original")).toHaveText("가상 메일 본문입니다.");
+  await expect(dlg.getByTestId("task-import-warn")).toHaveCount(0);
+
+  // 사내 AI 화면에서 복사하며 줄바꿈이 모두 빠진 경우
+  await dlg
+    .getByTestId("task-import-text")
+    .fill(
+      "# 업무: 가상 한 줄 업무 - 시작일: 2026-10-21 ## 할 일 - [ ] 가상 하나 (마감 10/24) - [ ] 가상 둘 ## 원문 가상 원문 ## 링크 - [가상 링크](https://intra.example.local/flat)",
+    );
+  await expect(dlg.getByTestId("task-import-name")).toHaveText("가상 한 줄 업무");
+  await expect(dlg.getByTestId("task-import-items").locator("li")).toHaveCount(2);
+  await dlg.getByTestId("task-import-add").click();
+  await expect(
+    page.getByText("‘가상 한 줄 업무’ 업무를 만들었습니다 — 할 일 2 · 노트 1 · 링크 1"),
+  ).toBeVisible();
 });
