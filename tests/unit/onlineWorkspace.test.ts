@@ -295,3 +295,47 @@ it("온라인 공간 플랫폼은 기기 취향만 이 PC 설정으로 읽고 �
   expect(disk).not.toHaveProperty("workspaces");
   expect((await p.loadConfig())?.dataDir).toBe("/online/synthetic");
 });
+
+// improve-v28: 온라인 공간에서도 파일 내보내기(인사이트 경과·업무일지 등)는 정식 경로로 이 PC에 쓴다
+it("온라인 공간 내보내기: 실앱 경로로 저장 대화상자·쓰기, 가짜 폴더에는 쓰지 않고 실앱 경로가 없으면 내보내지 않음", async () => {
+  const base = {
+    SQL: await initSqlJs(),
+    workspaceId: "synthetic",
+    windows: { cabi: {} as never },
+    openJournal: async () => {
+      throw new Error("path-only check");
+    },
+  };
+  expect(
+    await createOnlinePlatform(base).pickSaveFile("t", "/online/synthetic/exports/a.md", "markdown"),
+  ).toBeNull();
+  const ex = {
+    stat: vi.fn(async () => ({ exists: true, isDir: true, size: 0 })),
+    pickSaveFile: vi.fn(async () => "C:\\Users\\가상\\Documents\\a.md"),
+    writeExport: vi.fn(async () => undefined),
+    openFolder: vi.fn(async () => undefined),
+    openFile: vi.fn(async () => undefined),
+    isOneDrivePath: vi.fn(async () => false),
+  };
+  const p = createOnlinePlatform({ ...base, nativeExport: ex });
+  // 기본 경로가 가짜 폴더면 이름만
+  expect(await p.pickSaveFile("t", "/online/synthetic/exports/업무경과.md", "markdown")).toBe(
+    "C:\\Users\\가상\\Documents\\a.md",
+  );
+  expect(ex.pickSaveFile).toHaveBeenCalledWith("t", "업무경과.md", "markdown");
+  await p.pickSaveFile("t", "C:\\Users\\가상\\Documents\\b.md", "markdown");
+  expect(ex.pickSaveFile).toHaveBeenLastCalledWith("t", "C:\\Users\\가상\\Documents\\b.md", "markdown");
+  const bytes = new Uint8Array([1]);
+  await p.writeExport("C:\\Users\\가상\\Documents\\a.md", bytes);
+  expect(ex.writeExport).toHaveBeenCalledWith("C:\\Users\\가상\\Documents\\a.md", bytes);
+  await expect(p.writeExport("/online/synthetic/a.md", bytes)).rejects.toThrow("ONLINE_READ_ONLY");
+  // 마지막 내보내기 폴더(이 PC 경로)는 실제 폴더를, 가짜 폴더는 메모리를 본다
+  expect((await p.stat("C:\\Users\\가상\\Documents")).isDir).toBe(true);
+  expect(ex.stat).toHaveBeenCalledTimes(1);
+  await p.stat("/online/synthetic");
+  expect(ex.stat).toHaveBeenCalledTimes(1);
+  await p.openFolder("/online/synthetic/exports");
+  expect(ex.openFolder).not.toHaveBeenCalled();
+  await p.openFile("C:\\Users\\가상\\Documents\\a.md");
+  expect(ex.openFile).toHaveBeenCalledTimes(1);
+});

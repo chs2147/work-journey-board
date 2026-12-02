@@ -1,7 +1,7 @@
 // 온라인 공간용 플랫폼(Connected Preview, docs/v2-design/87·89) — 제품 화면을 그대로 띄운다.
 // 일지 = 이 기기 일지(E-1: 실앱은 Rust가 정한 Preview 폴더 안 파일, 브라우저 모드는 메모리). 앱이 보는 경로는
 // 가짜 폴더 `/online/<공간>/work-journey.db`이고, 백업 사본(VACUUM INTO)은 그 가짜 폴더(메모리)에만 — 사용자 폴더·원본 일지·
-// 정식판 설정은 건드리지 않는다. 내보내기는 하지 않는다. 새 판 확인·설치는 실앱이면 정식 경로(Rust update.rs)를 그대로 쓴다
+// 정식판 설정은 건드리지 않는다. 파일 내보내기는 실앱이면 정식 경로(저장 대화상자 → Rust export_write)로 이 PC에 쓴다(improve-v28 8절). 새 판 확인·설치는 실앱이면 정식 경로(Rust update.rs)를 그대로 쓴다
 // (hotfix 1.54.1 — 예전엔 늘 "새 판 없음"이라 온라인 공간을 연 정식판이 새 판을 못 찾았다. DEV·Preview는 updateStore가 막는다). Cabinet 폴더는 이 기기 경로만 사용한다. 링크 열기만 OS 브라우저로(실앱).
 // 업무노트·업무 메모보드·Cabi.NET 파일 목록은 정식판처럼 별도 OS 창(실앱: Tauri 창 다리, 자식 창은 DB를 열지 않고 이 창이 읽어 줌).
 import type { SqlJsStatic } from "sql.js";
@@ -18,6 +18,8 @@ export { showClosingOverlay };
 import type { AppConfig, CabinetWindowBridge, FolderWindows, Platform, SpaceDriver } from "./index";
 
 export const ONLINE_ROOT = "/online";
+const isVirtual = (p: string) => p === ONLINE_ROOT || p.startsWith(`${ONLINE_ROOT}/`);
+const fileName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /**
  * 공간·계정과 무관한 이 기기 취향 — 온라인 공간을 연 채로도 이 PC config.json에 읽고 쓴다.
@@ -77,11 +79,20 @@ export function createOnlinePlatform(opts: {
   /** 이 PC 워크스페이스(닫힌 일지)의 업데이트 전 백업에 쓸 플랫폼(실앱) */
   localPlatform?: Platform;
   /**
+   * 파일 내보내기(실앱 = 정식 경로: 저장 대화상자로 고른 경로 → Rust export_write 재검사, CLAUDE.md 4-3).
+   * 없으면(브라우저 모드) 내보내기 안 함. 온라인 공간의 가짜 폴더(/online/…)에는 쓰지 않는다(improve-v28 8절)
+   */
+  nativeExport?: Pick<
+    Platform,
+    "stat" | "pickSaveFile" | "writeExport" | "openFolder" | "openFile" | "isOneDrivePath"
+  >;
+  /**
    * 이 PC 설정(config.json)을 읽고 쓰는 플랫폼 — 기기 단위 취향(DEVICE_CONFIG_KEYS)은 온라인 공간을 연 채로도
    * 여기에 저장한다(1.55.2: 예전엔 메모리에만 남아 다시 켜면 코칭 처음 1회 카드가 또 떴다)
    */
   devicePlatform?: Platform;
 }): Platform {
+  const ex = opts.nativeExport;
   const fs = createFakeFs(async (bytes, label) => new SqlJsDriver(new opts.SQL.Database(bytes), label));
   const dataDir = `${ONLINE_ROOT}/${opts.workspaceId}`;
   void fs.ensureDir(dataDir);
@@ -148,8 +159,9 @@ export function createOnlinePlatform(opts: {
     suggestedDataDir: async () => dataDir,
     pickFolder: async () => null,
     pickCabinetFolder: cabinet?.pickFolder,
-    isOneDrivePath: async () => false,
-    stat: (p) => fs.stat(p),
+    isOneDrivePath: async (p) => (ex && !isVirtual(p) ? ex.isOneDrivePath(p) : false),
+    // 가짜 폴더 밖(이 PC 경로 — 예: 마지막 내보내기 폴더)은 실제 폴더를 본다
+    stat: (p) => (ex && !isVirtual(p) ? ex.stat(p) : fs.stat(p)),
     // 이 공간 폴더 밖에는 만들지 않는다 — 온라인 공간 안에서 이 PC 새 공간(가짜 폴더 = 메모리, 다시 켜면 사라짐)이
     // 생기지 않게(UX-3 실기: 새 워크스페이스가 일반 일지로 만들어져 동기화가 깨짐)
     ensureDir: (p) => inside(p).then(() => fs.ensureDir(p)),
@@ -157,12 +169,19 @@ export function createOnlinePlatform(opts: {
     restoreJournal: async () => {
       throw new Error("ONLINE_READ_ONLY");
     },
-    openFolder: none,
-    pickSaveFile: async () => null,
-    writeExport: async () => {
-      throw new Error("ONLINE_READ_ONLY");
+    openFolder: async (p) => {
+      if (ex && !isVirtual(p)) await ex.openFolder(p);
     },
-    openFile: none,
+    // 기본 경로가 가짜 폴더면 파일 이름만 넘긴다(대화상자는 OS 기본 폴더에서 열림)
+    pickSaveFile: async (title, defaultPath, kind) =>
+      ex ? ex.pickSaveFile(title, isVirtual(defaultPath) ? fileName(defaultPath) : defaultPath, kind) : null,
+    writeExport: async (path, bytes) => {
+      if (!ex || isVirtual(path)) throw new Error("ONLINE_READ_ONLY");
+      await ex.writeExport(path, bytes);
+    },
+    openFile: async (p) => {
+      if (ex && !isVirtual(p)) await ex.openFile(p);
+    },
     async openUrl(url) {
       // 실앱: OS 기본 브라우저로 넘기기만(Rust open_url이 http/https만 재검사). 브라우저 모드는 아무것도 하지 않음
       if (!isTauri()) return;
