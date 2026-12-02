@@ -54,7 +54,7 @@ test("Cabi.NET: 업무노트 손잡이를 다른 줄 위·아래에 놓으면 �
   await expect.poll(async () => titles(page)).toEqual(saved);
 });
 
-test("인사이트: [마크다운 저장] = 경과 복사와 같은 범위를 .md 파일로(주 ##·날짜 ###·연결 메모 인용)", async ({
+test("인사이트: [내보내기] = 경과 복사와 같은 범위를 .md 파일로(주 ##·날짜 ###·연결 메모 인용)", async ({
   page,
 }) => {
   await page.goto(`/?today=${TODAY}&sample=insights`);
