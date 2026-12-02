@@ -334,6 +334,35 @@ export function moveInOrder(
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
 
+/**
+ * 업무노트 표시 순서(improve-v28-spec 2절): 저장된 순서에 없는 노트(새로 만든 것)가 맨 위 — 들어온 순서(최근 수정순) 그대로,
+ * 그 아래 저장된 순서대로.
+ */
+export function sortByNoteOrder<T extends { id: string }>(notes: T[], order: string[]): T[] {
+  const at = new Map(order.map((id, i) => [id, i]));
+  const fresh = notes.filter((n) => !at.has(n.id)),
+    kept = notes.filter((n) => at.has(n.id)).sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+  return [...fresh, ...kept];
+}
+
+/**
+ * 보이는 노트 사이에서 하나를 옮긴 새 전체 순서. 거르기·검색으로 숨은 노트는 제자리 —
+ * 보이는 노트가 차지한 자리만 새 순서로 다시 채운다.
+ */
+export function reorderNoteSlots(
+  full: string[],
+  visible: string[],
+  id: string,
+  target: { beforeId?: string | null; afterId?: string | null },
+): string[] {
+  const shown = new Set(visible.filter((x) => full.includes(x)));
+  if (!shown.has(id)) return full;
+  const seq = full.filter((x) => shown.has(x)),
+    moved = moveInOrder(seq, id, target);
+  let i = 0;
+  return full.map((x) => (shown.has(x) ? moved[i++]! : x));
+}
+
 /** 인터넷 바로 가기(`*.url`) 내용의 주소 — 브라우저(크롬)가 주소 아이콘을 끌 때 함께 넘긴다 */
 export function parseUrlShortcut(text: string): string | null {
   const m = /^\s*URL\s*=\s*(\S+)\s*$/im.exec(text);

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v28 업무 단위 가져오기 시안</title>
+<style>
+  :root {
+    --surface-page: #faf9f5; --surface-card: #fff; --surface-sub: #f1efe8;
+    --text-1: #2c2c2a; --text-2: #5f5e5a; --text-3: #8a8983; --line: #e7e4dc; --line-strong: #d3cfc4;
+    --accent: #1f5fae; --accent-soft: #e3edf8; --warn: #a15c07; --warn-soft: #fbf0dc;
+    --c1: #2f6fd0; --c3: #2f9a6a; --star: #d49a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-page); color: var(--text-1);
+    font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--text-2); margin: 0 0 24px; }
+  section { margin-bottom: 40px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .desc { margin: 0 0 12px; color: var(--text-2); font-size: 13px; }
+  .rec { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 3px; background: var(--accent); color: #fff; margin-left: 6px; vertical-align: 2px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .cap { font-size: 12px; color: var(--text-3); margin: 6px 2px 0; max-width: 460px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong);
+    border-radius: 4px; background: var(--surface-card); font-size: 13px; color: var(--text-1); white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.ghost { border-color: transparent; color: var(--text-2); }
+  .split { display: inline-flex; }
+  .split .btn:first-child { border-radius: 4px 0 0 4px; }
+  .split .btn:last-child { border-radius: 0 4px 4px 0; border-left: 0; padding: 0 8px; }
+  .menu { position: absolute; top: 34px; left: 0; width: 300px; background: var(--surface-card); border: 1px solid var(--line-strong);
+    border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); padding: 4px; }
+  .menu div { padding: 7px 10px; border-radius: 4px; display: flex; justify-content: space-between; }
+  .menu .on { background: var(--accent-soft); }
+  .menu kbd { font: 12px ui-monospace, monospace; color: var(--text-3); }
+
+  .dlg { background: var(--surface-card); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .12); }
+  .dlg-h { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .dlg-h h3 { margin: 0; font-size: 16px; }
+  .dlg-f { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; min-height: 440px; }
+  .pane { padding: 14px 20px; }
+  .pane + .pane { border-left: 1px solid var(--line); background: #fcfbf8; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .tabs span { padding: 6px 12px; font-size: 13px; color: var(--text-2); border-bottom: 2px solid transparent; }
+  .tabs .on { color: var(--accent); border-bottom-color: var(--accent); }
+  textarea, pre.ta { width: 100%; height: 300px; margin: 0; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 4px;
+    font: 12.5px/1.55 ui-monospace, "D2Coding", Consolas, monospace; color: var(--text-1); background: #fff; white-space: pre-wrap; overflow: auto; }
+  .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 8px; }
+  .band { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-left: 4px solid var(--c1); background: #eef3fb; margin-bottom: 10px; }
+  .band b { font-size: 14px; }
+  .pill { font-size: 11px; padding: 1px 6px; border-radius: 3px; background: var(--surface-sub); color: var(--text-2); }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 4px; overflow: hidden; margin-left: auto; }
+  .seg span { padding: 2px 8px; font-size: 12px; color: var(--text-2); }
+  .seg span + span { border-left: 1px solid var(--line-strong); }
+  .seg .on { background: var(--accent); color: #fff; }
+  .kv { display: grid; grid-template-columns: 64px 1fr; gap: 4px 8px; font-size: 13px; margin-bottom: 10px; }
+  .kv span:nth-child(odd) { color: var(--text-3); }
+  ul.items { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); background: #fff; }
+  ul.items li { display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 13px; border-top: 1px solid var(--line); }
+  ul.items li:first-child { border-top: 0; }
+  ul.items li.sub { padding-left: 28px; color: var(--text-2); }
+  .star { color: var(--star); }
+  .due { margin-left: auto; font-size: 11px; padding: 1px 6px; background: #fde9e4; color: #a33a1e; }
+  .obj { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+  .warn { margin-top: 8px; padding: 8px 10px; background: var(--warn-soft); color: var(--warn); font-size: 12px; }
+  .steps { display: flex; gap: 0; padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .steps span { flex: 1; padding: 6px 8px; background: var(--surface-sub); color: var(--text-3); text-align: center; }
+  .steps .on { background: var(--accent); color: #fff; }
+
+  .board { width: 520px; border: 1px solid var(--line-strong); background: #fff; }
+  .board .top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); position: relative; }
+  .toast { display: inline-flex; gap: 12px; align-items: center; padding: 10px 14px; background: #2c2c2a; color: #fff; border-radius: 6px; font-size: 13px; }
+  .toast a { color: #9cc3f5; text-decoration: none; }
+
+  .ins { width: 620px; border: 1px solid var(--line-strong); background: #fff; }
+  .ins .bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .ins .search { flex: 1; height: 30px; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 10px; color: var(--text-3); display: flex; align-items: center; font-size: 13px; }
+  .hl { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .notes { width: 520px; border: 1px solid var(--line-strong); background: #fff; }
+  .notes .n { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .notes .n:first-child { border-top: 0; }
+  .notes .n small { color: var(--text-3); display: block; }
+  .notes .grip { margin-left: auto; color: var(--text-3); letter-spacing: -2px; }
+  .notes .mark { box-shadow: inset 0 2px 0 var(--accent); }
+  .notes .ghost { opacity: .45; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .pane + .pane { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>개선 v28 시안</h1>
+  <p class="lead">업무 단위 가져오기(템플릿) 설계 시안 — 정본 <code>docs/improve-v28-spec.md</code> 4절. 함께 구현한 업무노트 순서·인사이트 마크다운 저장 자리도 그렸습니다. 모든 내용은 가상 예시입니다.</p>
+
+  <section>
+    <h2>1. 들어가는 곳 — [업무 추가] ▾</h2>
+    <p class="desc">주간 보드 상단 [업무 추가] 오른쪽 작은 ▾. 칸반 [업무 추가] 메뉴에도 같은 줄, 단축키 Ctrl+Shift+I.</p>
+    <div class="board">
+      <div class="top" style="height:170px; align-items:flex-start">
+        <div style="position:relative">
+          <span class="split"><span class="btn">＋ 업무 추가</span><span class="btn">▾</span></span>
+          <div class="menu">
+            <div>빈 업무 추가</div>
+            <div class="on">가져오기… <kbd>Ctrl+Shift+I</kbd></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 가져오기 창 — A안 2단 <span class="rec">추천</span></h2>
+    <p class="desc">왼쪽 글을 고치면 오른쪽 미리보기가 바로 바뀐다. 미리보기는 읽기만.</p>
+    <div class="dlg" style="max-width:1000px">
+      <div class="dlg-h"><h3>템플릿으로 업무 가져오기</h3><span class="btn ghost">✕</span></div>
+      <div class="two">
+        <div class="pane">
+          <div class="tabs"><span class="on">붙여넣기</span><span>내 템플릿 (3)</span></div>
+<pre class="ta">[업무] 협력사 보안 점검 지원
+시작일: 2026-12-03
+마감일: 2026-12-12
+중요: 예
+태그: #보안 #협력사
+
+[할 일]
+- 점검 체크리스트 받기 (마감 12/05)
+  - 담당자·연락처 확인
+- 현장 점검 일정 잡기 ★
+- 결과 보고서 초안 (마감 12/12)
+
+[원문]
+안녕하세요, 12월 협력사 보안 점검 관련하여 …(가상)
+
+[링크]
+- 점검 안내 https://intra.example.local/security/2026</pre>
+          <div class="row">
+            <span class="btn">템플릿 복사</span>
+            <span class="btn">AI 지시문 복사</span>
+            <span class="btn">원문 → 초안</span>
+          </div>
+        </div>
+        <div class="pane">
+          <p class="lbl">미리보기</p>
+          <div class="band"><b>협력사 보안 점검 지원</b><span class="pill">새 업무</span>
+            <span class="seg"><span class="on">새 업무</span><span>기존 업무에 더하기</span></span></div>
+          <div class="kv"><span>시작일</span><span>2026-12-03 (수)</span><span>태그</span><span>#보안 #협력사</span></div>
+          <p class="lbl">할 일 4 — 12/03 칸</p>
+          <ul class="items">
+            <li><span class="star">★</span>점검 체크리스트 받기<span class="due">⏳ 12/05</span></li>
+            <li class="sub">· 담당자·연락처 확인</li>
+            <li><span class="star">★</span>현장 점검 일정 잡기<span class="due">⏳ 12/12</span></li>
+            <li><span class="star">★</span>결과 보고서 초안<span class="due">⏳ 12/12</span></li>
+          </ul>
+          <div class="obj">📝 업무노트 1 — ‘협력사 보안 점검 지원 12/03’</div>
+          <div class="obj">🔗 Cabinet 링크 1 — 점검 안내</div>
+          <div class="warn">인식하지 못한 줄 1: “담당: 가상 담당자” — [할 일]·[원문] 밖의 줄은 넣지 않습니다.</div>
+        </div>
+      </div>
+      <div class="dlg-f"><span class="btn">취소</span><span class="btn primary">업무 추가</span></div>
+    </div>
+    <p class="cap">마감일이 없는 본 항목은 머리의 ‘마감일’(12/12)을 받는다. 마감이 있으면 ★도 함께(v10 규칙). 같은 이름 업무가 있으면 띠가 ‘기존 업무에 더하기’로 시작한다(D3).</p>
+  </section>
+
+  <section>
+    <h2>3. 원문 그대로 붙여 넣었을 때 → [원문 → 초안]</h2>
+    <p class="desc">[업무] 머리가 없으면 원문으로 보고 규칙으로 초안을 만들어 왼쪽 글을 템플릿으로 바꾼다(AI 아님, D5).</p>
+    <div class="grid">
+      <div class="dlg" style="width:460px"><div class="pane">
+<pre class="ta" style="height:200px">제목: [요청] 12월 협력사 보안 점검 협조
+보낸 사람: 가상 보안팀
+
+1. 점검 체크리스트 회신 (12/5까지)
+2. 현장 점검 일정 협의
+3. 결과 보고서 제출 – 12월 12일까지
+
+안내: https://intra.example.local/security/2026</pre></div></div>
+      <div style="align-self:center; font-size:20px; color:var(--text-3)">→</div>
+      <div class="dlg" style="width:460px"><div class="pane">
+<pre class="ta" style="height:200px">[업무] 12월 협력사 보안 점검 협조
+시작일: 2026-12-02
+
+[할 일]
+- 점검 체크리스트 회신 (마감 12/05)
+- 현장 점검 일정 협의
+- 결과 보고서 제출 (마감 12/12)
+
+[원문]
+제목: [요청] 12월 협력사 보안 점검 협조 …
+
+[링크]
+- https://intra.example.local/security/2026</pre></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. B안 — 단계 마법사(비교용)</h2>
+    <p class="desc">① 붙여넣기 ② 확인 ③ 완료. 단계가 늘어 매일 2분 목표에 불리 — A안 추천.</p>
+    <div class="dlg" style="width:520px">
+      <div class="dlg-h"><h3>템플릿으로 업무 가져오기</h3></div>
+      <div class="steps"><span>① 붙여넣기</span><span class="on">② 확인</span><span>③ 완료</span></div>
+      <div class="pane"><div class="band"><b>협력사 보안 점검 지원</b><span class="pill">새 업무</span></div>
+        <p class="lbl">할 일 4 · 노트 1 · 링크 1</p></div>
+      <div class="dlg-f"><span class="btn">이전</span><span class="btn primary">업무 추가</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 추가한 뒤</h2>
+    <div class="toast">‘협력사 보안 점검 지원’ 업무를 만들었습니다 — 할 일 4 · 노트 1 · 링크 1 <a>보드에서 보기</a> <a>되돌리기</a></div>
+  </section>
+
+  <section>
+    <h2>6. 함께 구현 — 인사이트 [마크다운 저장]</h2>
+    <p class="desc">[경과 복사] 바로 오른쪽. 같은 범위를 <code>업무경과_업무 이름_기간.md</code>로 저장.</p>
+    <div class="ins"><div class="bar"><span class="search">이 업무에서 찾기 (Ctrl+F)</span><span class="btn">⧉ 경과 복사</span><span class="btn hl">⤓ 마크다운 저장</span></div></div>
+  </section>
+
+  <section>
+    <h2>7. 함께 구현 — 업무노트 끌어서 순서 바꾸기</h2>
+    <p class="desc">손잡이(⠿)를 다른 노트 줄 위쪽 반에 놓으면 그 앞, 아래쪽 반이면 그 뒤. 놓일 자리에 직각 강조선.</p>
+    <div class="notes">
+      <div class="n mark">📝<div>가상 노트 가<small>가상 업무 A · 첫 줄 미리보기</small></div><span class="grip">⠿⠿</span></div>
+      <div class="n">📝<div>가상 노트 나<small>가상 업무 B</small></div><span class="grip">⠿⠿</span></div>
+      <div class="n ghost">📝<div>가상 노트 다 (끄는 중)<small>가상 업무 A</small></div><span class="grip">⠿⠿</span></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

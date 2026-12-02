@@ -1,6 +1,7 @@
 import type { LiveSnapshot, LiveEntry } from "../domain/liveWidget";
 import { base64ByteLength } from "../domain/assetBytes";
 import { weekIdOf } from "../domain/week";
+import { reorderNoteSlots, sortByNoteOrder } from "../domain/cabinet";
 // Called exclusively through JournalRepository.cabi. Uses its guarded driver/backup gate.
 import type { SqlDriver, SqlStatement } from "./driver";
 import { uuidv7 } from "./ids";
@@ -38,6 +39,7 @@ const NOTE_SELECT =
   "SELECT id, category_id AS categoryId,title,content,revision,created_at AS createdAt,updated_at AS updatedAt,delete_locked AS deleteLocked FROM cabi_note";
 const BOARD_SELECT =
   "SELECT id,category_id AS categoryId,doc,revision,updated_at AS updatedAt FROM cabi_board";
+const str = (v: unknown) => (typeof v === "string" ? v : null);
 export class CabiRepository {
   private writes: Promise<unknown> = Promise.resolve();
   constructor(
@@ -74,7 +76,26 @@ export class CabiRepository {
       `SELECT id,category_id AS categoryId,title,substr(plain_text,1,180) AS excerpt,revision,created_at AS createdAt,updated_at AS updatedAt,delete_locked AS deleteLocked FROM cabi_note WHERE (? IS NULL OR category_id=?) AND (instr(lower(title),lower(?))>0 OR instr(lower(plain_text),lower(?))>0) ORDER BY updated_at DESC,id`,
       [categoryId ?? null, categoryId ?? null, query, query],
     );
-    return rows.map((r) => ({ ...r, deleteLocked: !!r.deleteLocked }));
+    const { cabiNoteOrder } = (await this.journal.getSettings()).ui;
+    return sortByNoteOrder(
+      rows.map((r) => ({ ...r, deleteLocked: !!r.deleteLocked })),
+      cabiNoteOrder,
+    );
+  }
+  /** 업무노트 끌어서 순서 바꾸기(improve-v28-spec 2절) — visible = 지금 화면에 보이는 노트 순서 */
+  async reorderNotes(
+    id: string,
+    target: { beforeId?: string | null; afterId?: string | null },
+    visible: string[],
+  ): Promise<void> {
+    return this.serial(async () => {
+      const full = (await this.listNotes()).map((n) => n.id),
+        shown = Array.isArray(visible) ? visible.filter((x): x is string => typeof x === "string") : [],
+        to = { beforeId: str(target?.beforeId), afterId: str(target?.afterId) };
+      await this.journal.updateSettings({
+        ui: { cabiNoteOrder: reorderNoteSlots(full, shown, String(id), to) },
+      });
+    });
   }
   async note(id: string): Promise<CabiNote> {
     const [row] = await this.db.select<NoteRow>(`${NOTE_SELECT} WHERE id=?`, [id]);

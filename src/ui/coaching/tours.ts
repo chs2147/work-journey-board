@@ -143,7 +143,7 @@ export const TOURS: TourDef[] = [
   },
   {
     id: "T5",
-    v: 1,
+    v: 2,
     group: "views",
     screen: "insights",
     steps: [
@@ -157,6 +157,7 @@ export const TOURS: TourDef[] = [
       S(tid("timeline"), { fallback: tid("insights") }),
       S(tid("insight-period")),
       S(tid("insight-copy")),
+      S(tid("insight-save-md")),
     ],
   },
   {

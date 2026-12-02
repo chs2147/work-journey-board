@@ -30,7 +30,7 @@ export function CabiDragGrip({
     const token = crypto.randomUUID();
     activeToken.current = token;
     onStart?.();
-    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.effectAllowed = onStart ? "copyMove" : "copy"; // 업무노트 = 다른 곳에 놓기(copy)·순서(move)
     e.dataTransfer.setData("text/plain", CABI_DRAG_PREFIX + token);
     const register = async () => {
       const current = captureNoteScope();
