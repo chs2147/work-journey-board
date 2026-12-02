@@ -113,6 +113,11 @@ export const COACH = {
           keys: "Enter · Tab",
         },
         { title: "업무 늘리기", body: "새 업무를 한 줄로 더합니다." },
+        {
+          title: "업무 가져오기",
+          body: "메일·문서 내용을 템플릿으로 바꿔 업무·할 일·노트·링크를 한 번에 만듭니다.",
+          keys: "Ctrl+Shift+I",
+        },
         { title: "보기 바꾸기", body: "한 주 전체 또는 하루만 크게 봅니다.", keys: "Alt+V" },
         { title: "한 해 훑기", body: "기록이 있는 주를 달력으로 보고 바로 이동합니다.", keys: "Alt+Y" },
         {
@@ -239,6 +244,7 @@ export const COACH = {
         },
         { title: "기간", body: "최근 4주·12주·올해·전체·직접 지정." },
         { title: "경과 복사", body: "보고서에 붙일 글로 복사합니다." },
+        { title: "내보내기", body: "같은 경과를 마크다운(.md) 파일로 내보냅니다." },
       ],
     },
     T6: {

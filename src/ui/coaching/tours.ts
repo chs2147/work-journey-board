@@ -58,7 +58,7 @@ const S = (target: Target, more: Omit<StepDef, "target"> = {}): StepDef => ({ ta
 export const TOURS: TourDef[] = [
   {
     id: "T0",
-    v: 2, // 개선 v26: 업무 ⋯ 시작일 바꾸기
+    v: 3, // 개선 v26: 업무 ⋯ 시작일 바꾸기 · v28: 업무 가져오기
 
     group: "start",
     steps: [
@@ -67,6 +67,7 @@ export const TOURS: TourDef[] = [
       S(tid("category-header")),
       S(coach("today-cell"), { fallback: tid("board-grid") }),
       S(tid("category-add")),
+      S(tid("category-add-more")),
       S(coach("view-seg")),
       S(coach("year")),
       S(tid("summary-toggle")),
@@ -143,7 +144,7 @@ export const TOURS: TourDef[] = [
   },
   {
     id: "T5",
-    v: 1,
+    v: 2,
     group: "views",
     screen: "insights",
     steps: [
@@ -157,6 +158,7 @@ export const TOURS: TourDef[] = [
       S(tid("timeline"), { fallback: tid("insights") }),
       S(tid("insight-period")),
       S(tid("insight-copy")),
+      S(tid("insight-save-md")),
     ],
   },
   {

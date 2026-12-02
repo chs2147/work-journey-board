@@ -30,6 +30,7 @@ const METHODS = [
   "removeNote",
   "duplicateNote",
   "moveNote",
+  "reorderNotes",
   "setNoteDeleteLock",
   "referenceCount",
   "listBoards",

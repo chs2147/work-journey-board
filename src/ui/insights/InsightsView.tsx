@@ -27,7 +27,8 @@ import {
 } from "../board/boardStore";
 import { useAppStore } from "../common/appStore";
 import { useMediaQuery } from "../common/useMediaQuery";
-import { IconTimeline, IconActivity } from "../common/icons";
+import { IconTimeline, IconActivity, IconExportFile } from "../common/icons";
+import { saveTimelineMarkdown } from "./timelineExport";
 import { CategoryPicker } from "./CategoryPicker";
 import { JourneyMap } from "./JourneyMap";
 import { OverviewTab } from "./OverviewTab";
@@ -195,6 +196,11 @@ export function InsightsView() {
     } catch (e) {
       reportError(e);
     }
+  };
+
+  const saveMd = async () => {
+    if (!cat || !data?.span) return;
+    await saveTimelineMarkdown(rows, { name: cat.name, span: data.span, startDate: start, endDate });
   };
 
   // Ctrl+F = 찾기, Ctrl+Shift+C = 경과 복사(인사이트가 보일 때만)
@@ -553,6 +559,17 @@ export function InsightsView() {
                     >
                       <CopyIcon />
                       {STR.insights.copy}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      title={STR.insights.saveMdHint}
+                      data-testid="insight-save-md"
+                      disabled={!rows.length}
+                      onClick={() => void saveMd()}
+                    >
+                      <IconExportFile />
+                      {STR.insights.saveMd}
                     </button>
                   </div>
                 </div>

@@ -422,6 +422,67 @@ export function timelineText(rows: TimelineRow[], meta: TimelineMeta): string {
   return blocks.join("\n\n");
 }
 
+/**
+ * 업무 경과 마크다운(improve-v28-spec 3절) — 경과 복사와 같은 범위·순서를 마크다운 문서로.
+ * 주 = `##`, 날짜 = `###`, 항목 = 목록(세부는 한 단계 더), 연결 메모 = 항목 아래 인용, 처리 완료 = ` ✓`.
+ */
+export function timelineMarkdown(rows: TimelineRow[], meta: TimelineMeta & { exportedOn: string }): string {
+  const c = timelineCounts(rows);
+  const out: string[] = [
+    `# 업무 경과 — ${meta.name}`,
+    "",
+    `- 기간: ${meta.span.fromWeek} ~ ${meta.span.toWeek} (기록한 주 ${c.recordedWeeks} · 항목 ${c.items})`,
+    `- 상태: ${[
+      meta.startDate ? `${meta.startDate} 시작` : null,
+      meta.endDate ? `${meta.endDate} 종료` : "진행 중",
+    ]
+      .filter(Boolean)
+      .join(" · ")}`,
+    `- 내보낸 날: ${meta.exportedOn}`,
+  ];
+  const bullet = (indent: string, text: string) =>
+    text.split("\n").map((l, i) => (i === 0 ? `${indent}- ${l}` : `${indent}  ${l}`));
+  for (const r of rows) {
+    switch (r.kind) {
+      case "week":
+        out.push("", "---", "", `## ${r.weekId} (${md(r.start)}~${md(r.end)})`);
+        for (const g of dayGroups(r.items)) {
+          out.push("", `### (${DAY_LABELS[dayIndex(g.date)]}) ${md(g.date)}`, "");
+          for (const it of g.items) {
+            const indent = it.depth === 0 ? "" : "  ";
+            out.push(...bullet(indent, it.text.replace(/\s+$/, "") + (it.doneAt ? " ✓" : "")));
+            for (const memo of it.memos)
+              memo
+                .trim()
+                .split("\n")
+                .forEach((l, i) => out.push(`${indent}  > ${i === 0 ? "[메모] " : ""}${l}`.trimEnd()));
+          }
+        }
+        break;
+      case "gap":
+        out.push("", `*(${weekSpanLabel(r.fromWeek, r.toWeek)} 기록 없음)*`);
+        break;
+      case "rest":
+        out.push("", `*(쉬는 구간 ${r.count}주: ${weekSpanLabel(r.fromWeek, r.toWeek)})*`);
+        break;
+      case "boundary":
+        out.push("", `**${{ start: "▶ 시작", end: "■ 종료", resume: "▶ 재개" }[r.type]} ${r.date}**`);
+        break;
+      default:
+        break;
+    }
+  }
+  return out.join("\n") + "\n";
+}
+
+/** 업무 경과 마크다운 파일 이름: `업무경과_업무 이름_2026-W40~W43.md`(파일 이름에 못 쓰는 글자는 뺀다) */
+export function timelineFileName(name: string, span: WeekSpan): string {
+  const clean = name.replace(/[\\/:*?"<>|]/g, "").trim() || "업무";
+  const a = span.fromWeek,
+    b = span.toWeek;
+  return `업무경과_${clean}_${weekSpanLabel(a, b)}.md`;
+}
+
 // ── 업무 경과 지도(4-0) ───────────────────────────────
 export type MapUnit = "week" | "month";
 

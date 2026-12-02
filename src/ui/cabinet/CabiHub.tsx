@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { CabinetItem } from "../../domain/cabinet";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { moveInOrder, sortByNoteOrder, type CabinetItem } from "../../domain/cabinet";
 import { cabiAssetIds, type CabiNoteSummary, type TaskBoard } from "../../domain/cabi";
 import { boxText } from "../../domain/note";
 import { CABI } from "../../shared/cabiStrings";
@@ -54,7 +54,8 @@ export function CabiHub({
     [error, setError] = useState(""),
     [notice, setNotice] = useState<{ id: string; title: string } | null>(null),
     [deleting, setDeleting] = useState<{ note: CabiNoteSummary; refs: number; images: number } | null>(null),
-    [noteMenu, setNoteMenu] = useState<{ note: CabiNoteSummary; x: number; y: number } | null>(null);
+    [noteMenu, setNoteMenu] = useState<{ note: CabiNoteSummary; x: number; y: number } | null>(null),
+    [noteMark, setNoteMark] = useState<{ id: string; after: boolean } | null>(null);
   const duplicate = (id: string) =>
     void cabiClient()
       .duplicateNote(id)
@@ -105,6 +106,33 @@ export function CabiHub({
       (r.title + " " + r.target).toLowerCase().includes(query.toLowerCase()),
   );
   const noteRows = filter === "all" || filter === "note" ? notes : [];
+  /** 업무노트 끌어서 순서 바꾸기(improve-v28-spec 2절) — 줄 위·아래 반쪽에 놓으면 그 앞·뒤로 */
+  const notePlace = (e: DragEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientY > r.top + r.height / 2;
+  };
+  const noteOver = (e: DragEvent<HTMLElement>, id: string) => {
+    const moving = noteDrag.current();
+    if (!moving || moving.id === id) return setNoteMark(null);
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    const after = notePlace(e);
+    if (noteMark?.id !== id || noteMark.after !== after) setNoteMark({ id, after });
+  };
+  const noteDrop = (e: DragEvent<HTMLElement>, id: string) => {
+    const moving = noteDrag.current();
+    setNoteMark(null);
+    if (!moving) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (moving.id === id) return;
+    const target = notePlace(e) ? { afterId: id } : { beforeId: id },
+      visible = noteRows.map((n) => n.id),
+      order = moveInOrder(visible, moving.id, target);
+    setNotes((all) => sortByNoteOrder(all, order));
+    void cabiClient().reorderNotes(moving.id, target, visible).catch(reportError);
+  };
   const newNote = () => {
     if (!target) return setError(CABI.selectTask);
     void createCabiNote(target).catch(reportError);
@@ -285,8 +313,18 @@ export function CabiHub({
               {noteRows.map((n) => (
                 <article
                   key={n.id}
-                  className={`${styles.row} ${notice?.id === n.id ? styles.duplicated : ""}`}
+                  className={[
+                    styles.row,
+                    notice?.id === n.id ? styles.duplicated : "",
+                    noteMark?.id === n.id ? (noteMark.after ? styles.markAfter : styles.markBefore) : "",
+                  ].join(" ")}
                   data-testid="cabi-note-row"
+                  data-id={n.id}
+                  onDragOver={(e) => noteOver(e, n.id)}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setNoteMark(null);
+                  }}
+                  onDrop={(e) => noteDrop(e, n.id)}
                 >
                   <IconNote />
                   <button
@@ -339,7 +377,10 @@ export function CabiHub({
                       reference={{ kind: "note", id: n.id }}
                       className={`${rowActStyles.btn} ${rowActStyles.grab}`}
                       onStart={() => noteDrag.start({ id: n.id, title: n.title, categoryId: n.categoryId })}
-                      onEnd={noteDrag.end}
+                      onEnd={() => {
+                        noteDrag.end();
+                        setNoteMark(null);
+                      }}
                     />
                     <ActBtn
                       aria-label={V20.duplicate}

@@ -43,6 +43,7 @@ import { isDayMarkKind, isLeaveWeek, isOffDay, LABEL_MAX, type DayMarkKind } fro
 import { resolveHolidays } from "../domain/holidaysKr";
 import { isStartTime } from "../domain/startTime";
 import { isDueDate } from "../domain/dueDate";
+import { textContent, type ImportTaskResult, type TaskPlan } from "../domain/taskTemplate";
 import { normalizeTagName, tagNameProblem, type Tag } from "../domain/tags";
 import type { ExistingItem, ImportContext, ImportPlan } from "../domain/importer";
 import type { ActivityRow } from "../domain/insights";
@@ -740,6 +741,233 @@ export class JournalRepository {
       ...extra,
     ]);
     return category;
+  }
+
+  /**
+   * 업무 단위 가져오기(improve-v28-spec 4절). 업무(새로 또는 진행 중인 같은 이름)·태그·할 일·Cabinet 링크를 한 batch로,
+   * `[원문]`이 있으면 업무노트 1개. 돌려주는 값으로 [되돌리기](`undoImportTask`)가 만든 것 전부를 지운다.
+   */
+  async importTask(
+    plan: TaskPlan,
+    opt: { mode: "new" | "existing"; kanbanSectionId?: string | null } = { mode: "existing" },
+  ): Promise<ImportTaskResult> {
+    const name = normalizeCategoryName(plan.name);
+    if (!name) throw new ValidationError("업무 이름은 1~40자여야 합니다");
+    if (!DATE_RE.test(plan.startDate)) throw new ValidationError(`날짜 형식 오류: ${plan.startDate}`);
+    const date = plan.startDate,
+      ts = this.ts();
+    const { categories, periods } = await this.listCategories();
+    const low = (x: string) => x.toLocaleLowerCase();
+    const active = categories.find(
+      (c) => low(c.name) === low(name) && periods.some((p) => p.categoryId === c.id && p.endDate === null),
+    );
+    const stmts: SqlStatement[] = [];
+    let categoryId: string,
+      categoryName = name,
+      created = false,
+      prevStart: DateStr | null = null;
+    if (opt.mode === "existing" && active) {
+      categoryId = active.id;
+      const first = periods
+        .filter((p) => p.categoryId === active.id)
+        .sort((a, b) => (a.startDate < b.startDate ? -1 : 1))[0];
+      const start = weekStart(weekIdOf(date));
+      if (first && first.startDate > start) {
+        prevStart = first.startDate;
+        stmts.push({
+          sql: "UPDATE category_period SET start_date = ? WHERE id = ?",
+          params: [start, first.id],
+        });
+      }
+    } else {
+      const taken = new Set(categories.map((c) => low(c.name)));
+      for (let n = 2; taken.has(low(categoryName)); n++) categoryName = `${name.slice(0, 35)} (${n})`;
+      categoryId = uuidv7(this.clock().getTime());
+      created = true;
+      const order = Math.max(0, ...categories.map((c) => c.sortOrder)) + 1;
+      stmts.push(
+        {
+          sql: "INSERT INTO category (id, name, color, sort_order, nudge_snoozed_until, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?)",
+          params: [categoryId, categoryName, nextColorKey(categories.length), order, ts, ts],
+        },
+        {
+          sql: "INSERT INTO category_period (id, category_id, start_date, end_date) VALUES (?, ?, ?, NULL)",
+          params: [uuidv7(), categoryId, weekStart(weekIdOf(date))],
+        },
+      );
+    }
+    // 태그 — 없는 태그는 새로
+    const tags = await this.listTags();
+    const linked = created
+      ? new Set<string>()
+      : new Set(
+          (
+            await this.db.select<{ tag_id: string }>(
+              "SELECT tag_id FROM category_tag WHERE category_id = ?",
+              [categoryId],
+            )
+          ).map((r) => r.tag_id),
+        );
+    const newTagIds: string[] = [],
+      tagLinks: string[] = [];
+    let tagOrder = Math.max(0, ...tags.map((t) => t.sortOrder));
+    for (const raw of plan.tags) {
+      const tagName = normalizeTagName(raw);
+      let tag = tags.find((t) => low(t.name) === low(tagName));
+      if (!tag) {
+        const problem = tagNameProblem(
+          tagName,
+          tags.map((t) => t.name),
+        );
+        if (problem) continue;
+        tag = { id: uuidv7(), name: tagName, sortOrder: ++tagOrder };
+        tags.push(tag);
+        newTagIds.push(tag.id);
+        stmts.push({
+          sql: "INSERT INTO tag (id, name, sort_order, created_at) VALUES (?, ?, ?, ?)",
+          params: [tag.id, tag.name, tag.sortOrder, ts],
+        });
+      }
+      if (linked.has(tag.id)) continue;
+      linked.add(tag.id);
+      tagLinks.push(tag.id);
+      stmts.push({
+        sql: "INSERT OR IGNORE INTO category_tag (category_id, tag_id) VALUES (?, ?)",
+        params: [categoryId, tag.id],
+      });
+    }
+    // 할 일 — 그 날 칸의 있는 항목 뒤에
+    const itemIds: string[] = [];
+    if (plan.items.length) {
+      const existing = created
+        ? []
+        : (
+            await this.db.select<ItemRow>(
+              `SELECT ${ITEM_COLUMNS} FROM entry_item WHERE date = ? AND category_id = ? ORDER BY seq`,
+              [date, categoryId],
+            )
+          ).map(toItem);
+      const drafts: ItemDraft[] = plan.items.map((it, i) => {
+        const id = uuidv7(this.clock().getTime() + i);
+        itemIds.push(id);
+        return {
+          id,
+          depth: it.depth,
+          text: it.text,
+          flagged: it.depth === 0 && it.flagged,
+          dueDate: it.depth === 0 ? it.dueDate : null,
+          ...(it.depth === 0 && opt.kanbanSectionId ? { kanbanSectionId: opt.kanbanSectionId } : {}),
+        };
+      });
+      stmts.push(...this.cellStatements(date, categoryId, [...existing, ...drafts]).stmts);
+    }
+    // Cabinet 링크 — 같은 주소가 있으면 연결만
+    const cabinet = await this.listCabinet();
+    const cabinetMade: string[] = [],
+      cabinetLinked: string[] = [];
+    let cabOrder = Math.max(0, ...cabinet.items.map((i) => i.sortOrder));
+    for (const l of plan.links) {
+      let target: string;
+      try {
+        target = this.cabinetTarget("link", l.url);
+      } catch {
+        continue;
+      }
+      const have = cabinet.items.find((i) => i.kind === "link" && i.target === target);
+      if (have) {
+        if (
+          cabinet.links.some((x) => x.itemId === have.id && x.categoryId === categoryId) ||
+          cabinetLinked.includes(have.id)
+        )
+          continue;
+        cabinetLinked.push(have.id);
+        stmts.push(...this.cabinetLinkStatements(have.id, [{ categoryId }], ts));
+        continue;
+      }
+      const id = uuidv7(this.clock().getTime());
+      const title = normalizeCabinetTitle(l.title) || target;
+      cabinet.items.push({ id, kind: "link", title, target, sortOrder: ++cabOrder });
+      cabinetMade.push(id);
+      stmts.push(
+        {
+          sql: "INSERT INTO cabinet_item (id, kind, title, target, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          params: [id, "link", title, target, cabOrder, ts, ts],
+        },
+        ...this.cabinetLinkStatements(id, [{ categoryId }], ts),
+      );
+    }
+    await this.db.batch(this.withBoardCtx(stmts));
+    const result: ImportTaskResult = {
+      categoryId,
+      categoryName,
+      created,
+      date,
+      prevStart,
+      itemIds,
+      newTagIds,
+      tagLinks,
+      cabinetMade,
+      cabinetLinked,
+      noteId: null,
+    };
+    if (plan.original.trim()) {
+      try {
+        const note = await this.cabi.createNote(
+          categoryId,
+          `${categoryName} ${date.slice(5, 7)}/${date.slice(8, 10)}`,
+          textContent(plan.original),
+        );
+        result.noteId = note.id;
+      } catch (e) {
+        await this.undoImportTask(result);
+        throw e;
+      }
+    }
+    return result;
+  }
+
+  /** 업무 가져오기 되돌리기 — 가져오기가 만든 것만 지운다(그 뒤 사용자가 더한 기록은 남김) */
+  async undoImportTask(r: ImportTaskResult): Promise<void> {
+    if (r.noteId) {
+      const [n] = await this.db.select<{ revision: number }>("SELECT revision FROM cabi_note WHERE id = ?", [
+        r.noteId,
+      ]);
+      if (n) await this.cabi.removeNote(r.noteId, n.revision).catch(() => undefined);
+    }
+    const marks = (xs: string[]) => xs.map(() => "?").join(",");
+    const stmts: SqlStatement[] = [];
+    if (r.itemIds.length)
+      stmts.push({ sql: `DELETE FROM entry_item WHERE id IN (${marks(r.itemIds)})`, params: r.itemIds });
+    for (const id of r.cabinetLinked)
+      stmts.push({
+        sql: "DELETE FROM cabinet_link WHERE item_id = ? AND category_id = ?",
+        params: [id, r.categoryId],
+      });
+    for (const id of r.cabinetMade)
+      stmts.push(
+        { sql: "DELETE FROM cabinet_link WHERE item_id = ?", params: [id] },
+        { sql: "DELETE FROM cabinet_item WHERE id = ?", params: [id] },
+      );
+    for (const id of r.tagLinks)
+      stmts.push({
+        sql: "DELETE FROM category_tag WHERE category_id = ? AND tag_id = ?",
+        params: [r.categoryId, id],
+      });
+    for (const id of r.newTagIds)
+      stmts.push({
+        sql: "DELETE FROM tag WHERE id = ? AND NOT EXISTS (SELECT 1 FROM category_tag WHERE tag_id = ?)",
+        params: [id, id],
+      });
+    if (r.prevStart)
+      stmts.push({
+        sql: "UPDATE category_period SET start_date = ? WHERE category_id = ? AND start_date = ? ",
+        params: [r.prevStart, r.categoryId, weekStart(weekIdOf(r.date))],
+      });
+    if (stmts.length) await this.db.batch(this.withBoardCtx(stmts));
+    if (r.created) {
+      await this.db.execute("DELETE FROM category_tag WHERE category_id = ?", [r.categoryId]);
+      await this.deleteCategoryIfEmpty(r.categoryId);
+    }
   }
 
   async renameCategory(id: string, name: string): Promise<void> {

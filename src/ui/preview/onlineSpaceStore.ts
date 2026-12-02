@@ -227,6 +227,7 @@ async function prepare(w: OnlineSpaceInfo): Promise<{ platform: Platform; opened
     ...(native
       ? {
           localPlatform: native,
+          nativeExport: native,
           updates: {
             updateCheck: () => native.updateCheck(),
             updateDownload: (onProgress) => native.updateDownload(onProgress),

@@ -24,6 +24,7 @@ import { useCabinet } from "./cabinet/cabinetStore";
 import { onSearchKey, useSearch } from "./search/searchStore";
 import { usePanelWidths } from "./common/panelWidths";
 import { ExportDialog } from "./export/ExportDialog";
+import { TaskImportHost } from "./taskImport/TaskImportHost";
 import { ImportWizard } from "./import/ImportWizard";
 import { useImport } from "./import/importStore";
 import { useExport } from "./export/exportStore";
@@ -90,6 +91,7 @@ export function App() {
         {backingUp && <span data-testid="backup-busy"> · {STR.backupMore.busy}</span>}
       </footer>
       {exportOpen && journal.state === "ready" && <ExportDialog />}
+      <TaskImportHost />
       {importOpen && journal.state === "ready" && <ImportWizard />}
       {updateOpen && (journal.state === "ready" || journal.state === "newer") && <UpdateDialog />}
       {creatingWorkspace && journal.state === "ready" && <NewWorkspaceDialog />}

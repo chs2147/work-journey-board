@@ -1,4 +1,5 @@
 // 앱 설정(app_meta.settings JSON, data-spec 3-4). 저장된 값이 일부 빠져 있어도 기본값과 합쳐 읽는다.
+import { validTaskTemplates, type TaskTemplate } from "../domain/taskTemplate";
 import { normalizeBackupPolicy, RECOMMENDED_BACKUP_POLICY, type BackupPolicy } from "./backupPolicy";
 import { COMPANY_DATE_RE, LABEL_MAX_HOLIDAY, type HolidaySettings } from "../domain/holidaysKr";
 import { parseMeta, type WorkspaceMeta } from "../domain/workspace";
@@ -84,6 +85,10 @@ export interface Settings {
     /** 칸반 열 순서(TODO·DONE 포함)·열 아이콘(improve-v23-spec 2·8절) — 공간마다 */
     kanbanColumns: KanbanColumns;
     kanbanSectionViews: KanbanSectionViews;
+    /** Cabi.NET 업무노트 표시 순서(improve-v28-spec 2절) — 노트 id 순서, 없는 노트는 맨 위(최근 수정순). 이 기기 화면 설정 */
+    cabiNoteOrder: string[];
+    /** 업무 가져오기 내 템플릿(improve-v28-spec 4-5) — 최대 20개. 온라인 공간에서는 이 기기에만(공간 동기화는 서버 설정 형식 변경 뒤) */
+    taskTemplates: TaskTemplate[];
   };
 }
 
@@ -171,6 +176,8 @@ export const DEFAULT_SETTINGS: Settings = {
     kanbanLayout: DEFAULT_KANBAN_LAYOUT,
     kanbanColumns: DEFAULT_KANBAN_COLUMNS,
     kanbanSectionViews: {},
+    cabiNoteOrder: [],
+    taskTemplates: [],
   },
 };
 
@@ -209,6 +216,10 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     s.ui.kanbanColumns = validKanbanColumns(patch.ui.kanbanColumns);
   if (isObject(patch) && isObject(patch.ui) && "kanbanSectionViews" in patch.ui)
     s.ui.kanbanSectionViews = validKanbanSectionViews(patch.ui.kanbanSectionViews);
+  if (isObject(patch) && isObject(patch.ui) && "cabiNoteOrder" in patch.ui)
+    s.ui.cabiNoteOrder = validNoteOrder(patch.ui.cabiNoteOrder);
+  if (isObject(patch) && isObject(patch.ui) && "taskTemplates" in patch.ui)
+    s.ui.taskTemplates = validTaskTemplates(patch.ui.taskTemplates);
   // v0.2.2 이전 저장값(auto 없음): 기본 높이와 다르면 사용자가 끌어서 정한 높이 → 고정으로 둔다
   if (
     isObject(patch) &&
@@ -279,7 +290,23 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   s.ui.kanban = validKanbanFilter(s.ui.kanban);
   s.ui.kanbanLayout = validKanbanLayout(s.ui.kanbanLayout);
   s.ui.kanbanColumns = validKanbanColumns(s.ui.kanbanColumns);
+  s.ui.cabiNoteOrder = validNoteOrder(s.ui.cabiNoteOrder);
+  s.ui.taskTemplates = validTaskTemplates(s.ui.taskTemplates);
   return s;
+}
+
+/** 업무노트 순서 검사 — 글자 id만, 겹침 없이, 최대 5000개 */
+export function validNoteOrder(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [],
+    seen = new Set<string>();
+  for (const x of v) {
+    if (typeof x !== "string" || !x || x.length > 64 || seen.has(x)) continue;
+    seen.add(x);
+    out.push(x);
+    if (out.length >= 5000) break;
+  }
+  return out;
 }
 
 /** 열 폭 설정 검사 — 범위 밖·모르는 값은 자동(null) */
