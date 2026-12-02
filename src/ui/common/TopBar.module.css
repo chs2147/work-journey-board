@@ -145,7 +145,8 @@
 /* [태그: 전체 ▾] 필터(improve-1026-spec 6-1) — 고르면 파랗게 */
 .filterWrap {
   position: relative;
-  flex: 0 1 auto;
+  /* 줄어들면 단추가 옆 [업무 추가]를 덮는다 — 대신 검색 칸이 줄어든다(v28 ▾) */
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -354,4 +355,62 @@
 /* 코칭 대상 묶음(◀ 주차 ▶ 오늘) — 배치는 그대로(coaching-spec 7절) */
 .coachGroup {
   display: contents;
+}
+
+/* [업무 추가] ▾ 가르기 단추(improve-v28-spec 4-2) */
+.addSplit {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.addSplit > .textButton {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.addMoreWrap {
+  position: relative;
+  display: inline-flex;
+}
+.textButton.addMore {
+  padding: 0 6px;
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.addMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.addMenu button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.addMenu button:hover,
+.addMenu button:focus-visible {
+  background: var(--btn-hover);
+  outline: none;
+}
+.addMenu kbd {
+  font:
+    12px ui-monospace,
+    monospace;
+  color: var(--text-3);
 }

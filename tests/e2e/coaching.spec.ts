@@ -84,12 +84,12 @@ test.describe("처음 1회 카드", () => {
       .click();
 
     // 빈 일지여도 예시 화면으로 — 업무가 여럿 보인다
-    await expect(count(page)).toHaveText("1 / 10");
+    await expect(count(page)).toHaveText("1 / 11");
     await expect(status(page)).toContainText("coaching-sample");
     expect(await page.getByTestId("category-header").count()).toBeGreaterThan(1);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await expect(count(page)).toHaveText("3 / 10");
+    await expect(count(page)).toHaveText("3 / 11");
     await page.keyboard.press("Escape");
     await expect(overlay(page)).toHaveCount(0);
 
@@ -100,11 +100,11 @@ test.describe("처음 1회 카드", () => {
     expect(f.introShown).toBe(true);
     expect(f.progress).toEqual({ tour: "T0", step: 2 });
 
-    // 메뉴에 "3 / 10" → 누르면 그 단계부터
+    // 메뉴에 "3 / 11" → 누르면 그 단계부터
     await openMenu(page);
-    await expect(page.getByTestId("coach-tour-T0")).toContainText("3 / 10");
+    await expect(page.getByTestId("coach-tour-T0")).toContainText("3 / 11");
     await page.getByTestId("coach-tour-T0").click();
-    await expect(count(page)).toHaveText("3 / 10");
+    await expect(count(page)).toHaveText("3 / 11");
     await page.getByTestId("coach-skip").click();
     await expect(overlay(page)).toHaveCount(0);
   });
@@ -131,11 +131,11 @@ test.describe("처음 1회 카드", () => {
       .getByTestId("coach-feature")
       .getByRole("button", { name: /1분 둘러보기/ })
       .click();
-    await expect(count(page)).toHaveText("1 / 10");
-    for (let i = 0; i < 10; i++) await page.keyboard.press("Enter");
+    await expect(count(page)).toHaveText("1 / 11");
+    for (let i = 0; i < 11; i++) await page.keyboard.press("Enter");
     await expect(overlay(page)).toHaveCount(0);
     await expect(page.getByTestId("coach-after")).toBeVisible();
-    expect((await config(page))!.coaching!.done.T0).toBe(2); // T0 콘텐츠 판(개선 v26 = 2)
+    expect((await config(page))!.coaching!.done.T0).toBe(3); // T0 콘텐츠 판(개선 v28 = 3)
   });
 });
 
@@ -184,7 +184,7 @@ test.describe("코칭 메뉴", () => {
     const before = await counts(page);
     const dataDir = (await config(page))!.dataDir;
     const tours: [string, number][] = [
-      ["T0", 10],
+      ["T0", 11],
       ["T1", 9],
       ["T2", 9],
       ["T3", 6],

@@ -88,3 +88,83 @@ test("인사이트: [내보내기] = 경과 복사와 같은 범위를 .md 파�
     page.getByText("업무경과_가상 정산 시스템 구축_2026-W32~W43.md", { exact: false }),
   ).toBeVisible();
 });
+
+const TEMPLATE = `[업무] 가상 협력사 점검 지원
+시작일: 2026-10-21
+마감일: 2026-10-30
+태그: #가상점검
+
+[할 일]
+- 점검 체크리스트 받기 (마감 10/23)
+  - 담당자 연락처 확인
+- 현장 점검 일정 잡기
+담당: 가상 담당자
+
+[원문]
+안녕하세요, 가상 점검 안내입니다.
+
+[링크]
+- 점검 안내 https://intra.example.local/security/2026`;
+
+test("업무 가져오기: [업무 추가] ▾ › 가져오기… → 미리보기 → 업무·할 일·노트·링크 → [되돌리기]", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto(`/?today=${TODAY}&sample=showcase`);
+  await expect(page.getByTestId("week-title")).toContainText("2026-W43");
+  await page.getByTestId("category-add-more").click();
+  await page.getByTestId("task-import-open").click();
+  const dlg = page.getByTestId("task-import");
+  await expect(dlg.getByRole("heading", { name: "업무 가져오기" })).toBeVisible();
+  await expect(dlg.getByTestId("task-import-add")).toBeDisabled();
+  await dlg.getByTestId("task-import-text").fill(TEMPLATE);
+  await expect(dlg.getByTestId("task-import-name")).toHaveText("가상 협력사 점검 지원");
+  await expect(dlg.getByTestId("task-import-items").locator("li")).toHaveCount(3);
+  await expect(dlg.getByTestId("task-import-warn")).toContainText("담당: 가상 담당자");
+  await dlg.getByTestId("task-import-text").press("Control+Enter");
+  await expect(dlg).toHaveCount(0);
+  await expect(
+    page.getByText("‘가상 협력사 점검 지원’ 업무를 만들었습니다 — 할 일 3 · 노트 1 · 링크 1"),
+  ).toBeVisible();
+  const header = page.getByTestId("category-header").filter({ hasText: "가상 협력사 점검 지원" });
+  await expect(header).toBeVisible();
+  await expect(page.getByTestId("important-panel")).toContainText("점검 체크리스트 받기");
+  // Cabi.NET에 노트·링크
+  await page.keyboard.press("Alt+4");
+  await expect(
+    page.getByTestId("cabi-note-row").filter({ hasText: "가상 협력사 점검 지원 10/21" }),
+  ).toBeVisible();
+  await page.keyboard.press("Alt+1");
+  await page.getByRole("button", { name: "되돌리기" }).last().click();
+  await expect(page.getByText("‘가상 협력사 점검 지원’ 가져오기를 되돌렸습니다")).toBeVisible();
+  await expect(header).toHaveCount(0);
+});
+
+test("업무 가져오기: 원문 → 초안 · 같은 이름 업무에 더하기 · Ctrl+Shift+I · 내 템플릿 저장", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto(`/?today=${TODAY}&sample=showcase`);
+  await expect(page.getByTestId("week-title")).toContainText("2026-W43");
+  const name = "차세대 정산 시스템 구축";
+  await page.keyboard.press("Control+Shift+KeyI");
+  const dlg = page.getByTestId("task-import");
+  await expect(dlg).toBeVisible();
+  await dlg
+    .getByTestId("task-import-text")
+    .fill(`제목: ${name}\n\n1. 가상 후속 확인 (10/27까지)\n2. 가상 회의록 공유`);
+  await expect(dlg.getByTestId("task-import-add")).toBeDisabled();
+  await dlg.getByTestId("task-import-draft").click();
+  await expect(dlg.getByTestId("task-import-text")).toHaveValue(new RegExp(`^\\[업무\\] ${name}`));
+  await expect(dlg.getByTestId("task-import-mode-existing")).toHaveAttribute("aria-checked", "true");
+  // 내 템플릿 저장
+  await dlg.getByTestId("task-import-tab-mine").click();
+  await dlg.getByTestId("task-import-mine-name").fill("가상 후속 틀");
+  await dlg.getByTestId("task-import-mine-save").click();
+  await expect(dlg.getByTestId("task-import-tab-mine")).toHaveText("내 템플릿 (1)");
+  await dlg.getByTestId("task-import-tab-paste").click();
+  await dlg.getByTestId("task-import-add").click();
+  await expect(page.getByText(`‘${name}’ 업무에 더했습니다 — 할 일 2 · 노트 1 · 링크 0`)).toBeVisible();
+  await expect(page.getByTestId("category-header").filter({ hasText: name })).toHaveCount(1);
+  await expect(page.getByText("가상 후속 확인").first()).toBeVisible();
+});

@@ -925,3 +925,34 @@ test("코칭 예시 화면을 3번 넘게 오가도 내 일지(두 공간)의 �
   expect(await storedAssets(page)).toBe(company.assets);
   await expect(missing(page)).toHaveCount(0);
 });
+
+test("v28 업무 가져오기는 가져온 공간 일지에만: 공간을 3번 오가도 업무·할 일·노트·링크가 그 공간에만(CLAUDE.md 4-7)", async ({
+  page,
+}) => {
+  const counts = () => journalCounts(page);
+  const header = () => page.getByTestId("category-header").filter({ hasText: "가상 가져온 업무" });
+  const personalBefore = await (async () => {
+    await switchTo(page, 2, "개인");
+    const c = await counts();
+    await switchTo(page, 1, "회사");
+    return c;
+  })();
+  await page.keyboard.press("Control+Shift+KeyI");
+  const dlg = page.getByTestId("task-import");
+  await dlg
+    .getByTestId("task-import-text")
+    .fill(
+      "[업무] 가상 가져온 업무\n시작일: 2026-10-21\n[할 일]\n- 가상 할 일 하나\n- 가상 할 일 둘\n[원문]\n가상 원문\n[링크]\n- 가상 안내 https://intra.example.local/a",
+    );
+  await dlg.getByTestId("task-import-add").click();
+  await expect(header()).toBeVisible();
+  const company = await counts();
+  for (let round = 0; round < 3; round++) {
+    await switchTo(page, 2, "개인");
+    await expect(header()).toHaveCount(0);
+    expect(await counts()).toEqual(personalBefore);
+    await switchTo(page, 1, "회사");
+    await expect(header()).toBeVisible();
+    expect(await counts()).toEqual(company);
+  }
+});

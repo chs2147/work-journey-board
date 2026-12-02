@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { SaveStatus } from "./SaveStatus";
 import { onlineSlots } from "./onlineSlots";
 import { DAY_LABELS, dayIndex, weekTitle } from "../../domain/week";
@@ -20,7 +21,16 @@ import { leaveSettings } from "./appController";
 import { useAppStore } from "./appStore";
 import { BrandLockup } from "./Brand";
 import { sameDir } from "../../domain/workspace";
-import { IconCategoryAdd, IconSummaryDoc, IconExportFile, IconDayView, IconWeekView } from "./icons";
+import {
+  IconCategoryAdd,
+  IconChevronDown,
+  IconSummaryDoc,
+  IconExportFile,
+  IconDayView,
+  IconWeekView,
+} from "./icons";
+import { osText } from "../../shared/platformText";
+import { openTaskImport } from "../taskImport/taskImportStore";
 import { TagFilterMenu } from "./TagFilterMenu";
 import { SearchBox } from "../search/SearchViews";
 import { useInsights } from "../insights/insightsStore";
@@ -189,15 +199,18 @@ export function TopBar() {
         {ready && journalReady && !settings && <TagFilterMenu />}
         {ready && journalReady && kanban && <KanbanLayoutToggle segmentClass={styles.segment ?? ""} />}
         {ready && journalReady && (week || kanban) && (
-          <button
-            type="button"
-            className={`${styles.textButton} ${styles.actionButton}`}
-            data-testid="category-add"
-            onClick={() => setAddOpen(true)}
-          >
-            <IconCategoryAdd />
-            {STR.categoryCreate.button}
-          </button>
+          <span className={styles.addSplit}>
+            <button
+              type="button"
+              className={`${styles.textButton} ${styles.actionButton}`}
+              data-testid="category-add"
+              onClick={() => setAddOpen(true)}
+            >
+              <IconCategoryAdd />
+              {STR.categoryCreate.button}
+            </button>
+            <AddMoreMenu buttonClass={`${styles.textButton} ${styles.actionButton} ${styles.addMore}`} />
+          </span>
         )}
         {ready && journalReady && (week || kanban) && addOpen && <AddCategoryDialog />}
         {ready && journalReady && kanban && (
@@ -257,6 +270,65 @@ function WorkspaceName() {
     <span className={styles.workspaceName} data-testid="workspace-name">
       <span className={styles.workspaceDot} style={{ background: `var(--cat-${cur.color})` }} />
       {cur.name}
+    </span>
+  );
+}
+
+/** [업무 추가] ▾ — 빈 업무 추가 · 가져오기…(improve-v28-spec 4-2) */
+function AddMoreMenu({ buttonClass }: { buttonClass: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const pick = (f: () => void) => {
+    setOpen(false);
+    f();
+  };
+  return (
+    <span ref={ref} className={styles.addMoreWrap}>
+      <button
+        type="button"
+        className={buttonClass}
+        aria-label={STR.taskImport.more}
+        title={STR.taskImport.more}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid="category-add-more"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <IconChevronDown />
+      </button>
+      {open && (
+        <div
+          className={styles.addMenu}
+          role="menu"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        >
+          <button type="button" role="menuitem" onClick={() => pick(() => setAddOpen(true))} autoFocus>
+            {STR.taskImport.blank}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="task-import-open"
+            onClick={() => pick(openTaskImport)}
+          >
+            {STR.taskImport.menu}
+            <kbd>{osText("Ctrl+Shift+I")}</kbd>
+          </button>
+        </div>
+      )}
     </span>
   );
 }

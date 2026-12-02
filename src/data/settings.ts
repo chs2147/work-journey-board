@@ -1,4 +1,5 @@
 // 앱 설정(app_meta.settings JSON, data-spec 3-4). 저장된 값이 일부 빠져 있어도 기본값과 합쳐 읽는다.
+import { validTaskTemplates, type TaskTemplate } from "../domain/taskTemplate";
 import { normalizeBackupPolicy, RECOMMENDED_BACKUP_POLICY, type BackupPolicy } from "./backupPolicy";
 import { COMPANY_DATE_RE, LABEL_MAX_HOLIDAY, type HolidaySettings } from "../domain/holidaysKr";
 import { parseMeta, type WorkspaceMeta } from "../domain/workspace";
@@ -86,6 +87,8 @@ export interface Settings {
     kanbanSectionViews: KanbanSectionViews;
     /** Cabi.NET 업무노트 표시 순서(improve-v28-spec 2절) — 노트 id 순서, 없는 노트는 맨 위(최근 수정순). 이 기기 화면 설정 */
     cabiNoteOrder: string[];
+    /** 업무 가져오기 내 템플릿(improve-v28-spec 4-5) — 최대 20개. 온라인 공간에서는 이 기기에만(공간 동기화는 서버 설정 형식 변경 뒤) */
+    taskTemplates: TaskTemplate[];
   };
 }
 
@@ -174,6 +177,7 @@ export const DEFAULT_SETTINGS: Settings = {
     kanbanColumns: DEFAULT_KANBAN_COLUMNS,
     kanbanSectionViews: {},
     cabiNoteOrder: [],
+    taskTemplates: [],
   },
 };
 
@@ -214,6 +218,8 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     s.ui.kanbanSectionViews = validKanbanSectionViews(patch.ui.kanbanSectionViews);
   if (isObject(patch) && isObject(patch.ui) && "cabiNoteOrder" in patch.ui)
     s.ui.cabiNoteOrder = validNoteOrder(patch.ui.cabiNoteOrder);
+  if (isObject(patch) && isObject(patch.ui) && "taskTemplates" in patch.ui)
+    s.ui.taskTemplates = validTaskTemplates(patch.ui.taskTemplates);
   // v0.2.2 이전 저장값(auto 없음): 기본 높이와 다르면 사용자가 끌어서 정한 높이 → 고정으로 둔다
   if (
     isObject(patch) &&
@@ -285,6 +291,7 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   s.ui.kanbanLayout = validKanbanLayout(s.ui.kanbanLayout);
   s.ui.kanbanColumns = validKanbanColumns(s.ui.kanbanColumns);
   s.ui.cabiNoteOrder = validNoteOrder(s.ui.cabiNoteOrder);
+  s.ui.taskTemplates = validTaskTemplates(s.ui.taskTemplates);
   return s;
 }
 

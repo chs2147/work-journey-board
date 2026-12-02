@@ -3,7 +3,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 상단 줄이 좁으면 검색 칸이 먼저 줄어든다(v28 [업무 추가] ▾) */
+  flex: 0 1 240px;
   width: 240px;
+  min-width: 120px;
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--btn-line);
