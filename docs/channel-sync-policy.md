@@ -100,6 +100,21 @@ Work Journey Board는 데스크탑(Windows·macOS)과 웹, 두 채널로 제공�
 - 개선 브랜치는 지금처럼 최신 `main`에서 만듭니다(`improve-vNN`·`hotfix-<판>`). 웹 코드가 `main`에 들어간 뒤에는 한 브랜치에서 두 채널을 함께 고칩니다.
 - 환경 짝: 데스크탑 DEV 검증판 ↔ 웹 Preview ↔ Supabase 개발 / 데스크탑 정식판 ↔ 웹 운영 ↔ Supabase 운영. 섞어 쓰지 않습니다. 현재 공개 웹(`work-journey-board.vercel.app`)은 Supabase 개발 프로젝트를 쓰는 Open Beta입니다. 웹 정식 공개 때 운영으로 전환합니다(D4).
 
+## 8-1. 반영 워크플로 (2026-12-02)
+
+| 고치는 곳 | 작업 브랜치 | 푸시하면 자동으로 도는 것 | 공개·배포 |
+| --- | --- | --- | --- |
+| 웹만(`web/`) | `web-service-v1` | CI(`web`·`web-service`), Vercel Preview | CI 통과 → `web-service-v1-production`에 반영 → **Web production promote**(`.github/workflows/web-promote.yml`)가 확인 후 자동 승격([web/production.md](../web/production.md) "자동 승격") |
+| 데스크탑만(`src/ui/**` 등) | 최신 `main`에서 `improve-vNN`·`hotfix-<판>` | CI + Build desktop installers(DEV 검증판 산출물) | DEV 검증판 실기 → 판올림과 함께 `main` 병합 → `main` 빌드가 정식 릴리스 `v<버전>` |
+| 공통(`src/domain`·`src/export`·`src/shared` 등, 1절 목록) | 데스크탑 작업 브랜치 | CI `web`·`web-service` 둘 다 통과 필수 + 데스크탑 빌드 | `main` 반영 뒤 아래 "main → 웹" 순서로 웹에도 반영 |
+| 서버 계약(S) | 해당 작업 브랜치 | CI(SQL·RPC 시험) | 서버 SQL(개발 → 운영) → 웹 → 데스크탑. 서버 적용은 사용자 승인 뒤 별도로(4절) |
+
+**main → 웹 동기화**: 데스크탑 판이 `main`에 들어가면 `web-service-v1`이 `main`을 병합 → `node scripts/channel-report.mjs <병합 전 커밋>`으로 웹 빌드에 들어가는 공유 파일 변경 확인 → 웹 빌드·웹 통합 시험·CI(`web-service` 포함) 통과 → 필요하면 공개 브랜치 반영(자동 승격).
+
+**`web-service-v1`의 데스크탑 빌드**: Build desktop installers가 이 브랜치도 대상으로 하므로, `main` 병합처럼 데스크탑 파일(`src/**`·`src-tauri/**`·`package.json` 등)이 바뀐 푸시는 DEV 검증판을 자동으로 만듭니다. 웹만 바뀐 푸시에는 돌지 않으며, 필요하면 수동 실행(workflow_dispatch, `webview=embed`)합니다. 릴리스는 지금처럼 `main`에서만 만듭니다.
+
+**확인 지점**: 코드·워크플로 변경의 커밋·푸시, `main` 병합·판올림, 공개 브랜치(`web-service-v1-production`) 반영은 사용자 확인 후 진행합니다. 문서만 바뀌는 변경은 확인 없이 올립니다(CLAUDE.md 6절). 공개 반영이 확인에서 실패하면 승격하지 않으며, 되돌리기는 Vercel에서 이전 배포를 다시 승격합니다.
+
 ## 9. 결정 항목 (2026-12-01 추천안 확정)
 
 | ID | 결정 | 확정안 | 검토했던 대안 |
