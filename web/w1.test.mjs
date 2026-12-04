@@ -223,6 +223,7 @@ async function fixture(
   t,
   {
     publicEntry = false,
+    vercel = false,
     weeklyLayout = false,
     accountAdmin = true,
     importantItems = false,
@@ -1193,7 +1194,7 @@ async function fixture(
       }
     },
   });
-  handler = createWebHandler({ origin, publicOrigin, upstream, store, now: () => clock });
+  handler = createWebHandler({ origin, publicOrigin, upstream, store, now: () => clock, vercel });
   return {
     origin,
     publicOrigin,
@@ -1250,8 +1251,10 @@ async function fixture(
         seq: String(++seq),
       });
     },
-    request: (path, { payload, cookies, requestOrigin = origin } = {}) => {
-      const headers = cookies ? { cookie: cookies } : {};
+    request: (path, { payload, cookies, requestOrigin = origin, clientIp } = {}) => {
+      const headers = {};
+      if (cookies) headers.cookie = cookies;
+      if (clientIp) headers["x-vercel-forwarded-for"] = clientIp;
       if (payload) Object.assign(headers, { "content-type": "application/json", origin: requestOrigin });
       return fetch(origin + path, {
         method: payload ? "POST" : "GET",
@@ -1328,6 +1331,38 @@ test("the public entry accepts same-origin login while rejecting the preview ori
     });
   assert.equal((await issue(origin)).status, 403);
   assert.equal((await issue(publicOrigin)).status, 202);
+  assert.deepEqual(sent, [email]);
+});
+
+test("OTP suppressed by the email limit preserves the remaining delivery capacity", async (t) => {
+  const { request, sent, store } = await fixture(t);
+  for (let i = 0; i < 19; i++) await store.limit("otp-global", "all", 3600);
+  for (let i = 0; i < 3; i++) await store.limit("otp-email", absent, 900);
+  const issue = (address) =>
+    request("/api/auth/code", { payload: { email: address, agreed: true, version } });
+
+  const suppressed = await issue(absent);
+  const delivered = await issue(email);
+  assert.equal(suppressed.status, 202);
+  assert.equal(delivered.status, 202);
+  assert.deepEqual(await suppressed.json(), await delivered.json());
+  assert.equal((await issue(secondEmail)).status, 429);
+  assert.deepEqual(sent, [email]);
+  const signedIn = await request("/api/auth/verify", { payload: { code }, cookies: cookies(delivered) });
+  assert.equal(signedIn.status, 200);
+  assert.equal((await request("/api/spaces", { cookies: cookies(signedIn) })).status, 200);
+});
+
+test("OTP source quota limits only that Vercel source", async (t) => {
+  const { request, sent, store } = await fixture(t, { vercel: true });
+  const limitedIp = "192.0.2.8";
+  for (let i = 0; i < 8; i++) await store.limit("otp-source", limitedIp, 3600);
+  const issue = (clientIp) =>
+    request("/api/auth/code", { clientIp, payload: { email, agreed: true, version } });
+
+  assert.equal((await issue()).status, 503);
+  assert.equal((await issue(limitedIp)).status, 429);
+  assert.equal((await issue("192.0.2.9")).status, 202);
   assert.deepEqual(sent, [email]);
 });
 

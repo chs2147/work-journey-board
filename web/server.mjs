@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -196,6 +197,7 @@ export function createWebHandler({
   now = Date.now,
   revision = "local",
   openBeta = false,
+  vercel = false,
   workspaceKey = randomBytes(32),
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
@@ -330,10 +332,16 @@ export function createWebHandler({
     const { email, agreed, version } = await readJson(request);
     const address = normalizeEmail(email);
     if (agreed !== true || version !== termsVersion) throw new WebError("CONSENT_REQUIRED", 400);
-    // The daily OTP delivery capacity is shared with the desktop app.
+    // Vercel supplies this header at its edge. Direct Node requests use the socket address.
+    const clientIp = vercel ? request.headers["x-vercel-forwarded-for"] : request.socket.remoteAddress;
+    if (typeof clientIp !== "string" || !isIP(clientIp)) throw new WebError("UNAVAILABLE", 503);
+    await limit("otp-source", clientIp, 3600, 8);
     // Return the same response for known and unknown addresses, even when the address limit is reached.
-    await limit("otp-global", "all", 3600, 20);
-    if ((await store.limit("otp-email", address, 900)) <= 3) await upstream.send(address);
+    if ((await store.limit("otp-email", address, 900)) <= 3) {
+      // Only provider calls spend the delivery budget shared with desktop sign-in.
+      await limit("otp-global", "all", 3600, 20);
+      await upstream.send(address);
+    }
     const previous = readCookie(request, "challenge");
     if (previous) await store.takeChallenge(previous);
     const id = nonce();
@@ -575,6 +583,7 @@ export function createConfiguredWebHandler(env) {
     store,
     revision,
     openBeta: env.VERCEL_ENV === "production",
+    vercel: ["preview", "production"].includes(env.VERCEL_ENV),
     workspaceKey,
   });
 }

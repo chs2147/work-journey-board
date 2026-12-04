@@ -8,6 +8,8 @@
 - 쓰기 기능을 공개할 때는 Preview와 같은 활성화 플래그를 **Production**에 설정하고, 기존 DEV 마이그레이션과 게이트웨이의 적용 상태를 확인합니다.
 - 공개 도메인 자동 배정을 끄고 Production 배포를 먼저 준비합니다. Production 빌드는 실제 설정으로 로그인 화면, 동일 출처 검증, 기존 세션 DB의 읽기 권한을 확인합니다. 통과한 배포를 승격하고 기존 공개 주소를 Production 환경에 연결합니다.
 
+웹 인증번호 발송은 Vercel이 제공하는 클라이언트 IP로 출처별 요청 한도를 적용합니다. 이메일별 제한으로 발송을 생략하면 전체 발송 한도를 차감하지 않습니다. Vercel Firewall 규칙은 앱의 발송 한도와 별도로 적용할 수 있습니다.
+
 [Vercel의 단계적 Production 배포](https://vercel.com/docs/deployments/promoting-a-deployment)
 
 ## 자동 승격(2026-12-01)
