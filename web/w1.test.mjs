@@ -1387,9 +1387,10 @@ test("login scopes the space list, encrypts tokens, refreshes, reuses the device
   const first = await signIn();
   const deviceCookie = first.split("; ").find((part) => part.startsWith("__Host-wjb_device="));
   assert.ok(deviceCookie);
-  const [consent] = await sql`select terms_version from wj_web.consent where account_id = ${accountId}`;
+  const [consent] =
+    await sql`select terms_version from wj_web_preview.consent where account_id = ${accountId}`;
   assert.equal(consent.terms_version, version);
-  const stored = await sql`select payload from wj_web.session where account_id = ${accountId}`;
+  const stored = await sql`select payload from wj_web_preview.session where account_id = ${accountId}`;
   assert.ok(stored.length);
   assert.doesNotMatch(JSON.stringify(stored), /access-|refresh-|invited@/);
   assert.equal((await request("/login", { cookies: first })).headers.get("location"), "/spaces");
@@ -1976,6 +1977,34 @@ test("weekly summary writes use the desktop key and preserve AI fields across cr
   assert.equal(created.record.rev, 1);
 });
 
+test("Postgres keeps Preview and Production login state separate", async (t) => {
+  const options = { projectRef: CLOUD_TARGETS.development.projectRef, allowLocal: true };
+  const liveUrl = new URL(databaseUrl);
+  liveUrl.username = "wj_web_live";
+  const previewSql = connectWebDatabase(databaseUrl, options);
+  const liveSql = connectWebDatabase(liveUrl, { ...options, production: true });
+  t.after(() => Promise.all([previewSql.end({ timeout: 1 }), liveSql.end({ timeout: 1 })]));
+  const key = randomBytes(32);
+  const id = randomUUID();
+  const preview = createSessionStore(previewSql, key);
+  const live = createSessionStore(liveSql, key, { production: true });
+  const login = { accountId: secondId, termsVersion: version };
+
+  await live.saveLogin(id, login, 60);
+  assert.deepEqual((await live.getSession(id)).value, login);
+  assert.equal(await preview.getSession(id), null);
+  await preview.saveLogin(id, login, 60);
+  await preview.takeSession(id);
+  assert.deepEqual((await live.takeSession(id)).value, login);
+
+  await preview.putChallenge(id, { email }, 60);
+  assert.equal(await live.getChallenge(id), null);
+  assert.deepEqual(await preview.takeChallenge(id), { email });
+  assert.equal(await preview.limit("fixture", id, 60), 1);
+  assert.equal(await preview.limit("fixture", id, 60), 2);
+  assert.equal(await live.limit("fixture", id, 60), 1);
+});
+
 test("Postgres reserves one refresh and cannot revive a deleted session", async (t) => {
   const { sql, store } = await fixture(t);
   const id = randomUUID();
@@ -1999,7 +2028,7 @@ test("Postgres reserves one refresh and cannot revive a deleted session", async 
 
   await store.saveLogin(id, value, 60);
   assert.equal(await store.claimRefresh(id, current.generation, lock), true);
-  await sql`update wj_web.session set lock_until = now() - interval '1 second' where lock_owner = ${lock}`;
+  await sql`update wj_web_preview.session set lock_until = now() - interval '1 second' where lock_owner = ${lock}`;
   assert.equal(await store.claimRefresh(id, current.generation, randomUUID()), false);
   assert.equal(await store.expireRefresh(id, current.generation), true);
   assert.equal(await store.getSession(id), null);

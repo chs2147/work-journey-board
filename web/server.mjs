@@ -565,14 +565,15 @@ export function createConfiguredWebHandler(env) {
     kanbanManagementEnabled: env.WJB_WEB_KANBAN_MANAGEMENT_ENABLED === "1",
     fetch,
   });
+  const production = env.VERCEL_ENV === "production";
   const sql = connectWebDatabase(env.WJB_WEB_DATABASE_URL, {
     projectRef: env.WJB_SUPABASE_DEV_PROJECT_REF,
     allowLocal: !env.VERCEL_ENV || env.VERCEL_ENV === "development",
     certificate: env.WJB_WEB_DB_CA,
-    production: env.VERCEL_ENV === "production",
+    production,
   });
   const workspaceKey = Buffer.from(env.WJB_WEB_SESSION_KEY ?? "", "base64");
-  const store = createSessionStore(sql, workspaceKey);
+  const store = createSessionStore(sql, workspaceKey, { production });
   const revision = /^[0-9a-f]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA ?? "")
     ? env.VERCEL_GIT_COMMIT_SHA
     : "local";
@@ -582,7 +583,7 @@ export function createConfiguredWebHandler(env) {
     upstream,
     store,
     revision,
-    openBeta: env.VERCEL_ENV === "production",
+    openBeta: production,
     vercel: ["preview", "production"].includes(env.VERCEL_ENV),
     workspaceKey,
   });

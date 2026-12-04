@@ -2,7 +2,7 @@
 
 `work-journey-board.vercel.app`의 Vercel Production은 `web-service-v1-production` 브랜치를 사용합니다. `web-service-v1`은 Preview에서 검토합니다. 공개 사이트는 Open Beta로 표시합니다. 초대 전용 웹 로그인과 온라인 공간은 기존 Supabase DEV 프로젝트를 사용하므로 DEV 데스크탑과 같은 계정·공간에서 동기화합니다.
 
-- Supabase DEV에 `wj_web_live` 역할 마이그레이션을 적용합니다. 역할에는 기존 웹 세션 권한만 상속됩니다. 비밀번호는 관리자 연결에서 설정하고 저장소에 남기지 않습니다.
+- Supabase DEV에 `wj_web_live` 역할 마이그레이션을 적용합니다. 세션 분리가 끝나면 이 역할은 `wj_web` 스키마에 직접 부여된 권한으로 접속합니다. 비밀번호는 관리자 연결에서 설정하고 저장소에 남기지 않습니다.
 - Vercel **Production**에 기존 DEV 프로젝트 참조·공개 키·CA 인증서를 등록합니다. `WJB_WEB_ORIGIN`은 `https://work-journey-board.vercel.app`로 설정합니다.
 - `WJB_WEB_DATABASE_URL`은 `wj_web_live.<DEV 프로젝트 참조>`의 Transaction pooler URI로 설정합니다. `WJB_WEB_SESSION_KEY`는 Production 전용 32바이트 Base64 키로 설정합니다. 두 값은 **Sensitive**로 등록합니다. Preview에서 시작한 웹 세션은 Production 전환 후 다시 로그인해야 합니다.
 - 쓰기 기능을 공개할 때는 Preview와 같은 활성화 플래그를 **Production**에 설정하고, 기존 DEV 마이그레이션과 게이트웨이의 적용 상태를 확인합니다.
@@ -11,6 +11,15 @@
 웹 인증번호 발송은 Vercel이 제공하는 클라이언트 IP로 출처별 요청 한도를 적용합니다. 이메일별 제한으로 발송을 생략하면 전체 발송 한도를 차감하지 않습니다. Vercel Firewall 규칙은 앱의 발송 한도와 별도로 적용할 수 있습니다.
 
 [Vercel의 단계적 Production 배포](https://vercel.com/docs/deployments/promoting-a-deployment)
+
+## 웹 세션 DB 분리
+
+Preview는 `wj_web_app`으로 `wj_web_preview`를 사용합니다. 공개 웹은 `wj_web_live`로 기존 `wj_web`을 계속 사용합니다. 양쪽의 OTP 챌린지, 발송 한도, 동의 기록도 각 스키마에 저장합니다. 인증 계정과 온라인 공간의 게이트웨이 계약 및 데스크탑 코드는 그대로입니다. 웹 런타임 SQL과 Vercel 빌드 검증만 바뀌므로 사용자 가이드와 코칭 변경은 없습니다.
+
+1. 공개 웹과 Preview가 연결된 Supabase **DEV** 프로젝트에 [Preview 스키마 준비](supabase/migrations/20261204054504_wj_web_preview_sessions.sql)를 적용합니다. 공개 웹 역할에 기존 테이블 권한을 직접 부여하고, 공유 역할 상속을 제거합니다. 기존 Preview에는 전환 기간 동안 기존 스키마 접근 권한을 유지합니다. 기존 정리 작업은 새 스키마의 만료 행도 정리합니다.
+2. 새 코드를 Vercel Preview에 배포합니다. Preview 빌드가 미등록 세션 조회에서 `401`을 확인하므로 새 스키마와 DB 역할로 접속할 수 있어야 배포가 완료됩니다. 기존 Preview 세션은 새 스키마로 복사하지 않으므로 Preview에서는 다시 로그인합니다. 공개 웹의 세션과 동의 기록은 기존 테이블에 보존합니다.
+3. Preview 배포가 준비되고 로그인 및 공간 조회를 확인하면 [기존 권한 회수](supabase/migrations/20261204054506_wj_web_session_role_isolation.sql)를 적용합니다. `wj_web_app`에 `wj_web` 접근 권한이 없고 `wj_web_live`에 `wj_web_preview` 접근 권한이 없는지 확인합니다. 두 SQL을 일괄 적용하면 전환 전 Preview 로그인이 중단될 수 있습니다.
+4. 같은 커밋의 CI가 통과하면 공개 브랜치에 적용합니다. 공개 웹은 계속 기존 테이블을 사용하므로 이전 공개 배포로 되돌릴 수 있습니다. 권한 회수 이후 Preview의 롤백 대상은 새 스키마를 사용하는 배포에서 선택합니다.
 
 ## 자동 승격(2026-12-01)
 

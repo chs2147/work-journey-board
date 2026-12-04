@@ -55,8 +55,13 @@ export function connectWebDatabase(
   });
 }
 
-export function createSessionStore(sql, key) {
+export function createSessionStore(sql, key, { production = false } = {}) {
   if (!Buffer.isBuffer(key) || key.length !== 32) throw Error("DEV_SESSION_ENCRYPTION_KEY_REQUIRED");
+  const schema = production ? "wj_web" : "wj_web_preview";
+  const session = sql(`${schema}.session`);
+  const challenge = sql(`${schema}.otp_challenge`);
+  const rateLimit = sql(`${schema}.auth_rate_limit`);
+  const consent = sql(`${schema}.consent`);
   const indexKey = Buffer.from(hkdfSync("sha256", key, "", "wj-web-index-v1", 32));
   const tokenKey = Buffer.from(hkdfSync("sha256", key, "", "wj-web-payload-v1", 32));
   const index = (scope, raw) =>
@@ -86,28 +91,28 @@ export function createSessionStore(sql, key) {
     async putChallenge(raw, value, seconds) {
       const id = index("challenge", raw);
       await sql`
-        insert into wj_web.otp_challenge (id, payload, expires_at)
+        insert into ${challenge} (id, payload, expires_at)
         values (${id}, ${encrypt(id, value)}, now() + ${seconds} * interval '1 second')
       `;
     },
     async getChallenge(raw) {
       const id = index("challenge", raw);
       const [row] = await sql`
-        select payload from wj_web.otp_challenge where id = ${id} and expires_at > now()
+        select payload from ${challenge} where id = ${id} and expires_at > now()
       `;
       return decode(id, row)?.value ?? null;
     },
     async takeChallenge(raw) {
       const id = index("challenge", raw);
       const [row] = await sql`
-        delete from wj_web.otp_challenge where id = ${id} and expires_at > now() returning payload
+        delete from ${challenge} where id = ${id} and expires_at > now() returning payload
       `;
       return decode(id, row)?.value ?? null;
     },
     async limit(scope, raw, seconds) {
       const id = index(scope, raw);
       const [row] = await sql`
-        insert into wj_web.auth_rate_limit as prior (id, hits, expires_at)
+        insert into ${rateLimit} as prior (id, hits, expires_at)
         values (${id}, 1, now() + ${seconds} * interval '1 second')
         on conflict (id) do update set
           hits = case when prior.expires_at <= clock_timestamp() then 1 else prior.hits + 1 end,
@@ -122,12 +127,12 @@ export function createSessionStore(sql, key) {
       const payload = encrypt(id, value);
       await sql.begin(async (tx) => {
         await tx`
-          insert into wj_web.consent (account_id, terms_version)
+          insert into ${consent} (account_id, terms_version)
           values (${value.accountId}, ${value.termsVersion})
           on conflict (account_id, terms_version) do nothing
         `;
         await tx`
-          insert into wj_web.session (id, account_id, payload, expires_at)
+          insert into ${session} (id, account_id, payload, expires_at)
           values (${id}, ${value.accountId}, ${payload}, now() + ${seconds} * interval '1 second')
         `;
       });
@@ -136,23 +141,23 @@ export function createSessionStore(sql, key) {
       const id = index("session", raw);
       const [row] = await sql`
         select payload, generation, lock_owner
-        from wj_web.session where id = ${id} and expires_at > now()
+        from ${session} where id = ${id} and expires_at > now()
       `;
       return decode(id, row);
     },
     async takeSession(raw) {
       const id = index("session", raw);
       const [row] = await sql`
-        delete from wj_web.session where id = ${id} returning payload, generation, lock_owner
+        delete from ${session} where id = ${id} returning payload, generation, lock_owner
       `;
       return decode(id, row);
     },
     async dropAccountSessions(accountId) {
-      await sql`delete from wj_web.session where account_id = ${accountId}`;
+      await sql`delete from ${session} where account_id = ${accountId}`;
     },
     async claimRefresh(raw, generation, lock) {
       const [row] = await sql`
-        update wj_web.session set lock_owner = ${lock}, lock_until = now() + interval '75 seconds'
+        update ${session} set lock_owner = ${lock}, lock_until = now() + interval '75 seconds'
         where id = ${index("session", raw)} and generation = ${generation}
           and expires_at > now() and lock_owner is null
         returning id
@@ -161,7 +166,7 @@ export function createSessionStore(sql, key) {
     },
     async expireRefresh(raw, generation) {
       const [row] = await sql`
-        delete from wj_web.session
+        delete from ${session}
         where id = ${index("session", raw)} and generation = ${generation}
           and lock_until <= now()
         returning id
@@ -171,7 +176,7 @@ export function createSessionStore(sql, key) {
     async finishRefresh(raw, generation, lock, value) {
       const id = index("session", raw);
       const [row] = await sql`
-        update wj_web.session
+        update ${session}
         set payload = ${encrypt(id, value)}, generation = generation + 1, lock_owner = null, lock_until = null
         where id = ${id} and generation = ${generation} and lock_owner = ${lock}
           and lock_until > now() and expires_at > now()
@@ -181,7 +186,7 @@ export function createSessionStore(sql, key) {
     },
     async dropSession(raw, generation) {
       const [row] = await sql`
-        delete from wj_web.session where id = ${index("session", raw)} and generation = ${generation}
+        delete from ${session} where id = ${index("session", raw)} and generation = ${generation}
         returning id
       `;
       return Boolean(row);

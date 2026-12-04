@@ -17,5 +17,8 @@ insert into auth.users values
   ('33333333-3333-4333-8333-333333333333');
 
 \ir ../migrations/20261127113752_wj_web_sessions.sql
+\ir ../migrations/20261128065604_wjb_web_live_role.sql
+\ir session_role_isolation.sql
 
 alter role wj_web_app password :'app_password';
+alter role wj_web_live password :'app_password';

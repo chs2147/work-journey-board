@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "node build.mjs && node verify-production.mjs",
+    "build": "node build.mjs && node verify-vercel.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {

@@ -4,7 +4,9 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as send } from "node:http";
 
-if (process.env.VERCEL_ENV === "production") {
+const environment = process.env.VERCEL_ENV;
+if (["preview", "production"].includes(environment)) {
+  const production = environment === "production";
   const { default: handler } = await import("./api/index.js");
   const origin = new URL(process.env.WJB_WEB_ORIGIN);
   assert.equal(origin.protocol, "https:");
@@ -39,15 +41,15 @@ if (process.env.VERCEL_ENV === "production") {
       });
 
     const root = await request("/");
-    assert.equal(root.status, 303, "Production entry must lead to the product login");
+    assert.equal(root.status, 303, "Vercel entry must lead to the product login");
     assert.equal(root.headers.get("location"), "/login");
     const login = await request("/login");
     assert.equal(login.status, 200);
     const loginHtml = await login.text();
     assert.match(loginHtml, /인증번호 받기/);
-    assert.match(loginHtml, /class="channel">Open Beta</);
+    if (production) assert.match(loginHtml, /class="channel">Open Beta</);
     const health = await (await request("/healthz")).json();
-    assert.equal(health.channel, "open-beta");
+    assert.equal(health.channel, production ? "open-beta" : "development");
     const wrongOrigin = await request("/api/auth/code", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "https://example.invalid" },
@@ -66,9 +68,13 @@ if (process.env.VERCEL_ENV === "production") {
     // An unknown session ID exercises the real pooler and the session table without writing data.
     const unknown = randomBytes(32).toString("base64url");
     const spaces = await request("/api/spaces", { headers: { cookie: `__Host-wjb_session=${unknown}` } });
-    assert.equal(spaces.status, 401, "Production must reach the database and reject an unknown session");
+    assert.equal(
+      spaces.status,
+      401,
+      `${environment} must reach its session store and reject an unknown session`,
+    );
     assert.deepEqual(await spaces.json(), { error: "SIGN_IN_REQUIRED" });
-    process.stdout.write("Production login, origin policy and session database verified.\n");
+    process.stdout.write(`${environment} login, origin policy and session database verified.\n`);
   } finally {
     server.close();
   }

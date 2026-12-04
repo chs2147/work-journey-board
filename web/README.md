@@ -168,9 +168,9 @@ Excel에서는 주간보고·원장·주간 요약 시트를, Markdown에서는 
 
 기존 Supabase DEV에는 마이그레이션 `20261127113752`가 적용되었습니다. 같은 프로젝트를 사용하면 마이그레이션 이력을 확인하고 전용 역할의 접속 정보 설정부터 진행합니다.
 
-1. 기존 데스크탑 DEV와 같은 프로젝트에서 백업과 적용 대상을 확인합니다. DB 소유자 권한으로 [W1 마이그레이션](supabase/migrations/20261127113752_wj_web_sessions.sql)을 적용합니다. `wj_web` 비공개 스키마와 제한된 로그인 역할 `wj_web_app`이 생성됩니다.
+1. 새 DB라면 DB 소유자 권한으로 [W1 마이그레이션](supabase/migrations/20261127113752_wj_web_sessions.sql)과 [공개 웹 역할 마이그레이션](supabase/migrations/20261128065604_wjb_web_live_role.sql)을 적용합니다. 기존 DB의 세션 스키마 분리는 [웹 세션 DB 분리](production.md#웹-세션-db-분리) 순서를 따릅니다.
 2. DEV DB 관리 연결에서 `psql`의 `\password wj_web_app`로 새 비밀번호를 설정합니다. Supabase Dashboard **Connect → Transaction pooler**의 호스트와 포트 `6543`을 사용하고, 사용자 이름은 `wj_web_app.<DEV 프로젝트 참조값>`으로 구성합니다. Database Settings의 SSL Configuration에서 해당 프로젝트의 CA 인증서를 내려받습니다.
-3. 역할로 접속해 `wj_web` 접근을 확인합니다. `anon`과 `authenticated`의 스키마 접근 및 웹 역할의 온라인 원장 직접 접근은 차단되어야 합니다. `cron.job`에서 `wj-web-expiration`이 등록됐는지 확인합니다.
+3. 역할로 접속해 Preview는 `wj_web_preview`, 공개 웹은 `wj_web`에 접근하는지 확인합니다. `anon`과 `authenticated`의 스키마 접근 및 웹 역할의 온라인 원장 직접 접근은 차단되어야 합니다. `cron.job`에서 `wj-web-expiration`이 등록됐는지 확인합니다.
 
 | 환경변수 | 설정 값 |
 | --- | --- |
@@ -246,7 +246,7 @@ DB 접속 URI와 세션 키는 Vercel Preview의 **Sensitive** 환경변수로 �
 
 GitHub Actions `ci.yml`의 `web-service` 작업이 푸시마다 아래 시험을 실행합니다. 폐기용 PostgreSQL 16 서비스만 사용하며 Supabase 개발·운영 서버와 비밀값은 쓰지 않습니다. DB는 UTF-8 인코딩, 셸은 `LANG=C.UTF-8`이어야 합니다. 로캘이 C이면 한글 태그 이름 검사와 한글 다운로드 파일 이름 시험이 실패합니다.
 
-로컬에서도 같은 순서로 실행합니다. `wj_kanban_test`에서는 마지막 시험 파일 `cabinet_management.sql`이 칸반 이동부터 Cabi.NET 링크 관리까지 9개 SQL 시험을 차례로 불러옵니다. 이 시험이 클러스터 공통 역할 `anon`·`authenticated`·`service_role`을 만들기 때문에 새 인스턴스에서 먼저 실행합니다. `w1_database.sql`은 `wj_web_test`에 최소 `auth.users`·테스트 계정 2개·웹 세션 마이그레이션을 준비하고 `wj_web_app`에 폐기용 비밀번호를 설정합니다. 인증과 게이트웨이는 가상 이메일·데이터로 시험합니다.
+로컬에서도 같은 순서로 실행합니다. `wj_kanban_test`에서는 마지막 시험 파일 `cabinet_management.sql`이 칸반 이동부터 Cabi.NET 링크 관리까지 9개 SQL 시험을 차례로 불러옵니다. 이 시험이 클러스터 공통 역할 `anon`·`authenticated`·`service_role`을 만들기 때문에 새 인스턴스에서 먼저 실행합니다. `w1_database.sql`은 `wj_web_test`에서 두 환경의 세션 마이그레이션과 접근 경계를 검사하고, 두 역할에 같은 폐기용 비밀번호를 설정합니다. 인증과 게이트웨이는 가상 이메일·데이터로 시험합니다.
 
 ```sh
 npm run build --prefix web
