@@ -176,7 +176,7 @@ const viewTitles = {
   kanban: "칸반 보드",
   important: "중요 업무",
   search: "통합 검색",
-  summary: "요약",
+  summary: "주간 요약",
   notes: "주간 메모",
   knowledge: "지식 카드",
   universe: "Universe",

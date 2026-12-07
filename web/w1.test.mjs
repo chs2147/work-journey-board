@@ -2523,7 +2523,7 @@ test(
     await recordPanel.getByRole("button", { name: "닫기", exact: true }).tap();
     await recordPanel.waitFor({ state: "hidden" });
     await other.getByRole("link", { name: "더 보기", exact: true }).tap();
-    await other.getByRole("link", { name: "주간 요약", exact: true }).tap();
+    await other.getByRole("link", { name: "요약", exact: true }).tap();
     await other.getByRole("heading", { level: 1, name: "주간 요약", exact: true }).waitFor();
     const summary = other.getByRole("article", { name: "주간 요약 본문" });
     await summary.getByText("모바일에서 바꾼 기록", { exact: true }).waitFor();

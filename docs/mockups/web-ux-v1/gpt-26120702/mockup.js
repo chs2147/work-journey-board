@@ -1,3 +1,4 @@
+/* global Blob, document, getSelection, localStorage, location, matchMedia, queueMicrotask, requestAnimationFrame, setTimeout, URL, window */
 import { WEB_ICONS } from "../../../../web/web-icons.mjs";
 
 const $ = (selector, root = document) => root.querySelector(selector);

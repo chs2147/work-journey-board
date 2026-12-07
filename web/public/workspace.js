@@ -2146,6 +2146,7 @@ function render() {
       if ((link.dataset.summaryTab === "progress") === progressTab) link.setAttribute("aria-current", "page");
     }
     if (progressTab) {
+      pick("journal-title").textContent = "업무별 진행경과";
       dateInput?.closest(".journal-period")?.setAttribute("hidden", "");
       for (const id of ["journal-copy", "journal-download"]) {
         const button = pick(id);
