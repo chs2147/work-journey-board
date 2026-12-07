@@ -1725,7 +1725,10 @@ test("record additions are scoped, atomic and replayed after a lost reply", asyn
     date: "2026-01-02",
     startSeq: 2,
     opId: randomUUID(),
-    entries: [" 첫 항목 ", "둘째 항목"].map((text) => ({ id: randomUUID(), text })),
+    entries: [
+      { id: randomUUID(), text: " 첫 항목 " },
+      { id: randomUUID(), text: "둘째 항목", depth: 1 },
+    ],
   };
   assert.equal((await request(prefix + "/entries", { payload, cookies: other })).status, 404);
   assert.equal(
@@ -1738,6 +1741,17 @@ test("record additions are scoped, atomic and replayed after a lost reply", asyn
       .status,
     400,
   );
+  for (const depths of [
+    [1, 0],
+    [0, 2],
+    [0, null],
+  ]) {
+    const entries = payload.entries.map((entry, index) => ({ ...entry, depth: depths[index] }));
+    assert.equal(
+      (await request(prefix + "/entries", { payload: { ...payload, entries }, cookies: owner })).status,
+      400,
+    );
+  }
   loseNextEntryReply();
   assert.equal((await request(prefix + "/entries", { payload, cookies: owner })).status, 503);
   const result = await (await request(prefix + "/entries", { payload, cookies: owner })).json();
@@ -1762,10 +1776,10 @@ test("record additions are scoped, atomic and replayed after a lost reply", asyn
   const pull = await (await request(prefix + "/changes?after=0", { cookies: owner })).json();
   const added = pull.records.filter(({ key }) => result.keys.includes(key));
   assert.deepEqual(
-    added.map(({ value }) => [value.text, value.seq]),
+    added.map(({ value }) => [value.text, value.seq, value.depth]),
     [
-      ["첫 항목", 2],
-      ["둘째 항목", 3],
+      ["첫 항목", 2, 0],
+      ["둘째 항목", 3, 1],
     ],
   );
   assert.ok(added.every(({ value, edit }) => value.category_id === "category-a" && typeof edit === "string"));
@@ -4513,10 +4527,13 @@ test(
     await page.getByRole("group", { name: "Universe 연결 지도" }).waitFor();
     await page.getByRole("button", { name: "포커스", exact: true }).tap();
     await page.getByRole("button", { name: "3D", exact: true }).tap();
-    await page
-      .locator('.universe-map-view[data-dimension="3d"]')
-      .or(page.getByText(/3D를 열 수 없어 2D/))
-      .waitFor();
+    const threeDMap = page.locator('.universe-map-view[data-dimension="3d"]');
+    await threeDMap.or(page.getByText(/3D를 열 수 없어 2D/)).waitFor();
+    if (await threeDMap.isVisible()) {
+      await page.getByLabel("자동 회전 스타일").selectOption("orbit");
+      await page.getByRole("button", { name: "자동 회전", exact: true }).tap();
+      await page.getByRole("button", { name: "회전 중지", exact: true }).tap();
+    }
     await page.getByRole("button", { name: "2D", exact: true }).tap();
     assert.equal(await page.getByRole("button", { name: "자동 회전", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "목록", exact: true }).tap();
