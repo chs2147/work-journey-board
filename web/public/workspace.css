@@ -2113,7 +2113,7 @@
 
 @media (max-width: 599px) {
   html:has(.journal) {
-    scroll-padding-block-end: calc(64px + env(safe-area-inset-bottom));
+    scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom));
   }
 
   .account-usage li {
@@ -2122,7 +2122,10 @@
 
   .journal {
     display: block;
-    padding-bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+
+  .journal-body {
+    padding-block-end: calc(68px + env(safe-area-inset-bottom));
   }
 
   .journal-header {
