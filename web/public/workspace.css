@@ -3799,3 +3799,369 @@ body.web-login {
   outline: 1px solid var(--node-color);
   outline-offset: 2px;
 }
+
+/* Web application navigation and account management */
+.journal-nav {
+  position: relative;
+}
+.journal-nav a span {
+  white-space: nowrap;
+}
+@media (width < 600px) {
+  .journal-nav {
+    position: fixed;
+  }
+}
+.web-rail-resize {
+  position: absolute;
+  z-index: 2;
+  inset: 0 -6px 0 auto;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.web-rail-resize::after {
+  content: "";
+  position: absolute;
+  inset: min(23vh, 220px) 4px auto;
+  height: 28px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.web-rail-resize:is(:hover, :focus-visible)::after {
+  background: var(--accent);
+}
+.journal .journal-tool-link.new-workspace-action {
+  color: var(--primary-fg);
+  background: var(--primary-bg);
+  border-color: var(--primary-line);
+  white-space: nowrap;
+}
+.journal .journal-tool-link.new-workspace-action:hover {
+  background: var(--web-primary-hover);
+}
+.journal .nav-admin {
+  color: #494575;
+  background: #eeedf8;
+}
+:root[data-theme="dark"] .journal .nav-admin {
+  color: #ded9ff;
+  background: #352f4f;
+}
+.admin-input,
+.add-work-tag-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.admin-input input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.admin-limit-fields,
+.admin-accounts {
+  display: grid;
+  gap: var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+.admin-limit-fields label,
+#admin-fields > label {
+  display: grid;
+  gap: var(--sp-1);
+}
+.admin-account {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto;
+  align-items: start;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.admin-account details {
+  grid-column: 1 / -1;
+}
+.admin-account summary {
+  cursor: pointer;
+}
+.admin-action-icon {
+  margin-inline-end: 0.35em;
+}
+@media (width < 650px) {
+  .admin-account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The same date button bounds the selected strip on the daily and weekly boards. */
+.journal :is(.week-grid thead th:not(:first-child), .week-days) .week-day {
+  width: 100%;
+  min-block-size: 66px;
+  border-radius: 0;
+  padding-block: 4px 7px;
+}
+.journal .week-grid thead th:not(:first-child) {
+  padding: 0;
+}
+.journal .week-grid thead th:not(:first-child) .week-day {
+  display: grid;
+}
+.journal .week-day[aria-pressed="true"]::after {
+  margin: 0;
+}
+.journal-cabinet .material-row {
+  padding: 12px 16px;
+  gap: 5px;
+}
+
+/* Keep the two column headers shared across a batch of records. */
+.quick-entry-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-sub);
+  font-weight: var(--fw-bold);
+}
+.quick-entry-columns span {
+  padding: var(--sp-2) var(--sp-3);
+}
+.quick-entry-columns span + span {
+  border-inline-start: 1px solid var(--line-strong);
+}
+.quick-entry-groups {
+  gap: 0;
+}
+.quick-entry-group {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  border-radius: 0;
+  border-color: var(--line-strong);
+  border-top: 0;
+}
+.quick-entry-group > label {
+  grid-area: 1 / 1;
+}
+.quick-entry-group [data-add-child] {
+  grid-column: 2;
+}
+.quick-entry-group [data-remove-parent] {
+  grid-column: 1;
+  grid-row: 2;
+}
+.quick-entry-group textarea {
+  field-sizing: content;
+  min-block-size: 3em;
+  overflow-wrap: anywhere;
+}
+.quick-entry-children {
+  grid-area: 1 / 2;
+  margin-inline-start: 0;
+}
+@media (width < 600px) {
+  .quick-entry-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quick-entry-group > label,
+  .quick-entry-children,
+  .quick-entry-group [data-add-child],
+  .quick-entry-group [data-remove-parent] {
+    grid-area: auto;
+  }
+  .quick-entry-children {
+    margin-inline-start: var(--sp-3);
+  }
+  .quick-entry-columns {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .journal-more-groups {
+    gap: var(--sp-4);
+  }
+  .journal-more-group {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    padding: var(--sp-4);
+    background: var(--surface-card);
+  }
+  .journal .journal-more-list {
+    border-color: transparent;
+  }
+  .journal-more-group:last-child {
+    grid-column: 1 / -1;
+  }
+  .journal .journal-more-group:last-child .journal-more-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .journal .journal-more-group:last-child .journal-more-list li a {
+    border-top: 0;
+  }
+}
+
+.summary-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) 0;
+}
+.summary-tabs a[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+.progress-summary {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: var(--web-read-width);
+  padding: var(--sp-4);
+}
+.progress-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+  gap: var(--sp-3);
+}
+.progress-filters label {
+  display: grid;
+  gap: var(--sp-1);
+}
+.progress-results {
+  display: grid;
+  gap: var(--sp-3);
+}
+.progress-results section {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-3) var(--sp-4);
+  overflow-wrap: anywhere;
+}
+.progress-results details {
+  margin-block: var(--sp-2);
+}
+.progress-results .progress-child {
+  margin-inline-start: var(--sp-4);
+}
+
+.journal .record-dialog.cabi-note-dialog:modal {
+  width: min(920px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(90dvh, 900px);
+  overflow: visible;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  background: var(--surface-card);
+  border: 1px solid var(--line-strong);
+}
+.cabi-note-scroll {
+  grid-row: 3;
+  overflow: auto;
+}
+.cabi-note-dialog[data-touch] .cabi-note-scroll {
+  grid-row: 2;
+}
+.cabi-note-scroll > article {
+  max-width: 710px;
+  min-height: 420px;
+  margin-inline: auto;
+  padding: clamp(18px, 4.4vw, 46px);
+}
+.cabi-note-scroll .status:empty {
+  display: none;
+}
+.journal #cabi-note-title {
+  margin: 0 0 var(--sp-5);
+  font-size: clamp(26px, 5vw, 39px);
+  line-height: 1.2;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cabi-note-block {
+  margin: 0 0 var(--sp-3);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+h3.cabi-note-block {
+  margin-block-start: var(--sp-5);
+}
+.cabi-note-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: baseline;
+}
+.cabi-note-item label {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+}
+.cabi-note-item input[type="checkbox"] {
+  accent-color: var(--primary-bg);
+}
+.cabi-note-item:has(:checked) p {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+.cabi-note-retained {
+  padding-inline-start: var(--sp-3);
+  border-inline-start: 2px solid var(--line);
+  color: var(--text-2);
+}
+.cabi-note-dialog [contenteditable="plaintext-only"] {
+  min-height: 1.5em;
+  cursor: text;
+}
+.cabi-note-dialog [contenteditable="plaintext-only"]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-2);
+  pointer-events: none;
+}
+.cabi-note-tools {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-card);
+}
+.cabi-note-tools button {
+  min-height: 44px;
+}
+.cabi-note-choices {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: clamp(6px, var(--cabi-tool-anchor, 6px), calc(100% - 164px));
+  display: grid;
+  padding: 4px;
+  min-width: 150px;
+  max-height: 44vh;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.journal .record-dialog.cabi-note-dialog[data-touch]:modal {
+  width: 100vw;
+  height: calc(100dvh - var(--cabi-keyboard-height, 0px));
+  max-height: none;
+  inset: 0 0 auto;
+  margin: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 0;
+  border-radius: 0;
+}
+.cabi-note-dialog[data-touch] .cabi-note-tools {
+  grid-row: 3;
+  border-block: 1px solid var(--line) 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.cabi-note-dialog[data-touch] .cabi-note-choices {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.cabi-note-dialog[data-touch] #cabi-note-finish {
+  margin-inline-start: auto;
+}

@@ -3,6 +3,25 @@ import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
 import { workspaceLook } from "./.vercel/generated/workspace-look.mjs";
 
 const gateway = "/functions/v1/wjb-gateway/v2";
+const metrics = ["images", "spaces", "records"];
+const count = (value) => Number.isSafeInteger(value) && value >= 0;
+function accountUsage(data) {
+  if (
+    !metrics.every(
+      (key) => count(data?.used?.[key]) && (data?.limits?.[key] === null || count(data?.limits?.[key])),
+    ) ||
+    typeof data?.suspended !== "boolean"
+  )
+    throw new WebError("UNAVAILABLE", 503);
+  return {
+    used: Object.fromEntries(metrics.map((key) => [key, data.used[key]])),
+    limits: Object.fromEntries(metrics.map((key) => [key, data.limits[key]])),
+    suspended: data.suspended,
+    admin: data.admin === true,
+    unlimited: data.unlimited === true,
+    canDeleteAccount: data.admin === false,
+  };
+}
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 export class WebError extends Error {
@@ -92,7 +111,7 @@ export function createDevUpstream({
       params.categoryLifecycle ||
       params.entryStructure ||
       params.entryBulkState ||
-      ["weekly_summary", "app_meta", "category", "entry_item", "day_mark"].includes(
+      ["weekly_summary", "app_meta", "category", "entry_item", "day_mark", "cabi_note"].includes(
         params.changes?.[0]?.table,
       )
     ) {
@@ -103,6 +122,20 @@ export function createDevUpstream({
     if (result.value?.error === "SYNC_TAG_NAME_EXISTS") throw new WebError("TAG_NAME_EXISTS", 409);
     if (result.status === 409) throw new WebError("SPACE_CHANGED", 409);
     return gatewayValue(result);
+  }
+  async function adminCall(session, action, params) {
+    const response = await request(gateway + "/account/" + action, {
+      access: session.access,
+      body: { deviceId: session.deviceId, params },
+      timeoutMs: 25000,
+    });
+    const code = response.value?.error;
+    if (code === "ACCOUNT_NOT_ADMIN") throw new WebError("ADMIN_REQUIRED", 403);
+    if (code === "ACCOUNT_ADMIN_FIXED") throw new WebError("ACCOUNT_DELETE_FORBIDDEN", 403);
+    if (code === "ACCOUNT_INVALID_REQUEST" || code === "INVALID_RPC")
+      throw new WebError("INVALID_REQUEST", 400);
+    if (code === "ACCOUNT_NOT_FOUND") throw new WebError("ACCOUNT_NOT_FOUND", 404);
+    return gatewayValue(response);
   }
   async function lifecycle({ access, deviceId }, action, params) {
     const result = await request(`${gateway}/lifecycle/${action}`, {
@@ -195,22 +228,43 @@ export function createDevUpstream({
         .map((space) => ({ id: space.workspaceId, ...workspaceLook(space.workspace) }));
     },
     async accountUsage(session) {
-      const data = await workspaceCall(session, "/account/usage", {});
-      const count = (value) => Number.isSafeInteger(value) && value >= 0;
-      const metrics = ["images", "spaces", "records"];
-      if (
-        !metrics.every(
-          (key) => count(data.used?.[key]) && (data.limits?.[key] === null || count(data.limits?.[key])),
-        ) ||
-        typeof data.suspended !== "boolean"
-      )
-        throw new WebError("UNAVAILABLE", 503);
-      return {
-        used: Object.fromEntries(metrics.map((key) => [key, data.used[key]])),
-        limits: Object.fromEntries(metrics.map((key) => [key, data.limits[key]])),
-        suspended: data.suspended,
-        canDeleteAccount: data.admin === false,
-      };
+      return accountUsage(await workspaceCall(session, "/account/usage", {}));
+    },
+    async adminOverview(session) {
+      const usage = await workspaceCall(session, "/account/usage", {});
+      if (usage.admin !== true) throw new WebError("ADMIN_REQUIRED", 403);
+      const project = {};
+      for (const key of ["images", "imagesLimit", "db", "dbLimit"]) {
+        if (!count(usage.project?.[key])) throw new WebError("UNAVAILABLE", 503);
+        project[key] = usage.project[key];
+      }
+      const data = await adminCall(session, "admin_list", {});
+      if (!Array.isArray(data.accounts)) throw new WebError("UNAVAILABLE", 503);
+      const accounts = data.accounts.map((account) => {
+        if (!uuid.test(account?.userId) || (account.email !== null && typeof account.email !== "string"))
+          throw new WebError("UNAVAILABLE", 503);
+        return {
+          ...accountUsage(account),
+          userId: account.userId,
+          email: account.email,
+          custom: account.custom === true,
+        };
+      });
+      return { project, accounts };
+    },
+    async adminRegister(session, email) {
+      const result = await adminCall(session, "admin_invite", { email });
+      if (result.invited !== true) throw new WebError("UNAVAILABLE", 503);
+      return { registered: true, created: result.created === true };
+    },
+    async adminSet(session, payload) {
+      await adminCall(session, "admin_set", payload);
+      return { saved: true };
+    },
+    async adminDelete(session, userId) {
+      const result = await lifecycle(session, "delete_account", { userId });
+      if (result.userId !== userId || result.state !== "purging") throw new WebError("UNAVAILABLE", 503);
+      return { removed: true };
     },
     async deleteSpace(session, workspaceId) {
       const result = await lifecycle(session, "delete_space", { workspaceId });
@@ -223,10 +277,10 @@ export function createDevUpstream({
         throw new WebError("UNAVAILABLE", 503);
     },
     header: (session, workspaceId) => workspaceCall(session, "/read/header", { workspaceId }),
-    records: (session, workspaceId, manifestHash, after) =>
-      workspaceCall(session, "/read/records", { workspaceId, manifestHash, after, limit: 500 }),
-    pull: (session, workspaceId, after) =>
-      workspaceCall(session, "/sync/pull", { workspaceId, after, limit: 500 }),
+    records: (session, workspaceId, manifestHash, after, limit = 500) =>
+      workspaceCall(session, "/read/records", { workspaceId, manifestHash, after, limit }),
+    pull: (session, workspaceId, after, limit = 500) =>
+      workspaceCall(session, "/sync/pull", { workspaceId, after, limit }),
     async readAsset(session, workspaceId, objectId, signal) {
       const response = await fetch(
         new URL(`${gateway}/workspaces/${workspaceId}/assets/${objectId}/content`, origin),

@@ -13,6 +13,7 @@ import { pageFor } from "./pages.mjs";
 import { createWorkspaceAccess, workspaceIdPattern, workspaceViews } from "./workspace.mjs";
 import { workspaceSprite } from "./.vercel/generated/workspace-look.mjs";
 import { createSpace } from "./create-space.mjs";
+import { checkAccountParams } from "./.vercel/generated/account-validation.mjs";
 
 const { version: appVersion } = JSON.parse(
   readFileSync(new URL("./.vercel/generated/release.json", import.meta.url), "utf8"),
@@ -35,7 +36,12 @@ const assets = new Map(
     ["/assets/theme-early.js", ["text/javascript; charset=utf-8", "./.vercel/generated/theme-early.js"]],
     ["/assets/web-preferences.js", ["text/javascript; charset=utf-8", "./public/web-preferences.js"]],
     ["/assets/web-settings.js", ["text/javascript; charset=utf-8", "./public/web-settings.js"]],
+    ["/assets/admin-settings.js", ["text/javascript; charset=utf-8", "./public/admin-settings.js"]],
+    ["/assets/rail-width.js", ["text/javascript; charset=utf-8", "./public/rail-width.js"]],
+    ["/assets/cabi-note-editor.js", ["text/javascript; charset=utf-8", "./public/cabi-note-editor.js"]],
+    ["/assets/progress-summary.js", ["text/javascript; charset=utf-8", "./public/progress-summary.js"]],
     ["/assets/app.js", ["text/javascript; charset=utf-8", "./public/app.js"]],
+    ["/assets/add-work.js", ["text/javascript; charset=utf-8", "./public/add-work.js"]],
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
     ["/assets/universe.js", ["text/javascript; charset=utf-8", "./public/universe.js"]],
@@ -204,7 +210,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|cabi-note|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -452,8 +458,27 @@ export function createWebHandler({
           }));
           return json(res, 200, result);
         }
+        if (path === "/api/admin") {
+          const result = await withSession(key, (session) => upstream.adminOverview(session));
+          return json(res, 200, result);
+        }
+        if (path === "/settings/admin") {
+          try {
+            const usage = await withSession(key, (session) => upstream.accountUsage(session));
+            if (usage.admin !== true) return redirect(res, "/settings/account");
+          } catch (error) {
+            if (error instanceof WebError && error.status === 401) return redirect(res, "/login");
+            throw error;
+          }
+        }
         const image = path.match(noteImageApi);
         if (image) return await sendNoteImage(res, key, image[1], image[2]);
+        if (space?.[2] === "cabi-note") {
+          const result = await withSession(key, (session) =>
+            workspaces.readCabiNote(session, space[1], searchParams.get("note")),
+          );
+          return json(res, 200, result);
+        }
         if (space && ["header", "records", "changes"].includes(space[2])) {
           const [, id, type] = space;
           const result = await withSession(key, (session) =>
@@ -472,7 +497,12 @@ export function createWebHandler({
           path.startsWith("/app/") ||
           path === "/settings" ||
           path.startsWith("/settings/");
-        const protectedEntry = ["/settings/account", "/settings/web", "/spaces/new"].includes(path);
+        const protectedEntry = [
+          "/settings/account",
+          "/settings/admin",
+          "/settings/web",
+          "/spaces/new",
+        ].includes(path);
         if (path === "/" || path === "/spaces" || path === "/login" || webPage || protectedEntry) {
           const active = activeSession(key && (await store.getSession(key)));
           if (path === "/" || (webPage && !view && !protectedEntry))
@@ -497,6 +527,8 @@ export function createWebHandler({
           throw new WebError("ORIGIN_REQUIRED", 403);
         const write = {
           entries: workspaces.createEntries,
+          "category-create": (session, id, payload) =>
+            workspaces.createEntries(session, id, { ...payload, entries: [], startSeq: 1 }, true),
           category: workspaces.saveCategory,
           "category-order": workspaces.reorderCategories,
           "category-lifecycle": workspaces.changeCategoryLifecycle,
@@ -509,6 +541,7 @@ export function createWebHandler({
           move: workspaces.moveCard,
           "kanban-manage": workspaces.manageKanban,
           "cabinet-manage": workspaces.manageCabinet,
+          "cabi-note": workspaces.saveCabiNote,
           "day-mark": workspaces.saveDayMark,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
@@ -517,10 +550,12 @@ export function createWebHandler({
         if (space && Object.hasOwn(write, space[2])) {
           const limit = {
             entries: 300000,
+            "category-create": 300000,
             category: 300000,
             "entry-bulk-state": 40000,
             "kanban-manage": 15000,
             "cabinet-manage": 40000,
+            "cabi-note": 300000,
             summary: 250000,
             appearance: 400000,
             delete: jsonLimit,
@@ -534,6 +569,30 @@ export function createWebHandler({
           const payload = await readJson(request, 4096);
           const result = await withSession(key, (session) => createSpace(upstream, session, payload, now));
           return json(res, 201, result);
+        }
+        if (["/api/admin/register", "/api/admin/update", "/api/admin/delete"].includes(path)) {
+          const payload = await readJson(request);
+          const result = await withSession(key, async (session) => {
+            if (path === "/api/admin/register") {
+              if (!checkAccountParams("admin_invite", payload)) throw new WebError("INVALID_EMAIL", 400);
+              return upstream.adminRegister(session, payload.email);
+            }
+            if (path === "/api/admin/update") {
+              if (!checkAccountParams("admin_set", payload)) throw new WebError("INVALID_REQUEST", 400);
+              return upstream.adminSet(session, payload);
+            }
+            const { userId, confirmation, ...rest } = payload;
+            if (!checkAccountParams("admin_set", { userId }) || Object.keys(rest).length)
+              throw new WebError("INVALID_REQUEST", 400);
+            const { accounts } = await upstream.adminOverview(session);
+            const account = accounts.find((item) => item.userId === userId);
+            if (!account) throw new WebError("ACCOUNT_NOT_FOUND", 404);
+            if (account.admin || account.userId === session.accountId)
+              throw new WebError("ACCOUNT_DELETE_FORBIDDEN", 403);
+            confirmDeletion({ confirmation }, account.email ?? account.userId);
+            return upstream.adminDelete(session, userId);
+          });
+          return json(res, 200, result);
         }
         if (path === "/api/account/delete") return await deleteAccount(request, res, key);
         if (path === "/api/auth/code" || path === "/api/auth/verify") {

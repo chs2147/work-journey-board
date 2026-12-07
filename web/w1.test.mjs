@@ -150,7 +150,15 @@ const libraryRows = [
       id: "cabi-doc",
       category_id: "category-a",
       title: "운영 업무노트",
-      content: JSON.stringify(pmDoc("업무노트 본문")),
+      content: JSON.stringify({
+        ...pmDoc("업무노트 본문"),
+        content: [
+          ...pmDoc("업무노트 본문").content,
+          { type: "image", attrs: { asset: "fixture-cabi-asset", alt: "보존할 이미지" } },
+        ],
+      }),
+      revision: 1,
+      format_version: 1,
       plain_text: "",
       updated_at: "2026-11-28T00:00:00.000Z",
       delete_locked: 1,
@@ -414,9 +422,20 @@ async function fixture(
             used: { images: user.email === email ? 8 * 1024 : 0, spaces: 2, records: 640 },
             limits: { images: 10 * 1024, spaces: 2, records: null },
             admin: accountAdmin && user.email === email,
-            project: { images: 999, db: 999 },
+            project: { images: 999, imagesLimit: 10000, db: 999, dbLimit: 10000 },
             suspended: user.email === secondEmail,
           });
+        case "/functions/v1/wjb-gateway/v2/account/admin_list":
+          assert.equal(body.deviceId, deviceByAccount.get(user.id));
+          if (!accountAdmin || user.email !== email)
+            return Response.json({ error: "ACCOUNT_NOT_ADMIN" }, { status: 403 });
+          return Response.json({ accounts: [] });
+        case "/functions/v1/wjb-gateway/v2/account/admin_invite":
+          assert.equal(body.deviceId, deviceByAccount.get(user.id));
+          if (!accountAdmin || user.email !== email)
+            return Response.json({ error: "ACCOUNT_NOT_ADMIN" }, { status: 403 });
+          assert.equal(body.params.email, "fixture-invited@example.test");
+          return Response.json({ invited: true, created: true });
         case "/functions/v1/wjb-gateway/v2/lifecycle/delete_space": {
           assert.equal(body.deviceId, deviceByAccount.get(user.id));
           const { workspaceId } = body.params;
@@ -516,6 +535,11 @@ async function fixture(
             });
           if (url.pathname.endsWith("/records")) {
             assert.equal(body.params.manifestHash, manifest);
+            if (body.params.limit === 1 && body.params.after[0] === "cabi_note")
+              return Response.json({
+                records: libraryRows.filter(({ key }) => key === documentKey),
+                more: false,
+              });
             if (body.params.after) {
               assert.deepEqual(body.params.after, ["entry_item", itemKey]);
               return Response.json({
@@ -1151,6 +1175,15 @@ async function fixture(
             operations.set(opId, { changes, receipt });
             return Response.json(receipt);
           }
+          if (changes[0].table === "cabi_note") {
+            const { key, baseRev, value } = changes[0];
+            assert.equal(key, documentKey);
+            const rev = entryWrites.get(key)?.rev ?? 0;
+            if (rev !== baseRev) return Response.json({ applied: false });
+            const saved = { table: "cabi_note", key, value, rev: rev + 1, seq: String(++seq) };
+            entryWrites.set(key, saved);
+            return Response.json({ applied: true, records: [saved] });
+          }
           const summaryChange = changes[0];
           if (summaryChange.table === "weekly_summary") {
             const { key, value, baseRev } = summaryChange;
@@ -1599,6 +1632,30 @@ test("library views project authorized text and links without folder paths or do
   assert.equal(cabinet.records.find(({ key }) => key === folderKey).value.url, null);
   assert.equal(cabinet.records.find(({ key }) => key === linkKey).value.url, null);
   assert.equal(cabinet.records.find(({ key }) => key === documentKey).value.text, "업무노트 본문");
+  const editable = cabinet.records.find(({ key }) => key === documentKey).note;
+  const notePath = `/api/spaces/${spaceId}/cabi-note`;
+  assert.equal((await request(notePath + "?note=" + editable, { cookies: other })).status, 400);
+  const document = await (await request(notePath + "?note=" + editable, { cookies: owner })).json();
+  assert.equal(document.blocks[1].editable, false);
+  const edit = {
+    note: editable,
+    opId: randomUUID(),
+    title: "웹에서 수정한 업무노트",
+    editedAt: new Date().toISOString(),
+    blocks: [{ index: 0, type: "paragraph", text: "웹 본문" }, { index: 1 }],
+  };
+  const save = await request(notePath, { cookies: owner, payload: edit });
+  assert.equal(save.status, 200);
+  const latest = (
+    await (await request(`/api/spaces/${spaceId}/changes?view=cabinet&after=0`, { cookies: owner })).json()
+  ).records.find(({ key }) => key === documentKey);
+  const current = await (await request(notePath + "?note=" + latest.note, { cookies: owner })).json();
+  assert.equal(current.title, edit.title);
+  assert.match(current.blocks[1].text, /보존할 이미지/);
+  assert.equal(
+    (await request(notePath, { cookies: owner, payload: { ...edit, opId: randomUUID() } })).status,
+    409,
+  );
   assert.doesNotMatch(JSON.stringify(cabinet), /fixture-private|delete_locked|javascript:|plain_text/);
   assert.equal(
     cabinet.records.some(({ edit }) => edit),
@@ -1629,6 +1686,17 @@ test("account settings only expose the signed-in account's usage and limits", as
   };
   const owner = await login(email);
   const other = await login(secondEmail);
+  assert.equal((await request("/api/admin")).status, 401);
+  assert.equal((await request("/api/admin", { cookies: other })).status, 403);
+  assert.equal(
+    (await request("/settings/admin", { cookies: other })).headers.get("location"),
+    "/settings/account",
+  );
+  const admin = await (await request("/api/admin", { cookies: owner })).json();
+  assert.equal(admin.project.dbLimit, 10000);
+  const registration = { email: "fixture-invited@example.test" };
+  assert.equal((await request("/api/admin/register", { cookies: other, payload: registration })).status, 403);
+  assert.equal((await request("/api/admin/register", { cookies: owner, payload: registration })).status, 200);
   const ownerUsage = await request("/api/account", { cookies: owner });
   assert.equal(ownerUsage.headers.get("cache-control"), "no-store");
   assert.deepEqual(await ownerUsage.json(), {
@@ -1637,6 +1705,8 @@ test("account settings only expose the signed-in account's usage and limits", as
       used: { images: 8192, spaces: 2, records: 640 },
       limits: { images: 10240, spaces: 2, records: null },
       suspended: false,
+      admin: true,
+      unlimited: false,
       canDeleteAccount: false,
     },
   });
@@ -1773,7 +1843,37 @@ test("record additions are scoped, atomic and replayed after a lost reply", asyn
     entries: [{ id: randomUUID(), text: "새 업무 첫 기록" }],
   };
   assert.equal((await request(prefix + "/entries", { payload: fresh, cookies: owner })).status, 200);
+  const categoryId = randomUUID();
+  const tagId = randomUUID();
+  const categoryOnly = {
+    date: fresh.date,
+    editedAt,
+    opId: categoryId,
+    category: {
+      name: "기록 없이 만든 업무",
+      color: "c4",
+      order: 3,
+      newTags: [{ id: tagId, name: "새 태그", order: 1 }],
+    },
+  };
+  assert.equal(
+    (await request(prefix + "/category-create", { payload: categoryOnly, cookies: other })).status,
+    404,
+  );
+  assert.deepEqual(
+    await (await request(prefix + "/category-create", { payload: categoryOnly, cookies: owner })).json(),
+    { categoryId },
+  );
   const pull = await (await request(prefix + "/changes?after=0", { cookies: owner })).json();
+  assert.ok(
+    pull.records.some(
+      ({ table, value }) =>
+        table === "category_tag" && value.category_id === categoryId && value.tag_id === tagId,
+    ),
+  );
+  assert.ok(
+    !pull.records.some(({ table, value }) => table === "entry_item" && value.category_id === categoryId),
+  );
   const added = pull.records.filter(({ key }) => result.keys.includes(key));
   assert.deepEqual(
     added.map(({ value }) => [value.text, value.seq, value.depth]),
@@ -2129,7 +2229,7 @@ test(
       assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
     }
     await other.setViewportSize({ width: 390, height: 844 });
-    await other.getByRole("link", { name: "워크스페이스 목록", exact: true }).tap();
+    await other.getByRole("link", { name: "워크스페이스 관리", exact: true }).tap();
     await other.getByRole("link", { name: "검증 일지", exact: true }).tap();
     await other.getByText("데스크탑 최신 기록").waitFor();
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 390);
@@ -2582,6 +2682,17 @@ test(
     const material = other.getByRole("dialog", { name: "자료 상세" });
     await material.getByText("업무노트 본문", { exact: true }).waitFor();
     assert.equal(await material.evaluate((panel) => panel.matches(":modal")), true);
+    await material.getByRole("button", { name: "업무노트 열기", exact: true }).tap();
+    const noteEditor = other.getByRole("dialog", { name: "업무노트", exact: true });
+    await noteEditor.getByRole("button", { name: "편집", exact: true }).tap();
+    await noteEditor.getByRole("textbox", { name: "문단 1" }).fill("휴대폰 노트 작성");
+    const noteTools = noteEditor.getByRole("group", { name: "업무노트 편집 도구" });
+    await noteTools.getByRole("button", { name: "추가", exact: true }).waitFor();
+    assert.equal(await noteTools.getByRole("button", { name: /블록 작업/ }).count(), 0);
+    other.once("dialog", (confirmation) => confirmation.accept());
+    await noteEditor.getByRole("button", { name: "취소", exact: true }).tap();
+    await noteEditor.getByText("업무노트 본문", { exact: true }).waitFor();
+    await noteEditor.getByRole("button", { name: "Cabi.NET", exact: true }).tap();
     await material.getByRole("button", { name: "닫기", exact: true }).tap();
     await material.waitFor({ state: "hidden" });
     assert.equal(await materialSearch.inputValue(), "업무노트 본문");
@@ -2657,7 +2768,7 @@ test(
     await other.reload();
     await other.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
     assert.match(await other.locator("#space-list li").first().textContent(), /빈 검증 공간/);
-    await other.getByRole("link", { name: "검증 일지 워크스페이스 설정", exact: true }).tap();
+    await other.getByRole("link", { name: "검증 일지 워크스페이스 관리", exact: true }).tap();
     await other.getByRole("heading", { name: "워크스페이스 외형", exact: true }).waitFor();
     for (const width of [320, 390, 768, 1280]) {
       await other.setViewportSize({ width, height: 844 });
@@ -2807,7 +2918,7 @@ test(
     await dialog.locator('label.web-chip:has(input[value="c7"])').tap();
     await textbox.fill("모바일 첫 항목");
     await dialog.getByRole("button", { name: "세부 항목 추가", exact: true }).tap();
-    await dialog.getByLabel("세부 항목", { exact: true }).fill("모바일 세부 항목");
+    await dialog.getByLabel("세부 항목 1", { exact: true }).fill("모바일 세부 항목");
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
     await dialog.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
@@ -2900,7 +3011,7 @@ test(
     assert.equal(await back.count(), 0);
     await page.goto(`${origin}/app/${spaceId}/more`);
     assert.equal(await back.count(), 0);
-    await page.getByRole("link", { name: "주간 요약", exact: true }).tap();
+    await page.getByRole("link", { name: "요약", exact: true }).tap();
     await page.waitForURL("**/summary**");
     await page.getByRole("link", { name: "주간 메모", exact: true }).tap();
     await page.waitForURL("**/notes**");
@@ -3302,7 +3413,7 @@ test(
     await page.setViewportSize({ width: 320, height: 844 });
     const shortcut = page
       .locator(".journal-header")
-      .getByRole("link", { name: "워크스페이스 설정", exact: true });
+      .getByRole("link", { name: "워크스페이스 관리", exact: true });
     await shortcut.waitFor();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
     await shortcut.tap();
@@ -3361,7 +3472,7 @@ test(
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
-    await page.locator(".journal-header").getByRole("link", { name: "워크스페이스 설정", exact: true }).tap();
+    await page.locator(".journal-header").getByRole("link", { name: "워크스페이스 관리", exact: true }).tap();
     await page.getByRole("link", { name: "업무 관리", exact: true }).tap();
     await page.waitForURL("**/settings#category-lifecycle");
     const panel = page.getByRole("region", { name: "업무 관리", exact: true });
@@ -4682,7 +4793,7 @@ test(
     const dark = await page.locator("main").evaluate((el) => getComputedStyle(el).backgroundColor);
     assert.equal(dark, "rgb(35, 35, 34)");
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
-    await page.getByRole("link", { name: "워크스페이스 목록", exact: true }).tap();
+    await page.getByRole("link", { name: "워크스페이스 관리", exact: true }).tap();
     const space = page.getByRole("link", { name: "검증 일지", exact: true });
     assert.equal(await space.getAttribute("href"), `/app/${spaceId}/kanban`);
     await space.tap();

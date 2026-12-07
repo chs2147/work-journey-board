@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko" data-theme="signature">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Work Journey Board · 웹 개선 시안</title>
+    <link rel="stylesheet" href="../../../../web/public/desktop-tokens.css" />
+    <link rel="stylesheet" href="../../../../web/public/web-design.css" />
+    <link rel="stylesheet" href="mockup.css" />
+    <script src="mockup.js" type="module"></script>
+  </head>
+  <body>
+    <header class="review">
+      <a class="brand" href="#day">
+        <img src="../../../../src/shared/brand/icon-small.svg" width="31" height="31" alt="" />
+        <img src="../../../../src/shared/brand/wordmark.svg" width="155" height="24" alt="Work Journey Board" />
+      </a>
+      <span>웹 개선 시안 · 가상 데이터</span>
+      <label>시안 계정
+        <select id="role-mode">
+          <option value="admin">관리자</option>
+          <option value="member">일반 사용자</option>
+        </select>
+      </label>
+    </header>
+    <div class="frame">
+      <aside class="rail">
+        <a class="space-switch" href="#spaces"><i data-icon="briefcase"></i><span>제품 운영</span><i data-icon="down"></i></a>
+        <nav class="side-links" aria-label="업무 메뉴">
+          <a href="#day"><i data-icon="day"></i><span>오늘</span></a>
+          <a href="#week"><i data-icon="week"></i><span>주간</span></a>
+          <button data-dialog="note-info-dialog"><i data-icon="section"></i><span>칸반</span></button>
+          <a class="secondary-link" href="#summary"><i data-icon="summary"></i><span>요약</span></a>
+          <a class="secondary-link" href="#cabinet"><i data-icon="folder"></i><span>Cabi.NET</span></a>
+          <a href="#more"><i data-icon="more"></i><span>더 보기</span></a>
+        </nav>
+        <nav class="side-settings" aria-label="설정">
+          <a href="#manage"><i data-icon="settings"></i><span>워크스페이스 관리</span></a>
+          <a href="#admin" data-admin><i data-icon="shield"></i><span>관리</span></a>
+        </nav>
+        <div class="rail-handle" role="separator" aria-label="왼쪽 메뉴 너비 조절" aria-orientation="vertical" aria-valuemin="196" aria-valuemax="320" aria-valuenow="224" aria-controls="scenes" tabindex="0"></div>
+      </aside>
+      <main id="scenes">
+        <section id="board" class="scene">
+          <header class="scene-head">
+            <div><p class="context">제품 운영</p><h1 id="board-title">오늘</h1></div>
+            <div class="actions">
+              <button data-dialog="work-dialog"><i data-icon="plus"></i>업무 추가</button>
+              <button class="primary" data-dialog="entry-dialog"><i data-icon="edit"></i>기록 추가</button>
+            </div>
+          </header>
+          <div class="date-card panel">
+            <div class="date-tools">
+              <button type="button" id="prev-week" class="sole" aria-label="이전 주"><i data-icon="left"></i></button>
+              <h2 id="date-range"></h2>
+              <button type="button" id="next-week" class="sole" aria-label="다음 주"><i data-icon="right"></i></button>
+              <button type="button" id="today">오늘로</button>
+            </div>
+            <div id="days" class="days" aria-label="요일 선택"></div>
+          </div>
+          <section class="board-panel panel" aria-labelledby="board-section-title">
+            <h2 id="board-section-title">12월 7일 월요일</h2>
+            <div id="board-rows"></div>
+          </section>
+          <p id="board-status" role="status"></p>
+        </section>
+
+        <section id="spaces" class="scene" hidden>
+          <header class="scene-head">
+            <h1>워크스페이스 관리</h1>
+            <button class="primary" data-dialog="space-dialog"><i data-icon="plus"></i>신규 워크스페이스</button>
+          </header>
+          <section class="panel">
+            <header class="panel-head"><h2>온라인 공간</h2>
+              <button id="space-order" aria-pressed="false"><i data-icon="order"></i>목록 순서</button></header>
+            <ul id="space-list" class="item-list"></ul>
+            <p class="sr" id="order-status" role="status"></p>
+          </section>
+        </section>
+
+        <section id="manage" class="scene" hidden>
+          <header class="scene-head">
+            <div><p class="context">제품 운영</p><h1>워크스페이스 관리</h1></div>
+            <a class="button" href="#spaces">워크스페이스 목록</a>
+          </header>
+          <section class="panel">
+            <header class="panel-head"><h2>외형</h2></header>
+            <form id="manage-space" class="form-body">
+              <label>워크스페이스 이름<input value="제품 운영" maxlength="24" required /></label>
+              <label>색상<select><option>시그니처</option><option>초록</option><option>파랑</option></select></label>
+              <button class="primary">저장</button>
+              <span id="manage-status" role="status"></span>
+            </form>
+          </section>
+          <section data-admin class="panel admin-shortcut">
+            <div><h2>관리</h2><p>프로젝트 사용량과 등록된 사용자를 관리합니다.</p></div>
+            <a href="#admin" class="button admin-button"><i data-icon="shield"></i>관리 열기</a>
+          </section>
+        </section>
+
+        <section id="admin" class="scene" hidden>
+          <header class="scene-head">
+            <div><p class="context admin-tone"><i data-icon="shield"></i>설정</p><h1>관리</h1></div>
+            <a class="button" href="#manage">워크스페이스 관리</a>
+          </header>
+          <section class="panel">
+            <header class="panel-head"><h2>프로젝트 사용량</h2></header>
+            <div class="gauges">
+              <div class="gauge"><span>이미지 저장량</span><strong>1.2 / 10 GB</strong><progress max="100" value="12" aria-label="이미지 저장량"></progress></div>
+              <div class="gauge"><span>DB 사용량</span><strong>340 / 500 MB</strong><progress max="100" value="68" aria-label="DB 사용량"></progress></div>
+            </div>
+          </section>
+          <section class="panel">
+            <header class="panel-head"><h2>사용자 등록</h2></header>
+            <form id="register" class="form-body">
+              <div class="input-action"><label>등록할 이메일<input type="email" placeholder="name@example.com" required /></label>
+                <button class="primary">사용자 등록</button></div>
+              <p class="muted">등록한 주소로 로그인할 수 있습니다. 등록 시 이메일은 발송되지 않습니다.</p>
+            </form>
+          </section>
+          <section class="panel">
+            <header class="panel-head"><h2>등록된 사용자</h2></header>
+            <ul id="account-list" class="item-list"></ul>
+            <p id="admin-status" class="sr" role="status"></p>
+          </section>
+        </section>
+
+        <section id="summary" class="scene" hidden>
+          <header class="scene-head"><div><p class="context">제품 운영</p><h1>요약</h1></div></header>
+          <nav class="tabs" aria-label="요약 종류">
+            <a href="#summary" data-summary="weekly">주간 요약</a>
+            <a href="#progress" data-summary="progress">업무별 진행경과</a>
+          </nav>
+          <section id="weekly-summary" class="panel">
+            <header class="panel-head"><div><h2>주간 요약</h2><p class="muted">12월 7일 월요일 – 12월 13일 일요일</p></div>
+              <button data-download="weekly"><i data-icon="download"></i>Markdown 다운로드</button></header>
+            <div class="article">
+              <h3>완료한 일</h3>
+              <ul><li>온보딩 안내문 초안을 정리했습니다.</li><li>11월 고객 문의를 4개 유형으로 분류했습니다.</li></ul>
+              <h3>진행 중인 일</h3>
+              <ul><li>신규 워크스페이스 만들기 화면을 모바일에서 검토하고 있습니다.</li></ul>
+            </div>
+          </section>
+          <section id="progress-summary" class="panel" hidden>
+            <header class="panel-head">
+              <h2>업무별 진행경과</h2><button data-download="progress"><i data-icon="download"></i>Markdown 다운로드</button>
+            </header>
+            <div class="article">
+              <div class="filter-row"><label>시작일<input type="date" id="progress-start" value="2026-12-01"/></label>
+                <label>종료일<input type="date" id="progress-end" value="2026-12-07"/></label>
+                <label>업무<select id="progress-task"><option value="">전체 업무</option><option>웹 오픈베타</option><option>고객 피드백</option></select></label></div>
+              <div id="progress-list"></div>
+            </div>
+          </section>
+        </section>
+
+        <section id="cabinet" class="scene" hidden>
+          <header class="scene-head">
+            <div><p class="context">제품 운영</p><h1>Cabi.NET</h1></div>
+            <button data-dialog="note-info-dialog"><i data-icon="plus"></i>자료 추가</button>
+          </header>
+          <div class="cabinet-layout">
+            <section class="panel">
+              <header class="panel-head"><h2>업무 자료</h2></header>
+              <div class="materials">
+                <a class="material stripe" href="#note"><i data-icon="note"></i><div><strong>웹 오픈베타 운영 메모</strong><p>웹 오픈베타 · 업무노트 · 12월 7일 수정</p></div><i data-icon="right"></i></a>
+                <button type="button" class="material stripe green" data-dialog="note-info-dialog"><i data-icon="folder"></i><div><strong>11월 고객 피드백</strong><p>고객 피드백 · 폴더</p></div><i data-icon="right"></i></button>
+                <button type="button" class="material stripe" data-dialog="note-info-dialog"><i data-icon="link"></i><div><strong>오픈베타 체크리스트</strong><p>웹 오픈베타 · 링크</p></div><i data-icon="right"></i></button>
+              </div>
+            </section>
+            <section id="note-preview" class="panel note-preview">
+              <header class="panel-head"><h2>업무노트</h2><a class="button" href="#note"><i data-icon="edit"></i>열기</a></header>
+              <div class="article"><h3 id="note-preview-title">웹 오픈베타 운영 메모</h3><p>배포 전에 데스크탑과 웹에서 같은 공간을 열어 기록이 일치하는지 확인합니다.</p></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="note" class="scene" aria-labelledby="note-title" hidden>
+          <header class="note-bar">
+            <a href="#cabinet" class="note-back"><i data-icon="left"></i>Cabi.NET</a>
+            <div class="actions">
+              <button id="note-cancel" hidden>취소</button>
+              <button id="note-edit" class="primary"><i data-icon="edit"></i><span>편집</span></button>
+            </div>
+          </header>
+          <div class="note-layout">
+            <nav class="panel note-list" aria-label="업무노트 목록">
+              <header class="panel-head"><h2>업무노트 목록</h2></header>
+              <div class="materials">
+                <a href="#note" class="material stripe" aria-current="page">
+                  <i data-icon="note"></i>
+                  <div><strong id="note-list-title">웹 오픈베타 운영 메모</strong><p>웹 오픈베타</p></div>
+                  <i data-icon="right"></i>
+                </a>
+                <a href="#cabinet" class="material stripe green">
+                  <i data-icon="folder"></i>
+                  <div><strong>업무 자료 목록</strong><p>Cabi.NET</p></div>
+                  <i data-icon="right"></i>
+                </a>
+              </div>
+            </nav>
+            <article class="panel note-panel">
+              <div class="note-tools" id="note-tools" role="group" aria-label="업무노트 편집 도구" hidden>
+                <div class="note-tool-line">
+                  <button type="button" id="note-add" aria-controls="note-choices" aria-expanded="false">
+                    <i data-icon="plus"></i>추가
+                  </button>
+                  <button type="button" id="note-format" aria-controls="note-choices" aria-expanded="false">
+                    <span aria-hidden="true" class="note-type-icon">Aa</span>서식
+                  </button>
+                  <button type="button" id="note-block-actions" aria-controls="note-choices" aria-expanded="false" hidden>
+                    <i data-icon="more"></i>블록 작업
+                  </button>
+                  <button type="button" id="note-finish-input" aria-label="키보드 닫기" hidden>
+                    <i data-icon="keyboard"></i>입력 완료
+                  </button>
+                </div>
+                <div id="note-choices" class="note-choices" role="group" aria-label="노트 편집 옵션" hidden></div>
+              </div>
+              <div class="note-body">
+                <div class="note-meta">
+                  <span class="stripe">웹 오픈베타</span>
+                  <span id="note-state" role="status">12월 7일 수정</span>
+                </div>
+                <h1 id="note-title">웹 오픈베타 운영 메모</h1>
+                <div id="note-blocks"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section id="more" class="scene" hidden>
+          <header class="scene-head"><div><p class="context">제품 운영</p><h1>더 보기</h1></div></header>
+          <div class="more-groups">
+            <section class="panel menu-group"><h2>자료</h2><a href="#cabinet"><i data-icon="folder"></i>Cabi.NET<i data-icon="right"></i></a><button data-dialog="note-info-dialog"><i data-icon="note"></i>주간 메모<i data-icon="right"></i></button><button data-dialog="note-info-dialog"><i data-icon="download"></i>내보내기<i data-icon="right"></i></button></section>
+            <section class="panel menu-group"><h2>보기</h2><button data-dialog="note-info-dialog"><i data-icon="search"></i>검색<i data-icon="right"></i></button><button data-dialog="note-info-dialog"><i data-icon="star"></i>중요 업무<i data-icon="right"></i></button><a href="#summary"><i data-icon="summary"></i>요약<i data-icon="right"></i></a><button data-dialog="note-info-dialog"><i data-icon="universe"></i>Universe<i data-icon="right"></i></button></section>
+            <section class="panel menu-group"><h2>공간</h2><a href="#spaces"><i data-icon="briefcase"></i>워크스페이스 목록<i data-icon="right"></i></a><a href="#manage"><i data-icon="settings"></i>워크스페이스 관리<i data-icon="right"></i></a><button data-dialog="note-info-dialog"><i data-icon="settings"></i>웹 설정<i data-icon="right"></i></button></section>
+            <section class="panel menu-group"><h2>계정</h2><button data-dialog="note-info-dialog"><i data-icon="user"></i>계정 설정<i data-icon="right"></i></button><a class="admin-tone" href="#admin" data-admin><i data-icon="shield"></i>관리<i data-icon="right"></i></a></section>
+          </div>
+          <footer class="more-info" aria-label="서비스 정보"><button data-dialog="note-info-dialog">웹 이용 가이드</button><button data-dialog="note-info-dialog">이용약관</button><button data-dialog="note-info-dialog">개인정보 처리방침</button></footer>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="work-dialog" aria-labelledby="work-heading">
+      <form id="work-form">
+        <header><h2 id="work-heading">업무 추가</h2><button type="button" class="sole" data-close aria-label="닫기"><i data-icon="close"></i></button></header>
+        <div class="dialog-body">
+          <p class="muted" id="work-context"></p>
+          <label>업무명<input id="work-name" maxlength="40" required placeholder="예: 12월 고객 인터뷰" /></label>
+          <fieldset><legend>태그</legend><div class="chips"><label><input type="checkbox" value="운영" />운영</label><label><input type="checkbox" value="리서치" />리서치</label></div></fieldset>
+          <label>새 태그<input maxlength="20" placeholder="태그 이름" /></label>
+          <p id="work-status" role="status"></p>
+        </div>
+        <footer><button type="button" data-close>취소</button><button type="submit" value="again">추가하고 계속</button><button type="submit" class="primary">추가</button></footer>
+      </form>
+    </dialog>
+    <dialog id="entry-dialog" aria-labelledby="entry-heading">
+      <form id="entry-form">
+        <header><h2 id="entry-heading">빠른 기록 입력</h2><button type="button" class="sole" data-close aria-label="닫기"><i data-icon="close"></i></button></header>
+        <div class="dialog-body">
+          <label>업무<select><option>웹 오픈베타</option><option>고객 피드백</option></select></label>
+          <div class="entry-grid">
+            <div class="entry-columns"><span>기록</span><span>세부 항목</span></div>
+            <div id="entry-rows"></div>
+          </div>
+          <button type="button" id="add-row"><i data-icon="plus"></i>기록 행 추가</button>
+          <p id="entry-status" role="alert"></p>
+        </div>
+        <footer><button type="button" data-close>취소</button><button class="primary">기록 저장</button></footer>
+      </form>
+    </dialog>
+    <dialog id="space-dialog" aria-labelledby="space-heading">
+      <form id="space-form">
+        <header><h2 id="space-heading">신규 워크스페이스</h2><button type="button" class="sole" data-close aria-label="닫기"><i data-icon="close"></i></button></header>
+        <div class="dialog-body"><label>공간 이름<input required maxlength="24" placeholder="예: 팀 운영" /></label></div>
+        <footer><button type="button" data-close>취소</button><button class="primary">만들기</button></footer>
+      </form>
+    </dialog>
+    <dialog id="account-dialog" aria-labelledby="account-heading">
+      <form id="account-form">
+        <header><h2 id="account-heading">계정 관리</h2><button type="button" class="sole" data-close aria-label="닫기"><i data-icon="close"></i></button></header>
+        <div class="dialog-body" id="account-dialog-body"></div>
+        <footer><button type="button" data-close>취소</button><button id="account-confirm" class="primary">저장</button></footer>
+      </form>
+    </dialog>
+    <dialog id="note-info-dialog" aria-labelledby="other-heading">
+      <div><header><h2 id="other-heading">기존 기능 진입점</h2></header>
+      <div class="dialog-body"><p>개선 적용 후 기존 웹 화면으로 연결됩니다.</p></div>
+      <footer><button type="button" data-close class="primary">닫기</button></footer></div>
+    </dialog>
+  </body>
+</html>

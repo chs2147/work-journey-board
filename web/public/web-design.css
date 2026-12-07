@@ -49,7 +49,7 @@ body {
   --web-control-h: 36px;
   --web-touch-target: var(--web-control-h);
   --web-rail-width: 64px;
-  --web-rail-width-wide: 164px;
+  --web-rail-width-wide: 224px;
   /* U4 읽기 폭: 글·양식 위주 화면(요약·내보내기·공간 설정·계정 화면)의 본문 최대 폭. 넓은 화면은 왼쪽 정렬 */
   --web-read-width: 56rem;
 }

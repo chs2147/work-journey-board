@@ -61,7 +61,8 @@ export function mountQuickEntry(
       const input = document.createElement("textarea");
       input.rows = 1;
       input.dataset.entryChild = "";
-      label.append("세부 항목 ", input);
+      input.setAttribute("aria-label", "세부 항목 " + (children.children.length + 1));
+      label.append(input);
       const removeChild = document.createElement("button");
       removeChild.type = "button";
       removeChild.className = "quiet";

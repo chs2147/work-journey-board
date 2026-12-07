@@ -1,3 +1,6 @@
+import { mountProgressSummary } from "/assets/progress-summary.js";
+import { mountCabiNoteEditor } from "/assets/cabi-note-editor.js";
+import { mountAddWork } from "/assets/add-work.js";
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage */
 import {
   cabinetEntries,
@@ -177,6 +180,7 @@ const importantCount = pick("important-count");
 const pendingImportant = pick("important-pending");
 const doneImportant = pick("important-done");
 const addEntryButton = pick("journal-add-entry");
+const addWorkButton = pick("journal-add-work");
 const refresh = pick("journal-refresh");
 const syncIndicator = pick("journal-sync");
 const destinationsByRecord = new Map();
@@ -222,6 +226,8 @@ let kanbanScope = null;
 let kanbanPreferences = openKanbanPreferences(kanbanScope);
 let spaceRequest = 0;
 let exportForm;
+let progressPanel;
+const progressTab = new URLSearchParams(location.search).get("tab") === "progress";
 let summaryPanel;
 let loadJob;
 let focusedMemo;
@@ -926,6 +932,31 @@ const quickEntry =
     },
   });
 
+if (addWorkButton) {
+  const openAddWork = mountAddWork(pick("add-work"), {
+    date: selectedDate,
+    categories: () => records("category"),
+    tags: tagRows,
+    defaults: () =>
+      tagRows()
+        .filter(({ value }) => tagFilter?.includesTag(value.id))
+        .map(({ value }) => value.id),
+    send: (payload) => request("/category-create", payload),
+    reload: reloadWorkspace,
+    recover,
+    onDone: (categoryId, name, again) => {
+      const row = content.querySelector(`[data-category-id="${categoryId}"]`);
+      if (!again) row?.scrollIntoView({ block: "nearest" });
+      status.textContent =
+        name +
+        (row ? " 업무를 추가했습니다." : " 업무를 추가했습니다. 현재 업무 필터에 따라 숨겨질 수 있습니다.");
+    },
+  });
+  addWorkButton.addEventListener("click", () => {
+    if (active?.schema === 20 && canLeaveRecord()) openAddWork();
+  });
+}
+
 function beginEntry(date, work) {
   if (active?.schema !== 20 || !canLeaveRecord()) return;
   discardPanelSelection();
@@ -1613,6 +1644,16 @@ function memoRecords(week, categories) {
   return links;
 }
 
+const openCabiNote =
+  pick("cabi-note-editor") &&
+  mountCabiNoteEditor(pick("cabi-note-editor"), {
+    read: (note) => request("/cabi-note?" + new URLSearchParams({ note })),
+    save: (payload) => request("/cabi-note", payload),
+    reload: reloadWorkspace,
+    sourceFor: (key) => keys.get("cabi_note:" + key)?.note,
+    recover,
+  });
+
 function showCabinet(categories) {
   const entries = cabinetEntries({
     notes: records("cabi_note").sort((a, b) =>
@@ -1665,6 +1706,12 @@ function showCabinet(categories) {
     (item) => item.key !== selected.key && item.categories.some(({ id }) => shared.has(id)),
   );
   preview.replaceChildren(renderMaterial(selected, related, siblings, viewRecord));
+  if (selected.kind === "note" && keys.get("cabi_note:" + selected.key)?.note) {
+    const open = element("button", "업무노트 열기", "primary");
+    open.type = "button";
+    open.addEventListener("click", () => openCabiNote(selected.key, open));
+    preview.append(open);
+  }
   if (selected.kind === "link" && active.canManageCabinet && syncHead !== undefined) {
     const actions = element("div", "", "actions");
     actions.append(cabinetTools.bindingButton(selected.key));
@@ -2075,6 +2122,7 @@ function render() {
     }
   }
   if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
+  if (addWorkButton) addWorkButton.hidden = active?.schema !== 20;
   if (categoryButton) categoryButton.hidden = active.schema !== 20 || !categories.size;
   content.className = `journal-${view}`;
   for (const link of journal.querySelectorAll("[data-view-link]")) {
@@ -2094,6 +2142,23 @@ function render() {
     const week = days();
     pick("period-range").textContent =
       `${week[0].slice(0, 4)}. ${shortDate(week[0])} – ${shortDate(week[6])}`;
+    for (const link of journal.querySelectorAll("[data-summary-tab]")) {
+      if ((link.dataset.summaryTab === "progress") === progressTab) link.setAttribute("aria-current", "page");
+    }
+    if (progressTab) {
+      dateInput?.closest(".journal-period")?.setAttribute("hidden", "");
+      for (const id of ["journal-copy", "journal-download"]) {
+        const button = pick(id);
+        if (button) button.hidden = true;
+      }
+      progressPanel ??= mountProgressSummary(content, {
+        date: selectedDate(),
+        today: localDate(),
+        download: downloadMarkdown,
+      });
+      progressPanel.update([...keys.values()]);
+      return;
+    }
     summaryPanel ??= mountWeeklySummary(content, {
       request,
       recover,
@@ -2341,7 +2406,7 @@ const moreGroups = [
     "기록",
     [
       ["important", "star", "중요 업무"],
-      ["summary", "summary", "주간 요약"],
+      ["summary", "summary", "요약"],
       ["notes", "note", "주간 메모"],
       ["export", "export", "내보내기"],
     ],
@@ -2357,7 +2422,7 @@ const moreGroups = [
   [
     "설정",
     [
-      ["settings", "space", "워크스페이스 설정"],
+      ["settings", "space", "워크스페이스 관리"],
       ["/spaces", "list", "워크스페이스"],
       ["/settings/account", "account", "계정 설정"],
       ["/settings/web", "gear", "웹 설정"],
@@ -2373,9 +2438,41 @@ const moreGroups = [
   ],
 ];
 
+let adminAccess;
+function hasAdminAccess() {
+  adminAccess ??= fetch("/api/account")
+    .then((response) => (response.ok ? response.json() : null))
+    .then(
+      (info) => info?.usage?.admin === true,
+      () => false,
+    );
+  return adminAccess;
+}
+
+const adminShortcut = journal.querySelector("[data-workspace-admin]");
+pick("journal-spaces")?.addEventListener("click", () => {
+  if (adminShortcut)
+    void hasAdminAccess().then((allowed) => {
+      adminShortcut.hidden = !allowed;
+    });
+});
+const wideMore = matchMedia("(min-width: 1024px)");
+wideMore.addEventListener("change", () => {
+  if (view === "more" && active) render();
+});
+
 function renderMore() {
   const wrap = element("div", "", "journal-more-groups");
-  for (const [heading, items] of moreGroups) {
+  const source = new Map(moreGroups.flatMap(([, items]) => items).map((item) => [item[0], item]));
+  const desktop = [
+    ["자료", ["notes", "cabinet", "export"]],
+    ["보기", ["important", "search", "summary", "universe"]],
+    ["공간", ["/spaces", "settings", "/settings/web"]],
+    ["계정", ["/settings/account"]],
+    ["정보", ["/help", "/terms", "/privacy"]],
+  ].map(([heading, targets]) => [heading, targets.map((target) => source.get(target))]);
+  const groups = wideMore.matches ? desktop : moreGroups;
+  for (const [heading, items] of groups) {
     const group = element("section", "", "journal-more-group");
     const title = element("h2", heading);
     title.id = "more-" + heading;
@@ -2388,6 +2485,17 @@ function renderMore() {
       link.insertAdjacentHTML("beforeend", iconLabel(icon, label));
       item.append(link);
       list.append(item);
+    }
+    if (heading === "계정" || heading === "설정") {
+      void hasAdminAccess().then((allowed) => {
+        if (!allowed || !list.isConnected) return;
+        const item = element("li");
+        const link = element("a", "", "nav-admin");
+        link.href = "/settings/admin";
+        link.insertAdjacentHTML("beforeend", iconLabel("shield", "관리"));
+        item.append(link);
+        list.append(item);
+      });
     }
     group.append(title, list);
     wrap.append(group);

@@ -8,6 +8,11 @@ import { mountOtp } from "/assets/otp-input.js";
 const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
   CONSENT_REQUIRED: "이용약관 및 개인정보 처리방침 동의가 필요합니다.",
+  ADMIN_REQUIRED: "관리 권한이 필요합니다.",
+  ACCOUNT_DELETE_FORBIDDEN: "관리자 계정은 변경하거나 삭제할 수 없습니다.",
+  ACCOUNT_NOT_FOUND: "등록된 계정을 찾을 수 없습니다.",
+  CONFIRMATION_REQUIRED: "확인용 이메일을 다시 입력해 주세요.",
+  INVALID_REQUEST: "입력한 값을 확인해 주세요.",
   INVALID_EMAIL: "이메일 주소를 확인해 주세요.",
   SIGN_OUT_FIRST: "이미 로그인되어 있습니다. 워크스페이스 목록을 열어 주세요.",
   DEVICE_LIMIT: "등록 가능한 기기 수에 도달했습니다. 운영자에게 문의해 주세요.",
@@ -121,7 +126,7 @@ if (emailForm) {
 const list = document.querySelector("#space-list");
 const usageList = document.querySelector("#account-usage");
 
-function renderUsage({ used, limits }) {
+export function renderUsage({ used, limits }, project = false) {
   const count = new Intl.NumberFormat("ko-KR");
   const size = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
   function bytes(value) {
@@ -133,11 +138,17 @@ function renderUsage({ used, limits }) {
     }
     return size.format(value) + " " + units[unit];
   }
-  return [
-    ["images", "이미지 용량", bytes],
-    ["spaces", "워크스페이스", (n) => count.format(n) + "개"],
-    ["records", "기록 용량", bytes],
-  ].map(([key, label, format]) => {
+  const metrics = project
+    ? [
+        ["images", "이미지 저장량", bytes],
+        ["db", "DB 사용량", bytes],
+      ]
+    : [
+        ["images", "이미지 용량", bytes],
+        ["spaces", "워크스페이스", (n) => count.format(n) + "개"],
+        ["records", "기록 용량", bytes],
+      ];
+  return metrics.map(([key, label, format]) => {
     const item = document.createElement("li");
     const name = document.createElement("span");
     const value = document.createElement("span");
@@ -204,6 +215,7 @@ if (list || usageList) {
   const account = document.querySelector("#account-email");
   function clearPage() {
     (list ?? usageList).replaceChildren();
+    for (const link of document.querySelectorAll("[data-admin-link]")) link.hidden = true;
     account.textContent = "";
     if (empty) empty.hidden = true;
     if (suspended) suspended.hidden = true;
@@ -283,8 +295,8 @@ if (list || usageList) {
           const settings = document.createElement("a");
           settings.href = `/app/${space.id}/settings`;
           settings.className = "journal-tool-link";
-          settings.textContent = "워크스페이스 설정";
-          settings.setAttribute("aria-label", space.name + " 워크스페이스 설정");
+          settings.textContent = "워크스페이스 관리";
+          settings.setAttribute("aria-label", space.name + " 워크스페이스 관리");
           item.append(settings);
         }
         return item;
@@ -307,6 +319,8 @@ if (list || usageList) {
       if (current !== requestNumber) return;
       account.textContent = data.email;
       if (usageList) {
+        for (const link of document.querySelectorAll("[data-admin-link]"))
+          link.hidden = data.usage.admin !== true;
         usageList.replaceChildren(...renderUsage(data.usage));
         suspended.hidden = !data.usage.suspended;
         deletion.update(data.usage.canDeleteAccount ? data.email : "");

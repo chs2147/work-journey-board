@@ -1,5 +1,6 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { applyNoteDocument, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
 import { WebError } from "./upstream.mjs";
 import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
@@ -104,6 +105,7 @@ const isProjection = (view) =>
 const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
+const cabiNotePurpose = "/cabi-note";
 const dayMarkPurpose = "/day-mark";
 const appearancePurpose = "/appearance";
 const entryCategoryPurpose = "/entry-category";
@@ -357,6 +359,14 @@ export function createWorkspaceAccess(upstream, secret) {
       result.value = report
         ? { week_id: record.value.week_id, memo: weekMemoText(record.value.doc) }
         : projectLibraryRecord(record.table, record.value);
+      if (
+        view === "cabinet" &&
+        record.table === "cabi_note" &&
+        revisionKnown &&
+        (rev === 0 || (typeof record.seq === "string" && sequence.test(record.seq) && record.seq !== "0"))
+      ) {
+        result.note = seal(session, id, { key: record.key, rev, seq: record.seq ?? "0" }, cabiNotePurpose);
+      }
       return result;
     }
     result.value = Object.fromEntries(
@@ -397,6 +407,25 @@ export function createWorkspaceAccess(upstream, secret) {
     const schema = info.header?.sourceSchema;
     if (!Number.isInteger(schema) || schema < 1 || schema > 20) throw new WebError("UNSUPPORTED_SCHEMA", 409);
     return { schema, manifest: info.manifestHash };
+  }
+
+  async function cabiNote(session, id, token) {
+    const base = open(session, id, token, cabiNotePurpose);
+    const info = await header(session, id);
+    let row;
+    if (base.rev === 0) {
+      const keyNum = BigInt("0x" + base.key);
+      const after =
+        keyNum === 0n
+          ? ["cabi_entry_link", "f".repeat(64)]
+          : ["cabi_note", (keyNum - 1n).toString(16).padStart(64, "0")];
+      row = (await upstream.records(session, id, info.manifest, after, 1)).records?.[0];
+    } else {
+      row = (await upstream.pull(session, id, String(BigInt(base.seq) - 1n), 1)).changes?.[0];
+    }
+    if (row?.key !== base.key || row.table !== "cabi_note" || !row.value || (row.rev ?? 0) !== base.rev)
+      throw new WebError("NOTE_CONFLICT", 409);
+    return { base, value: row.value, writable: info.schema === 20 };
   }
 
   function categoryTagChanges(session, id, categoryId, commands) {
@@ -673,6 +702,32 @@ export function createWorkspaceAccess(upstream, secret) {
       const saved = await upstream.pushChanges(session, id, opId, [change]);
       if (saved.applied === false) throw new WebError("DAY_MARK_CONFLICT", 409);
       if (saved.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
+    async readCabiNote(session, id, token) {
+      const { value, writable } = await cabiNote(session, id, token);
+      return { ...noteDocument(value), writable };
+    },
+    async saveCabiNote(session, id, payload) {
+      const { note, opId, title, blocks, editedAt } = payload;
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt ||
+        at > Date.now() + 300000
+      )
+        throw invalid();
+      const { base, value, writable } = await cabiNote(session, id, note);
+      if (!writable) throw new WebError("READ_ONLY", 403);
+      const updatedAt = new Date(Math.max(at, (Date.parse(value.updated_at) || 0) + 1)).toISOString();
+      const updated = applyNoteDocument(value, title, blocks, updatedAt);
+      const result = await upstream.pushChanges(session, id, opId, [
+        { table: "cabi_note", key: base.key, baseRev: base.rev, value: updated },
+      ]);
+      if (result.applied === false) throw new WebError("NOTE_CONFLICT", 409);
+      if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async manageCabinet(session, id, payload) {
@@ -978,7 +1033,7 @@ export function createWorkspaceAccess(upstream, secret) {
       if (outcome.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
-    async createEntries(session, id, payload) {
+    async createEntries(session, id, payload, categoryOnly = false) {
       const { opId, date, startSeq, entries, target, category, editedAt } = payload;
       const time = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
       if (
@@ -991,7 +1046,7 @@ export function createWorkspaceAccess(upstream, secret) {
         !Number.isFinite(time) ||
         new Date(time).toISOString() !== editedAt ||
         !Array.isArray(entries) ||
-        !entries.length ||
+        (categoryOnly ? entries.length !== 0 || category === undefined : !entries.length) ||
         entries.length > maxEntryBatch ||
         entries.some((entry, index) => {
           if (
@@ -1020,7 +1075,7 @@ export function createWorkspaceAccess(upstream, secret) {
         value,
       });
       if (category !== undefined) {
-        const name = typeof category?.name === "string" ? category.name.trim() : "";
+        const name = typeof category?.name === "string" ? normalizeCategoryName(category.name) : null;
         if (
           !name ||
           [...name].length > 40 ||
@@ -1050,6 +1105,31 @@ export function createWorkspaceAccess(upstream, secret) {
           if (!Array.isArray(category.tags)) throw invalid();
           const tags = category.tags.map((tag) => ({ tag, link: null, on: true }));
           changes.push(...categoryTagChanges(session, id, categoryId, tags));
+        }
+        if (categoryOnly && category.newTags !== undefined) {
+          if (!Array.isArray(category.newTags) || category.newTags.length > 50) throw invalid();
+          const names = new Set();
+          for (const item of category.newTags) {
+            const name = typeof item?.name === "string" ? normalizeTagName(item.name) : "";
+            if (
+              !name ||
+              [...name].length > TAG_NAME_MAX ||
+              names.has(name.toLowerCase()) ||
+              typeof item.id !== "string" ||
+              !uuid.test(item.id) ||
+              !Number.isSafeInteger(item.order) ||
+              item.order < 1
+            )
+              throw invalid();
+            names.add(name.toLowerCase());
+            changes.push(create("tag", { id: item.id, name, sort_order: item.order, created_at: editedAt }));
+            changes.push({
+              table: "category_tag",
+              key: hash(["category_tag", [categoryId, item.id]]),
+              baseRev: null,
+              value: { category_id: categoryId, tag_id: item.id },
+            });
+          }
         }
         changes.push(
           create("category_period", {
@@ -1092,7 +1172,7 @@ export function createWorkspaceAccess(upstream, secret) {
       const revisions = new Map((result.records ?? []).map(({ key, rev }) => [key, rev]));
       if (rows.some(({ key }) => !(Number.isSafeInteger(revisions.get(key)) && revisions.get(key) > 0)))
         throw invalidUpstream();
-      return { keys: rows.map(({ key }) => key) };
+      return categoryOnly ? { categoryId } : { keys: rows.map(({ key }) => key) };
     },
     async saveEntry(session, id, payload) {
       const { opId, text, startTime, dueDate, edit, editedAt } = payload;
