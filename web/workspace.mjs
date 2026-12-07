@@ -1,9 +1,9 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { applyNoteDocument, noteDocument } from "./cabi-note.mjs";
+import { applyNoteDocument, applyRichNoteDocument, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
 import { WebError } from "./upstream.mjs";
-import { isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
+import { cabiNoteImage, isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
 import { isSummaryWeek, weekMemoText } from "./.vercel/generated/note-text.mjs";
 import {
   cleanName,
@@ -335,6 +335,13 @@ export function createWorkspaceAccess(upstream, secret) {
       if (!image) return result;
       const { id: imageId, weekId, ...content } = image;
       result.value = { id: imageId, weekId, token: seal(session, id, content, "/note-image") };
+      return result;
+    }
+    if (record.table === "cabi_asset") {
+      const image = cabiNoteImage(record.value);
+      if (!image) return result;
+      const { id: imageId, noteId, ...content } = image;
+      result.value = { id: imageId, noteId, token: seal(session, id, content, "/note-image") };
       return result;
     }
     if (settings) {
@@ -709,7 +716,7 @@ export function createWorkspaceAccess(upstream, secret) {
       return { ...noteDocument(value), writable };
     },
     async saveCabiNote(session, id, payload) {
-      const { note, opId, title, blocks, editedAt } = payload;
+      const { note, opId, title, blocks, content, editedAt } = payload;
       const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
       if (
         typeof opId !== "string" ||
@@ -722,7 +729,11 @@ export function createWorkspaceAccess(upstream, secret) {
       const { base, value, writable } = await cabiNote(session, id, note);
       if (!writable) throw new WebError("READ_ONLY", 403);
       const updatedAt = new Date(Math.max(at, (Date.parse(value.updated_at) || 0) + 1)).toISOString();
-      const updated = applyNoteDocument(value, title, blocks, updatedAt);
+      if ((blocks === undefined) === (content === undefined)) throw invalid();
+      const updated =
+        content === undefined
+          ? applyNoteDocument(value, title, blocks, updatedAt)
+          : applyRichNoteDocument(value, title, content, updatedAt);
       const result = await upstream.pushChanges(session, id, opId, [
         { table: "cabi_note", key: base.key, baseRev: base.rev, value: updated },
       ]);

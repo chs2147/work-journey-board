@@ -93,6 +93,19 @@ const recordInputs = (metafile) => {
       sharedInputs.add(path);
   }
 };
+const cabiEditorDeps = {
+  name: "cabi-editor-dependencies",
+  setup(builder) {
+    builder.onResolve({ filter: /^@tiptap\// }, (args) => {
+      if (args.pluginData === "cabi-editor-dependencies") return;
+      return builder.resolve(args.path, {
+        kind: args.kind,
+        resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+        pluginData: "cabi-editor-dependencies",
+      });
+    });
+  },
+};
 await Promise.all(
   [
     ["export-worker.mjs", worker, "browser", "iife"],
@@ -110,7 +123,8 @@ await Promise.all(
     ["universe-source.mjs", ".vercel/generated/universe-source.mjs", "node", "esm"],
     ["search-data.mjs", ".vercel/generated/search-data.js", "browser", "esm"],
     ["../poc/v2-sync/hash-core.mjs", ".vercel/generated/sync-key.js", "browser", "esm"],
-    ["../src/domain/cabi.ts", ".vercel/generated/cabi-note.mjs", "node", "esm"],
+    ["cabi-note-data.ts", ".vercel/generated/cabi-note.mjs", "node", "esm"],
+    ["cabi-document.ts", ".vercel/generated/cabi-document.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
     ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
   ].map(async ([entry, path, platform, format]) => {
@@ -128,6 +142,7 @@ await Promise.all(
     const result = await build({
       ...buildOptions,
       ...glyphOptions,
+      ...(entry === "cabi-document.ts" || entry === "cabi-note-data.ts" ? { plugins: [cabiEditorDeps] } : {}),
       entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
       format,
       platform,
@@ -137,11 +152,19 @@ await Promise.all(
     copy(path, "web/" + path);
   }),
 );
+copy(".vercel/generated/cabi-document.css", "web/.vercel/generated/cabi-document.css");
 const release = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const releasePath = ".vercel/generated/release.json";
 writeFileSync(new URL(releasePath, import.meta.url), JSON.stringify({ version: release.version }));
 copy(releasePath, "web/" + releasePath);
-for (const path of ["exceljs/LICENSE", "sql.js/LICENSE", "date-fns/LICENSE.md"])
+for (const path of [
+  "exceljs/LICENSE",
+  "sql.js/LICENSE",
+  "date-fns/LICENSE.md",
+  "@tiptap/core/LICENSE.md",
+  "prosemirror-model/LICENSE",
+  "pretendard/dist/web/variable/woff2/PretendardVariable.woff2",
+])
   copy("node_modules/" + path, "web/node_modules/" + path);
 const excel = ".vercel/generated/export-excel.js";
 const emptySpace = ".vercel/generated/empty-space.cjs";
@@ -156,7 +179,7 @@ for (const file of runtimeFiles) copy(file, "web/" + file);
 for (const file of ["icon.svg", "wordmark.svg"]) copy("../site/" + file, "site/" + file);
 for (const file of ["category-colors.json", "fonts/GowunDodum-Regular.woff2"])
   copy("../src/shared/" + file, "src/shared/" + file);
-for (const file of ["GowunDodum-OFL-1.1.txt", "FluentEmoji-MIT.txt"])
+for (const file of ["GowunDodum-OFL-1.1.txt", "Pretendard-OFL-1.1.txt", "FluentEmoji-MIT.txt"])
   copy("../public/licenses/" + file, "public/licenses/" + file);
 copy("../poc/v2-cloud/cloud-environment.mjs", "poc/v2-cloud/cloud-environment.mjs");
 copy("../poc/v2-sync/hash-core.mjs", "poc/v2-sync/hash-core.mjs");

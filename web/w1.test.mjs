@@ -98,6 +98,44 @@ const pmDoc = (text) => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
+const richNote = {
+  type: "doc",
+  content: [
+    ...pmDoc("업무노트 본문").content,
+    { type: "image", attrs: { asset: "fixture-cabi-asset", alt: "보존할 이미지" } },
+    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "검토 결과" }] },
+    {
+      type: "paragraph",
+      content: [
+        {
+          type: "text",
+          text: "굵고 파란 글자",
+          marks: [{ type: "bold" }, { type: "textColor", attrs: { color: "blue" } }],
+        },
+        { type: "hardBreak" },
+        { type: "text", text: "기울임", marks: [{ type: "italic" }] },
+      ],
+    },
+    { type: "horizontalRule" },
+    {
+      type: "table",
+      content: [
+        {
+          type: "tableRow",
+          content: [
+            { type: "tableHeader", attrs: { colwidth: [140] }, content: pmDoc("머리글").content },
+            { type: "tableCell", attrs: { colwidth: [110] }, content: pmDoc("편집할 칸").content },
+          ],
+        },
+      ],
+    },
+    {
+      type: "orderedList",
+      attrs: { start: 3 },
+      content: [{ type: "listItem", content: pmDoc("번호 항목").content }],
+    },
+  ],
+};
 const libraryRows = [
   {
     table: "week_note",
@@ -150,18 +188,24 @@ const libraryRows = [
       id: "cabi-doc",
       category_id: "category-a",
       title: "운영 업무노트",
-      content: JSON.stringify({
-        ...pmDoc("업무노트 본문"),
-        content: [
-          ...pmDoc("업무노트 본문").content,
-          { type: "image", attrs: { asset: "fixture-cabi-asset", alt: "보존할 이미지" } },
-        ],
-      }),
+      content: JSON.stringify(richNote),
       revision: 1,
       format_version: 1,
-      plain_text: "",
+      plain_text: "업무노트 본문",
       updated_at: "2026-11-28T00:00:00.000Z",
       delete_locked: 1,
+    },
+  },
+  {
+    table: "cabi_asset",
+    key: hash(["cabi_asset", ["fixture-cabi-asset"]]),
+    value: {
+      id: "fixture-cabi-asset",
+      owner_kind: "note",
+      owner_id: "cabi-doc",
+      mime: "image/png",
+      bytes: imageBytes.length,
+      dataRef: { objectId: imageObject, bytes: imageBytes.length },
     },
   },
   {
@@ -535,11 +579,13 @@ async function fixture(
             });
           if (url.pathname.endsWith("/records")) {
             assert.equal(body.params.manifestHash, manifest);
-            if (body.params.limit === 1 && body.params.after[0] === "cabi_note")
-              return Response.json({
-                records: libraryRows.filter(({ key }) => key === documentKey),
-                more: false,
-              });
+            if (body.params.limit === 1 && body.params.after?.[0] === "cabi_note") {
+              const key = (BigInt("0x" + body.params.after[1]) + 1n).toString(16).padStart(64, "0");
+              const records = [...libraryRows, ...additionalBoardRecords].filter(
+                (row) => row.key === key && row.table === "cabi_note",
+              );
+              return Response.json({ records, more: false });
+            }
             if (body.params.after) {
               assert.deepEqual(body.params.after, ["entry_item", itemKey]);
               return Response.json({
@@ -1637,12 +1683,28 @@ test("library views project authorized text and links without folder paths or do
   assert.equal((await request(notePath + "?note=" + editable, { cookies: other })).status, 400);
   const document = await (await request(notePath + "?note=" + editable, { cookies: owner })).json();
   assert.equal(document.blocks[1].editable, false);
+  assert.deepEqual(
+    document.content.content[5].content[0].content.map(({ attrs }) => attrs.colwidth),
+    [[140], [110]],
+  );
+  assert.equal(document.content.content[4].type, "horizontalRule");
+  const asset = cabinet.records.find(({ table }) => table === "cabi_asset");
+  assert.equal(asset.value.noteId, "cabi-doc");
+  assert.doesNotMatch(JSON.stringify(asset), /objectId|dataRef/);
+  const cabiImagePath = `/api/spaces/${spaceId}/note-image/${asset.value.token}`;
+  const cabiImage = await request(cabiImagePath, { cookies: owner });
+  assert.equal(cabiImage.status, 200);
+  assert.deepEqual(Buffer.from(await cabiImage.arrayBuffer()), imageBytes);
+  assert.equal((await request(cabiImagePath, { cookies: other })).status, 404);
   const edit = {
     note: editable,
     opId: randomUUID(),
     title: "웹에서 수정한 업무노트",
     editedAt: new Date().toISOString(),
-    blocks: [{ index: 0, type: "paragraph", text: "웹 본문" }, { index: 1 }],
+    blocks: [
+      { index: 0, type: "paragraph", text: "웹 본문" },
+      ...richNote.content.slice(1).map((_, index) => ({ index: index + 1 })),
+    ],
   };
   const save = await request(notePath, { cookies: owner, payload: edit });
   assert.equal(save.status, 200);
@@ -1652,6 +1714,22 @@ test("library views project authorized text and links without folder paths or do
   const current = await (await request(notePath + "?note=" + latest.note, { cookies: owner })).json();
   assert.equal(current.title, edit.title);
   assert.match(current.blocks[1].text, /보존할 이미지/);
+  const revised = structuredClone(current.content);
+  revised.content[5].content[0].content[1].content[0].content[0].text = "웹에서 고친 표";
+  const update = {
+    note: latest.note,
+    opId: randomUUID(),
+    title: current.title,
+    editedAt: new Date().toISOString(),
+    content: revised,
+  };
+  assert.equal((await request(notePath, { cookies: owner, payload: update })).status, 200);
+  const noteChange = (
+    await (await request(`/api/spaces/${spaceId}/changes?view=cabinet&after=0`, { cookies: owner })).json()
+  ).records.find(({ key }) => key === documentKey);
+  const finalNote = await (await request(notePath + "?note=" + noteChange.note, { cookies: owner })).json();
+  assert.deepEqual(finalNote.content, revised);
+
   assert.equal(
     (await request(notePath, { cookies: owner, payload: { ...edit, opId: randomUUID() } })).status,
     409,
@@ -2460,9 +2538,22 @@ test(
       await laneSelector.getByRole("button", { name: /^DONE / }).getAttribute("aria-pressed"),
       "true",
     );
-    await other.setViewportSize({ width: 768, height: 844 });
+    await other.setViewportSize({ width: 984, height: 844 });
     assert.equal(await other.locator(".kanban-lane:visible").count(), 1);
+    const rail = other.locator(".workspace-nav");
+    const compactMenu = await rail
+      .getByRole("link")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label")));
+    assert.equal(compactMenu.length, 9);
+    assert.equal(await rail.locator("a span:visible").count(), 0);
     await other.setViewportSize({ width: 1280, height: 844 });
+    assert.deepEqual(
+      await rail
+        .getByRole("link")
+        .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label"))),
+      compactMenu,
+    );
+    assert.equal(await rail.locator("a span:visible").count(), 9);
     await other.getByRole("heading", { name: "TODO", exact: true }).waitFor();
     assert.equal(await other.locator(".kanban-lane:visible").count(), 3);
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 1280);
@@ -2512,8 +2603,11 @@ test(
     assert.equal(await recordPanel.evaluate((panel) => panel.matches(":modal")), false);
     assert.equal(await result.isVisible(), true);
     assert.equal(
-      await other.getByRole("link", { name: "더 보기", exact: true }).getAttribute("aria-current"),
-      "location",
+      await other
+        .locator(".workspace-nav")
+        .getByRole("link", { name: "검색", exact: true })
+        .getAttribute("aria-current"),
+      "page",
     );
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 768);
     await other.setViewportSize({ width: 320, height: 844 });
@@ -2681,18 +2775,52 @@ test(
     await other.getByRole("button", { name: /운영 업무노트/ }).tap();
     const material = other.getByRole("dialog", { name: "자료 상세" });
     await material.getByText("업무노트 본문", { exact: true }).waitFor();
+    const notePreview = material.locator(".cabi-note-preview .ProseMirror");
+    await notePreview.locator("th").getByText("머리글", { exact: true }).waitFor();
+    assert.ok(await notePreview.locator("strong .note-c-blue, .note-c-blue strong").count());
+    assert.equal(await notePreview.locator("hr").count(), 1);
+    const noteStyle = (root) => {
+      const element = root.querySelector(".ProseMirror") ?? root;
+      const paragraph = element.querySelector("p");
+      const hr = element.querySelector("hr");
+      const col = element.querySelector("col");
+      return {
+        size: getComputedStyle(paragraph).fontSize,
+        font: getComputedStyle(paragraph).fontFamily,
+        divider: getComputedStyle(hr).borderTopWidth,
+        column: getComputedStyle(col).width,
+      };
+    };
+    const previewStyle = await notePreview.evaluate(noteStyle);
+    assert.equal(previewStyle.divider, "1px");
+    assert.equal(previewStyle.column, "140px");
+    assert.equal(await notePreview.locator("li[data-cabi-number='3.']").count(), 1);
+    await other.waitForFunction(() => document.querySelector(".cabi-note-preview img")?.naturalWidth === 1);
+
     assert.equal(await material.evaluate((panel) => panel.matches(":modal")), true);
     await material.getByRole("button", { name: "업무노트 열기", exact: true }).tap();
     const noteEditor = other.getByRole("dialog", { name: "업무노트", exact: true });
     await noteEditor.getByRole("button", { name: "편집", exact: true }).tap();
-    await noteEditor.getByRole("textbox", { name: "문단 1" }).fill("휴대폰 노트 작성");
+    const documentBody = noteEditor.getByRole("textbox", { name: "업무노트 본문" });
+    assert.deepEqual(await documentBody.evaluate(noteStyle), previewStyle);
+    await documentBody.getByText("편집할 칸").click();
+    await other.keyboard.press("End");
+    await other.keyboard.insertText(" 변경");
+    await documentBody.getByText("편집할 칸 변경").waitFor();
     const noteTools = noteEditor.getByRole("group", { name: "업무노트 편집 도구" });
     await noteTools.getByRole("button", { name: "추가", exact: true }).waitFor();
     assert.equal(await noteTools.getByRole("button", { name: /블록 작업/ }).count(), 0);
     other.once("dialog", (confirmation) => confirmation.accept());
     await noteEditor.getByRole("button", { name: "취소", exact: true }).tap();
     await noteEditor.getByText("업무노트 본문", { exact: true }).waitFor();
-    await noteEditor.getByRole("button", { name: "Cabi.NET", exact: true }).tap();
+    await noteEditor.getByRole("button", { name: "편집", exact: true }).tap();
+    await documentBody.getByText("편집할 칸").click();
+    await other.keyboard.press("End");
+    await other.keyboard.insertText(" 저장");
+    await noteEditor.getByRole("button", { name: "저장", exact: true }).tap();
+    await noteEditor.waitFor({ state: "hidden" });
+    await notePreview.getByText("편집할 칸 저장", { exact: true }).waitFor();
+    assert.deepEqual(await notePreview.evaluate(noteStyle), previewStyle);
     await material.getByRole("button", { name: "닫기", exact: true }).tap();
     await material.waitFor({ state: "hidden" });
     assert.equal(await materialSearch.inputValue(), "업무노트 본문");
@@ -4804,7 +4932,14 @@ test(
     const picker = page.getByRole("dialog", { name: "워크스페이스" });
     const other = picker.getByRole("link", { name: "빈 검증 공간", exact: true });
     assert.equal(await other.getAttribute("href"), `/app/${emptySpaceId}/kanban`);
-    await picker.getByRole("link", { name: "웹 설정", exact: true }).tap();
+    assert.deepEqual(await picker.getByRole("link").allTextContents(), [
+      "빈 검증 공간",
+      "신규 워크스페이스",
+      "워크스페이스 관리",
+    ]);
+    await picker.getByRole("button", { name: "닫기" }).tap();
+    await page.getByRole("link", { name: "더 보기", exact: true }).tap();
+    await page.getByRole("link", { name: "웹 설정", exact: true }).tap();
     await page.getByRole("button", { name: "연결 확인", exact: true }).tap();
     await page.getByText("연결 확인을 마쳤습니다.", { exact: true }).waitFor();
     assert.match(await page.locator("#web-sync").textContent(), /^동기화됨 · /);

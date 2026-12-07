@@ -1,5 +1,5 @@
 import { mountProgressSummary } from "/assets/progress-summary.js";
-import { mountCabiNoteEditor } from "/assets/cabi-note-editor.js";
+import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.js";
 import { mountAddWork } from "/assets/add-work.js";
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage */
 import {
@@ -1644,13 +1644,24 @@ function memoRecords(week, categories) {
   return links;
 }
 
+const readCabiNote = (note) => request("/cabi-note?" + new URLSearchParams({ note }));
+const cabiNoteSource = (key) => keys.get("cabi_note:" + key)?.note;
+const cabiNoteImages = (noteId) =>
+  new Map(
+    records("cabi_asset")
+      .filter(({ value }) => value?.noteId === noteId)
+      .map(({ value }) => [value.id, "/api/spaces/" + id + "/note-image/" + value.token]),
+  );
+let cabiPreview;
+
 const openCabiNote =
   pick("cabi-note-editor") &&
   mountCabiNoteEditor(pick("cabi-note-editor"), {
-    read: (note) => request("/cabi-note?" + new URLSearchParams({ note })),
+    read: readCabiNote,
     save: (payload) => request("/cabi-note", payload),
     reload: reloadWorkspace,
-    sourceFor: (key) => keys.get("cabi_note:" + key)?.note,
+    sourceFor: cabiNoteSource,
+    images: cabiNoteImages,
     recover,
   });
 
@@ -1705,12 +1716,27 @@ function showCabinet(categories) {
   const siblings = entries.filter(
     (item) => item.key !== selected.key && item.categories.some(({ id }) => shared.has(id)),
   );
-  preview.replaceChildren(renderMaterial(selected, related, siblings, viewRecord));
-  if (selected.kind === "note" && keys.get("cabi_note:" + selected.key)?.note) {
+  cabiPreview?.destroy();
+  cabiPreview = null;
+  const noteSource = selected.kind === "note" ? cabiNoteSource(selected.key) : null;
+  const notePreview = noteSource ? element("div", "", "cabi-note-preview") : null;
+  if (notePreview) notePreview.append(element("p", "업무노트를 불러오는 중입니다.", "status"));
+  preview.replaceChildren(renderMaterial(selected, related, siblings, viewRecord, notePreview));
+  if (notePreview) {
     const open = element("button", "업무노트 열기", "primary");
     open.type = "button";
     open.addEventListener("click", () => openCabiNote(selected.key, open));
     preview.append(open);
+    void showCabiDocument(notePreview, () => readCabiNote(noteSource), cabiNoteImages).then(
+      (editor) => {
+        if (notePreview.isConnected) cabiPreview = editor;
+        else editor?.destroy();
+      },
+      () => {
+        if (notePreview.isConnected)
+          notePreview.replaceChildren(element("p", "업무노트 미리보기를 불러오지 못했습니다.", "status"));
+      },
+    );
   }
   if (selected.kind === "link" && active.canManageCabinet && syncHead !== undefined) {
     const actions = element("div", "", "actions");
@@ -2450,13 +2476,6 @@ function hasAdminAccess() {
   return adminAccess;
 }
 
-const adminShortcut = journal.querySelector("[data-workspace-admin]");
-pick("journal-spaces")?.addEventListener("click", () => {
-  if (adminShortcut)
-    void hasAdminAccess().then((allowed) => {
-      adminShortcut.hidden = !allowed;
-    });
-});
 const wideMore = matchMedia("(min-width: 1024px)");
 wideMore.addEventListener("change", () => {
   if (view === "more" && active) render();
@@ -2622,6 +2641,8 @@ function showPanel() {
 }
 
 function closePanel() {
+  cabiPreview?.destroy();
+  cabiPreview = null;
   if (dialog.open) dialog.close();
   dialog.closest(".journal-columns").classList.remove("has-detail");
   preview.replaceChildren();
@@ -3117,10 +3138,11 @@ if (
     "settings",
   ].includes(view)
 ) {
-  const compactNav = matchMedia("(max-width: 1159px)");
+  const compactNav = matchMedia("(width < 600px)");
   const more = journal.querySelector('.journal-nav [data-view-link="more"]');
   const updateCurrent = () => {
-    if (compactNav.matches) more.setAttribute("aria-current", "location");
+    const current = journal.querySelector(".workspace-nav [aria-current=page]");
+    if (compactNav.matches || !current) more.setAttribute("aria-current", "location");
     else more.removeAttribute("aria-current");
   };
   compactNav.addEventListener("change", updateCurrent);

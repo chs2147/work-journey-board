@@ -224,10 +224,17 @@ export function renderCabinet(entries, key, select) {
   return list;
 }
 
-export function renderMaterial({ kind, value, categories }, related = [], siblings = [], select = () => {}) {
+export function renderMaterial(
+  { kind, value, categories },
+  related = [],
+  siblings = [],
+  select = () => {},
+  notePreview = null,
+) {
   const detail = element("div", "", "material-detail");
   const context = [kinds[kind], ...categories.map(({ name }) => name)].filter(Boolean).join(" · ");
-  detail.append(element("p", context, "record-meta"), element("h3", value.title || kinds[kind]));
+  detail.append(element("p", context, "record-meta"));
+  if (!notePreview) detail.append(element("h3", value.title || kinds[kind]));
   // U4(11): 연결 업무를 업무 색 띠와 함께 보이고, 같은 업무의 다른 자료로 바로 옮겨 갈 수 있게 한다
   if (categories.length) {
     const works = element("ul", "", "material-works");
@@ -242,7 +249,7 @@ export function renderMaterial({ kind, value, categories }, related = [], siblin
   if (kind === "note") {
     const date = value.updated_at?.slice(0, 10);
     if (date) detail.append(element("p", "최근 수정 · " + date, "record-meta"));
-    detail.append(element("p", value.text || "표시할 본문이 없습니다.", "summary-text"));
+    detail.append(notePreview ?? element("p", value.text || "표시할 본문이 없습니다.", "summary-text"));
   } else if (kind === "folder") {
     detail.append(element("p", "연결된 폴더는 해당 데스크탑 앱에서 열 수 있습니다.", "material-notice"));
   } else if (value.url) detail.append(externalLink(value.url));

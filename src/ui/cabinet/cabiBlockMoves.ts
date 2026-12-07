@@ -1,4 +1,4 @@
-import type { Editor } from "@tiptap/react";
+import type { Editor } from "@tiptap/core";
 import { NodeSelection, type EditorState } from "@tiptap/pm/state";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 // gutter = 최상위 블록(목록이면 목록 전체)의 왼쪽 — 들여쓴 목록 항목도 이끌이는 문장 맨 앞 같은 자리에(불렛을 가리지 않게)

@@ -3,7 +3,7 @@ import { EDGE_MAX } from "./.vercel/generated/note-text.mjs";
 
 const libraryTables = {
   notes: new Set(["week_note", "day_memo", "note_asset", "note_entry_link", "entry_item", "category"]),
-  cabinet: new Set(["category", "cabi_note", "cabinet_item", "cabinet_link", "entry_item"]),
+  cabinet: new Set(["category", "cabi_note", "cabi_asset", "cabinet_item", "cabinet_link", "entry_item"]),
 };
 const backgrounds = new Set(["yellow", "blue", "green", "pink"]);
 const blockNodes = new Set(["paragraph", "heading", "listItem", "taskItem", "tableRow"]);
@@ -33,12 +33,11 @@ function json(value) {
 
 const text = (value) => (typeof value === "string" ? value : "");
 
-export function noteImage(value) {
+function privateImage(value) {
   const ref = value.dataRef;
   if (
     typeof value.id !== "string" ||
     !value.id ||
-    typeof value.week_id !== "string" ||
     !imageTypes.has(value.mime) ||
     !ref ||
     typeof ref.objectId !== "string" ||
@@ -49,7 +48,19 @@ export function noteImage(value) {
     ref.bytes !== value.bytes
   )
     return null;
-  return { id: value.id, weekId: value.week_id, objectId: ref.objectId, bytes: ref.bytes, mime: value.mime };
+  return { id: value.id, objectId: ref.objectId, bytes: ref.bytes, mime: value.mime };
+}
+
+export function noteImage(value) {
+  const image = privateImage(value);
+  return image && typeof value.week_id === "string" ? { ...image, weekId: value.week_id } : null;
+}
+
+export function cabiNoteImage(value) {
+  const image = privateImage(value);
+  return image && value.owner_kind === "note" && typeof value.owner_id === "string" && value.owner_id
+    ? { ...image, noteId: value.owner_id }
+    : null;
 }
 
 function noteText(node, depth = 0) {

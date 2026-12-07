@@ -1,21 +1,39 @@
 /* global document, matchMedia, visualViewport, innerHeight, addEventListener, removeEventListener, navigator, crypto, confirm, requestAnimationFrame, getSelection */
 import { toneStatus } from "/assets/status-tone.js";
 
-const kinds = { paragraph: "문단", heading: "제목", bulletList: "글머리표", taskList: "체크 목록" };
-const el = (tag, text) => {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  return node;
+const loadDocument = () => import("/assets/cabi-document.js");
+const messages = {
+  NOTE_TOO_LARGE: "노트가 온라인 저장 한도를 초과했습니다.",
+  NOTE_FORMAT_UNSUPPORTED: "이 문서 형식은 데스크탑에서 열 수 있습니다.",
+  NOTE_CONFLICT: "다른 곳에서 노트가 바뀌었습니다. 작성 중인 내용은 아래에서 복사할 수 있습니다.",
+  READ_ONLY: "현재 이 노트를 읽기 전용으로 열었습니다.",
 };
+
 function action(label, handler) {
-  const button = el("button", label);
+  const button = document.createElement("button");
+  button.textContent = label;
   button.type = "button";
   button.className = "quiet";
   button.addEventListener("click", handler);
   return button;
 }
 
-export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, recover }) {
+export async function showCabiDocument(host, read, images) {
+  const [{ mountCabiDocument, documentPage, documentTitle }, data] = await Promise.all([
+    loadDocument(),
+    read(),
+  ]);
+  if (!host.isConnected) return null;
+  host.classList.add(documentPage, "cabi-rich-document");
+  const title = document.createElement("h3");
+  title.className = documentTitle;
+  title.textContent = data.title;
+  const content = document.createElement("div");
+  host.replaceChildren(title, content);
+  return mountCabiDocument(content, data.content, images(data.noteId));
+}
+
+export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, images, recover }) {
   const pick = (name) => dialog.querySelector("#cabi-note-" + name);
   const title = pick("title");
   const body = pick("body");
@@ -32,13 +50,15 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
   const choices = pick("choices");
   const conflict = pick("conflict");
   const desktop = matchMedia("(min-width: 1024px) and (pointer: fine)");
-  let source = null;
-  let data = null;
-  let draft = null;
-  let active = null;
-  let opener = null;
-  let trigger = null;
-  let pending = null;
+  let source;
+  let data;
+  let editor;
+  let sourceContent;
+  let documentUi;
+  let opener;
+  let trigger;
+  let pending;
+  let editing = false;
   let loading = false;
   let writing = false;
   let generation = 0;
@@ -56,15 +76,16 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
 
   function syncTools() {
     const focus = document.activeElement;
-    const activeInput = focus?.isContentEditable && dialog.contains(focus);
-    tools.hidden = !draft || !(desktop.matches || activeInput || tools.contains(focus));
+    tools.hidden =
+      !editing ||
+      !(
+        desktop.matches ||
+        (dialog.contains(focus) && (focus === title || focus.isContentEditable || tools.contains(focus)))
+      );
     move.hidden = !desktop.matches;
     finish.hidden = desktop.matches;
-    format.disabled = !active?.editable || writing;
-    add.disabled = writing;
-    move.disabled = !active || writing;
+    add.disabled = format.disabled = move.disabled = writing;
     dialog.toggleAttribute("data-touch", !desktop.matches);
-    dialog.toggleAttribute("data-toolbar", !tools.hidden);
     if (tools.hidden) clearChoices();
   }
 
@@ -86,141 +107,117 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
   }
 
   function syncState() {
-    edit.hidden = !data?.writable || Boolean(draft);
-    saveButton.hidden = cancel.hidden = !draft;
+    title.readOnly = !editing || writing;
+    edit.hidden = !data?.writable || editing;
+    saveButton.hidden = cancel.hidden = !editing;
     saveButton.disabled = cancel.disabled = close.disabled = writing;
-    if (draft) addEventListener("beforeunload", warn);
+    editor?.setEditable(editing && !writing, false);
+    if (editor) {
+      editor.view.dom.setAttribute("role", editing ? "textbox" : "document");
+      editor.view.dom.setAttribute("aria-multiline", String(editing));
+    }
+    if (editing) addEventListener("beforeunload", warn);
     else removeEventListener("beforeunload", warn);
     syncTools();
   }
 
-  function focusBlock(block, atEnd = true) {
-    const node = body.querySelector(`[data-cabi-block="${draft?.blocks.indexOf(block)}"]`);
-    if (!node) return;
-    node.focus({ preventScroll: true });
-    const selection = getSelection();
-    if (!selection) return;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    range.collapse(!atEnd);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    syncViewport();
-  }
-
-  function insertBlock(type, after = active) {
-    const block = { index: null, type, text: "", editable: true };
-    draft.blocks.splice(draft.blocks.indexOf(after) + 1, 0, block);
-    pending = null;
-    render(block);
-  }
-
-  function render(focus) {
+  function mountBody() {
     clearChoices();
-    title.textContent = (draft ?? data)?.title ?? "업무노트";
-    title.contentEditable = draft && !writing ? "plaintext-only" : "false";
-    if (draft) {
-      title.setAttribute("role", "textbox");
-      title.setAttribute("aria-label", "노트 제목");
-    } else {
-      title.removeAttribute("role");
-      title.removeAttribute("aria-label");
-    }
+    editor?.destroy();
     body.replaceChildren();
-    for (const [i, block] of ((draft ?? data)?.blocks ?? []).entries()) {
-      const text = el(block.type === "heading" ? "h3" : "p", block.text);
-      text.className = "cabi-note-block";
-      if (draft && block.editable && !writing) {
-        text.dataset.cabiBlock = i;
-        text.contentEditable = "plaintext-only";
-        text.dataset.placeholder = kinds[block.type] + " 입력";
-        text.setAttribute("role", "textbox");
-        text.setAttribute("aria-label", kinds[block.type] + " " + (i + 1));
-        text.setAttribute("aria-multiline", "true");
-        text.addEventListener("focus", () => {
-          active = block;
-        });
-        text.addEventListener("input", () => {
-          block.text = text.innerText;
+    title.value = data?.title ?? "";
+    title.hidden = !data;
+    if (data) {
+      const { documentTitle, documentPage, documentScroll, mountCabiDocument } = documentUi;
+      title.className = documentTitle;
+      pick("page").classList.add(documentPage, "cabi-rich-document");
+      pick("scroll").classList.add(documentScroll);
+      editor = mountCabiDocument(body, data.content, images(data.noteId), {
+        onUpdate: () => {
           pending = null;
-        });
-        text.addEventListener("keydown", (event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
-          event.preventDefault();
-          insertBlock(block.type === "heading" ? "paragraph" : block.type, block);
-        });
-      }
-      if (block.type === "protected") {
-        const retained = el("section");
-        retained.className = "cabi-note-retained";
-        retained.append(el("small", "데스크탑 서식"), text);
-        retained.addEventListener("click", () => {
-          active = block;
-          syncTools();
-        });
-        body.append(retained);
-      } else if (block.type === "taskList" || block.type === "bulletList") {
-        const item = el("div");
-        item.className = "cabi-note-item";
-        if (block.type === "taskList") {
-          const label = el("label");
-          const checkbox = el("input");
-          checkbox.type = "checkbox";
-          checkbox.checked = block.checked === true;
-          checkbox.disabled = !draft || writing;
-          checkbox.setAttribute("aria-label", "완료 · " + (block.text || "체크 항목"));
-          checkbox.addEventListener("change", () => {
-            block.checked = checkbox.checked;
-            pending = null;
-          });
-          label.append(checkbox);
-          item.append(label);
-        } else {
-          const bullet = el("span", "•");
-          bullet.setAttribute("aria-hidden", "true");
-          item.append(bullet);
-        }
-        item.append(text);
-        body.append(item);
-      } else body.append(text);
-    }
-    if (focus) focusBlock(focus);
+        },
+      });
+      sourceContent = JSON.stringify(editor.getJSON());
+    } else editor = null;
     syncState();
   }
 
   function openChoices(kind, button, keyboard) {
-    if (!draft || writing) return;
+    if (!editor || !editing || writing) return;
     if (trigger === button) return clearChoices();
     clearChoices();
     trigger = button;
     choices.replaceChildren();
+    const command = (label, run, pressed) => {
+      const choice = action(label, () => {
+        clearChoices();
+        run(editor.chain().focus());
+      });
+      if (pressed !== undefined) choice.setAttribute("aria-pressed", String(pressed));
+      choices.append(choice);
+    };
     if (kind === "move") {
-      const index = draft.blocks.indexOf(active);
-      for (const [step, label] of [
-        [-1, "위로 이동"],
-        [1, "아래로 이동"],
-      ]) {
-        const next = index + step;
-        const choice = action(label, () => {
-          [draft.blocks[index], draft.blocks[next]] = [draft.blocks[next], draft.blocks[index]];
-          pending = null;
-          render(active);
-        });
-        choice.disabled = index < 0 || next < 0 || next >= draft.blocks.length;
-        choices.append(choice);
-      }
+      command("위로 이동", () => documentUi.alterCabiBlock(editor, "up"));
+      command("아래로 이동", () => documentUi.alterCabiBlock(editor, "down"));
+    } else if (kind === "add") {
+      command("문단", (chain) => chain.insertContent({ type: "paragraph" }).run());
+      command("제목", (chain) => chain.insertContent({ type: "heading", attrs: { level: 2 } }).run());
+      command("글머리표", (chain) => chain.toggleBulletList().run());
+      command("번호 목록", (chain) => chain.toggleOrderedList().run());
+      command("체크 목록", (chain) => chain.toggleTaskList().run());
+      command("인용", (chain) => chain.toggleBlockquote().run());
+      command("코드 블록", (chain) => chain.toggleCodeBlock().run());
+      command("구분선", (chain) => chain.setHorizontalRule().run());
+      command("표", (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run());
     } else {
-      for (const [type, label] of Object.entries(kinds)) {
-        const choice = action(label, () => {
-          if (kind === "add") insertBlock(type);
-          else {
-            active.type = type;
-            pending = null;
-            render(active);
-          }
-        });
-        if (kind === "format") choice.setAttribute("aria-pressed", String(active?.type === type));
-        choices.append(choice);
+      for (const level of [1, 2, 3])
+        command(
+          "제목 " + level,
+          (chain) => chain.toggleHeading({ level }).run(),
+          editor.isActive("heading", { level }),
+        );
+      for (const [name, label] of [
+        ["bold", "굵게"],
+        ["italic", "기울임"],
+        ["strike", "취소선"],
+        ["code", "인라인 코드"],
+      ])
+        command(label, (chain) => chain.toggleMark(name).run(), editor.isActive(name));
+      for (const [color, label] of [
+        ["gray", "회색"],
+        ["orange", "주황"],
+        ["blue", "파랑"],
+        ["green", "초록"],
+        ["red", "빨강"],
+      ])
+        command(
+          label,
+          (chain) => chain.toggleMark("textColor", { color }).run(),
+          editor.isActive("textColor", { color }),
+        );
+      command("글자색 지우기", (chain) => chain.unsetMark("textColor").run());
+      const link = document.createElement("input");
+      link.type = "url";
+      link.placeholder = "https://";
+      link.value = editor.getAttributes("link").href ?? "";
+      link.setAttribute("aria-label", "링크 주소");
+      const applyLink = action("링크 적용", () => {
+        if (link.value && (!link.checkValidity() || !/^https?:\/\//i.test(link.value))) {
+          link.focus();
+          return;
+        }
+        const chain = editor.chain().focus().extendMarkRange("link");
+        if (link.value) chain.setLink({ href: link.value }).run();
+        else chain.unsetLink().run();
+        clearChoices();
+      });
+      choices.append(link, applyLink);
+      if (editor.isActive("table")) {
+        command("아래에 행 추가", (chain) => chain.addRowAfter().run());
+        command("오른쪽에 열 추가", (chain) => chain.addColumnAfter().run());
+        command("현재 행 삭제", (chain) => chain.deleteRow().run());
+        command("현재 열 삭제", (chain) => chain.deleteColumn().run());
+        command("표 삭제", (chain) => chain.deleteTable().run());
       }
     }
     choices.hidden = false;
@@ -231,21 +228,11 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
 
   function discard() {
     if (writing) return false;
-    if (draft && !confirm("저장하지 않은 편집을 버릴까요?")) return false;
-    draft = pending = null;
+    if (editing && !confirm("저장하지 않은 편집을 버릴까요?")) return false;
+    editing = false;
+    pending = null;
     syncState();
     return true;
-  }
-
-  function errorMessage(error) {
-    return (
-      {
-        NOTE_TOO_LARGE: "노트가 온라인 저장 한도를 초과했습니다.",
-        NOTE_FORMAT_UNSUPPORTED: "이 문서 형식은 데스크탑에서 열 수 있습니다.",
-        NOTE_CONFLICT: "다른 곳에서 노트가 바뀌었습니다. 작성 중인 내용은 아래에서 복사할 수 있습니다.",
-        READ_ONLY: "현재 이 노트를 읽기 전용으로 열었습니다.",
-      }[error.message] ?? "연결을 확인한 뒤 다시 시도해 주세요."
-    );
   }
 
   async function open(key, button) {
@@ -254,23 +241,25 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
     source = { key, token };
     opener = button;
     loading = true;
-    draft = data = null;
+    editing = false;
+    data = null;
     conflict.hidden = true;
-    render();
+    mountBody();
     status.textContent = "업무노트를 불러오는 중입니다.";
     if (!dialog.open) dialog.showModal();
     const call = ++generation;
     try {
-      const result = await read(token);
+      const [ui, note] = await Promise.all([loadDocument(), read(token)]);
       if (call !== generation) return;
-      data = result;
+      documentUi = ui;
+      data = note;
       status.textContent = "";
-      render();
+      mountBody();
     } catch (error) {
       if (call !== generation) return;
       if (error.status === 401) return recover(error);
-      toneStatus(status, errorMessage(error));
-      conflict.hidden = error.status !== 409 || error.message !== "NOTE_CONFLICT";
+      toneStatus(status, messages[error.message] ?? "연결을 확인한 뒤 다시 시도해 주세요.");
+      conflict.hidden = error.message !== "NOTE_CONFLICT";
       pick("copy").hidden = true;
     } finally {
       if (call === generation) loading = false;
@@ -278,10 +267,10 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
   }
 
   edit.addEventListener("click", () => {
-    draft = { title: data.title, blocks: data.blocks.map((block) => ({ ...block })) };
-    active = null;
-    render(draft.blocks.find((block) => block.editable));
-    if (!active) title.focus();
+    editing = true;
+    syncState();
+    editor.commands.focus("start");
+    requestAnimationFrame(syncTools);
   });
   close.addEventListener("click", () => {
     if (discard()) dialog.close();
@@ -290,7 +279,7 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
     if (!discard()) return;
     conflict.hidden = true;
     status.textContent = "";
-    render();
+    mountBody();
     edit.focus();
   });
   dialog.addEventListener("cancel", (event) => {
@@ -298,33 +287,24 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
   });
   dialog.addEventListener("close", () => {
     generation++;
-    loading = false;
-    draft = pending = null;
-    syncState();
+    loading = editing = false;
+    pending = data = null;
+    mountBody();
     opener?.focus();
   });
-  title.addEventListener("focus", () => {
-    active = null;
-  });
   title.addEventListener("input", () => {
-    draft.title = title.innerText;
     pending = null;
   });
   title.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    focusBlock(
-      draft?.blocks.find((block) => block.editable),
-      false,
-    );
+    if (editing) editor.commands.focus("start");
   });
-  dialog.addEventListener("focusin", (event) => {
-    if (event.target.isContentEditable) clearChoices();
-    syncTools();
-  });
+  dialog.addEventListener("focusin", syncTools);
   dialog.addEventListener("focusout", () => requestAnimationFrame(syncTools));
+  body.addEventListener("pointerdown", clearChoices);
   tools.addEventListener("mousedown", (event) => {
-    if (document.activeElement?.isContentEditable) event.preventDefault();
+    if (!event.target.closest("input") && document.activeElement?.isContentEditable) event.preventDefault();
   });
   tools.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !trigger) return;
@@ -350,11 +330,9 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
   visualViewport?.addEventListener("scroll", syncViewport);
 
   pick("copy").addEventListener("click", async () => {
-    if (!draft) return;
+    if (!editing) return;
     try {
-      await navigator.clipboard.writeText(
-        [draft.title, ...draft.blocks.map((block) => block.text)].join("\n\n"),
-      );
+      await navigator.clipboard.writeText(title.value + "\n\n" + editor.getText());
       status.textContent = "초안을 복사했습니다.";
     } catch {
       toneStatus(status, "복사 권한을 확인해 주세요. 본문을 선택해 복사할 수 있습니다.");
@@ -368,46 +346,31 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, rec
     else toneStatus(status, "이 노트를 더 이상 찾을 수 없습니다.");
   });
   saveButton.addEventListener("click", async () => {
-    if (!draft || writing) return;
+    if (!editing || writing) return;
+    const content = editor.getJSON();
     pending ??= {
       note: source.token,
       opId: crypto.randomUUID(),
-      title: draft.title.trim().replace(/\s+/g, " "),
+      title: title.value,
       editedAt: new Date().toISOString(),
-      blocks: draft.blocks
-        .filter((block) => block.index !== null || block.text.trim())
-        .map((block) => {
-          const initial = data.blocks[block.index];
-          if (
-            !block.editable ||
-            (initial?.type === block.type && initial.text === block.text && initial.checked === block.checked)
-          )
-            return { index: block.index };
-          return {
-            index: block.index,
-            type: block.type,
-            text: block.text,
-            ...(block.type === "taskList" ? { checked: !!block.checked } : {}),
-          };
-        }),
+      content: JSON.stringify(content) === sourceContent ? data.content : content,
     };
     writing = true;
     status.textContent = "저장하는 중입니다.";
-    render();
+    syncState();
     try {
       await save(pending);
-      draft = pending = null;
-      writing = false;
+      editing = writing = false;
       dialog.close();
       await reload();
     } catch (error) {
       if (error.status === 401) return recover(error);
-      toneStatus(status, errorMessage(error));
+      toneStatus(status, messages[error.message] ?? "연결을 확인한 뒤 다시 시도해 주세요.");
       conflict.hidden = error.message !== "NOTE_CONFLICT";
       pick("copy").hidden = false;
     } finally {
       writing = false;
-      render();
+      syncState();
     }
   });
 

@@ -77,6 +77,7 @@ const assets = new Map(
     ["/assets/tag-filter.js", ["text/javascript; charset=utf-8", "./public/tag-filter.js"]],
     ["/assets/tag-management.js", ["text/javascript; charset=utf-8", "./public/tag-management.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
+    ["/assets/cabi-document.css", ["text/css; charset=utf-8", "./.vercel/generated/cabi-document.css"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "./public/desktop-tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -87,6 +88,19 @@ const assets = new Map(
     [
       "/assets/gowun-dodum-license.txt",
       ["text/plain; charset=utf-8", "../public/licenses/GowunDodum-OFL-1.1.txt"],
+    ],
+    [
+      "/assets/pretendard-variable.woff2",
+      ["font/woff2", "./node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2"],
+    ],
+    [
+      "/assets/pretendard-license.txt",
+      ["text/plain; charset=utf-8", "../public/licenses/Pretendard-OFL-1.1.txt"],
+    ],
+    ["/assets/tiptap-license.txt", ["text/plain; charset=utf-8", "./node_modules/@tiptap/core/LICENSE.md"]],
+    [
+      "/assets/prosemirror-license.txt",
+      ["text/plain; charset=utf-8", "./node_modules/prosemirror-model/LICENSE"],
     ],
     ["/assets/exceljs-license.txt", ["text/plain; charset=utf-8", "./node_modules/exceljs/LICENSE"]],
     ["/assets/sqljs-license.txt", ["text/plain; charset=utf-8", "./node_modules/sql.js/LICENSE"]],
@@ -113,6 +127,7 @@ assets.set("/assets/workspace-palette.css", {
 });
 assets.set("/assets/workspace-icons.svg", { type: "image/svg+xml", body: workspaceSprite });
 const exportAssets = new Map([
+  ["/assets/cabi-document.js", "./.vercel/generated/cabi-document.js"],
   ["/assets/universe-scene.js", "./.vercel/generated/universe-scene.js"],
   ["/assets/export-worker.js", "./.vercel/generated/export-worker.js"],
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],

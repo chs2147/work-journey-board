@@ -1,4 +1,12 @@
 @font-face {
+  font-family: "Pretendard Variable";
+  font-style: normal;
+  font-weight: 45 920;
+  font-display: block;
+  src: url("/assets/pretendard-variable.woff2") format("woff2-variations");
+}
+
+@font-face {
   font-family: "Gowun Dodum";
   src: url("/assets/gowun-dodum.woff2") format("woff2");
   font-style: normal;
@@ -2101,7 +2109,7 @@
   min-width: 0;
 }
 
-.material-detail :is(h3, p) {
+.material-detail :is(h3, p):not(:where(.cabi-note-preview *)) {
   margin: 0;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -4062,61 +4070,24 @@ body.web-login {
   grid-row: 2;
 }
 .cabi-note-scroll > article {
-  max-width: 710px;
   min-height: 420px;
-  margin-inline: auto;
-  padding: clamp(18px, 4.4vw, 46px);
 }
 .cabi-note-scroll .status:empty {
   display: none;
 }
-.journal #cabi-note-title {
-  margin: 0 0 var(--sp-5);
-  font-size: clamp(26px, 5vw, 39px);
-  line-height: 1.2;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+.cabi-note-preview {
+  min-width: 0;
+  width: 100%;
 }
-.cabi-note-block {
-  margin: 0 0 var(--sp-3);
-  white-space: pre-wrap;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-  line-height: 1.65;
+.journal .cabi-rich-document {
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
 }
-h3.cabi-note-block {
-  margin-block-start: var(--sp-5);
+.journal .cabi-rich-document .ProseMirror :is(h1, h2) {
+  font-weight: bold;
 }
-.cabi-note-item {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: baseline;
-}
-.cabi-note-item label {
-  display: grid;
-  place-items: center;
-  min-height: 40px;
-}
-.cabi-note-item input[type="checkbox"] {
-  accent-color: var(--primary-bg);
-}
-.cabi-note-item:has(:checked) p {
-  text-decoration: line-through;
-  color: var(--text-2);
-}
-.cabi-note-retained {
-  padding-inline-start: var(--sp-3);
-  border-inline-start: 2px solid var(--line);
-  color: var(--text-2);
-}
-.cabi-note-dialog [contenteditable="plaintext-only"] {
-  min-height: 1.5em;
-  cursor: text;
-}
-.cabi-note-dialog [contenteditable="plaintext-only"]:empty::before {
-  content: attr(data-placeholder);
-  color: var(--text-2);
-  pointer-events: none;
+.journal .cabi-note-dialog[data-touch] .cabi-note-scroll {
+  padding: 22px 18px 40px;
 }
 .cabi-note-tools {
   position: relative;
@@ -4164,4 +4135,17 @@ h3.cabi-note-block {
 }
 .cabi-note-dialog[data-touch] #cabi-note-finish {
   margin-inline-start: auto;
+}
+
+/* The vertical rail has room for the expanded menu even when the labels are collapsed. */
+@media (600px <= width < 1160px) {
+  .workspace-nav .nav-secondary {
+    display: grid;
+  }
+  .workspace-nav a span {
+    display: none;
+  }
+  .workspace-nav [data-view-link="search"] {
+    margin-block-start: var(--sp-3);
+  }
 }

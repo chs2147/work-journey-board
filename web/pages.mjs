@@ -5,7 +5,15 @@ const teaser = "https://chs2147.github.io/work-journey-board/";
 function renderLayout(
   title,
   content,
-  { script = false, workspace = false, entry = false, openBeta = false, account = "", bodyClass = "" } = {},
+  {
+    script = false,
+    workspace = false,
+    entry = false,
+    openBeta = false,
+    account = "",
+    bodyClass = "",
+    cabi = false,
+  } = {},
 ) {
   // U4: 로그인 뒤 계정 화면(워크스페이스 목록·새 공간·계정 설정·웹 설정)은 앱 틀(머리줄 + 레일/하단 메뉴)로 감싼다.
   // 이용 가이드·약관·처리방침·로그인은 로그인하지 않아도 보므로 공개 틀을 쓴다.
@@ -20,6 +28,7 @@ function renderLayout(
   ${workspace || entry ? '<script src="/assets/theme-early.js"></script>' : ""}
   <link rel="stylesheet" href="/assets/style.css">
   ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/web-design.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
+  ${cabi ? '<link rel="stylesheet" href="/assets/cabi-document.css">' : ""}
   ${script ? '<script type="module" src="/assets/app.js"></script>' : ""}
   <script type="module" src="/assets/web-back.js"></script>
   ${workspace || entry ? '<script type="module" src="/assets/rail-width.js"></script>' : ""}
@@ -260,13 +269,13 @@ function cabiNoteDialog() {
       <div class="cabi-note-choices" id="cabi-note-choices" role="group" aria-label="노트 편집 옵션" hidden></div>
     </div>
     <div class="cabi-note-scroll" id="cabi-note-scroll">
-      <article>
+      <article id="cabi-note-page">
         <p class="status" id="cabi-note-status" role="status"></p>
         <div class="actions" id="cabi-note-conflict" hidden>
           <button type="button" class="quiet" id="cabi-note-copy">내 초안 복사</button>
           <button type="button" class="quiet" id="cabi-note-latest">최신본 열기</button>
         </div>
-        <h2 id="cabi-note-title"></h2>
+        <input id="cabi-note-title" type="text" aria-label="노트 제목" readonly maxlength="200">
         <div id="cabi-note-body"></div>
       </article>
     </div>
@@ -599,10 +608,10 @@ export function pageFor(path, version, workspace, release) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-1.6 5"/></svg>
           </button>
         </header>
-        <nav class="journal-nav" aria-label="워크스페이스 화면">${Object.entries(views)
+        <nav class="journal-nav workspace-nav" aria-label="워크스페이스 화면">${Object.entries(views)
           .map(
             ([key, name]) =>
-              `<a href="/app/${id}/${key}" data-view-link="${key}"${secondary.includes(key) ? ' class="nav-secondary"' : ""}${key === view || (key === "cabinet" && view === "notes") || (key === "universe" && view === "knowledge") ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${viewIcons[key]}</svg><span>${name}</span></a>`,
+              `<a href="/app/${id}/${key}" data-view-link="${key}" aria-label="${name}" title="${name}"${secondary.includes(key) ? ' class="nav-secondary"' : ""}${key === view || (key === "cabinet" && view === "notes") || (key === "universe" && view === "knowledge") ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${viewIcons[key]}</svg><span>${name}</span></a>`,
           )
           .join("")}</nav>
         <section class="journal-body" aria-labelledby="journal-title">
@@ -774,12 +783,8 @@ export function pageFor(path, version, workspace, release) {
           <div class="space-picker-body">
             <p id="space-picker-status" role="status" class="status"></p>
             <ul id="space-picker-list" class="space-list"></ul>
-            <a class="journal-tool-link" href="/spaces">워크스페이스</a>
             <a class="journal-tool-link primary new-workspace-action" href="/spaces/new">신규 워크스페이스</a>
             <a class="journal-tool-link" href="/app/${id}/settings">워크스페이스 관리</a>
-            <a class="journal-tool-link" href="/settings/account">계정 설정</a>
-            <a class="journal-tool-link" href="/settings/web">웹 설정</a>
-          <a class="journal-tool-link nav-admin" href="/settings/admin" data-workspace-admin hidden>관리</a>
           </div>
         </dialog>
         ${
@@ -800,7 +805,7 @@ export function pageFor(path, version, workspace, release) {
             : ""
         }
       </main><script src="/assets/workspace.js" type="module"></script>`,
-      { workspace: true },
+      { workspace: true, cabi: view === "cabinet" },
     );
   }
   if (path === "/login")
@@ -1070,6 +1075,9 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
           <ul>
             <li><a href="/assets/gowun-dodum-license.txt">고운돋움 · SIL OFL 1.1</a></li>
             <li><a href="/assets/fluent-emoji-license.txt">Fluent Emoji · MIT</a></li>
+            <li><a href="/assets/pretendard-license.txt">Pretendard · SIL OFL 1.1</a></li>
+            <li><a href="/assets/tiptap-license.txt">TipTap · MIT</a></li>
+            <li><a href="/assets/prosemirror-license.txt">ProseMirror · MIT</a></li>
             <li><a href="/assets/exceljs-license.txt">ExcelJS · MIT</a></li>
             <li><a href="/assets/sqljs-license.txt">SQL.js · MIT</a></li>
             <li><a href="/assets/date-fns-license.txt">date-fns · MIT</a></li>
@@ -1139,7 +1147,7 @@ function helpPage(layout) {
       </section>
       <section class="web-settings-section" id="materials">
         <h2>메모·Cabi.NET·연결 찾기</h2>
-        <p>Cabi.NET에서 업무노트를 열고 <strong>편집</strong>을 눌러 문서에 직접 입력합니다. 휴대폰과 폴드에서는 키보드 위에서 추가와 서식을 고릅니다. 데스크탑의 블록 작업 메뉴에서 선택한 문단을 옮길 수 있습니다.</p>
+        <p>Cabi.NET에서 업무노트를 고르면 기존 글자 서식, 표, 구분선, 이미지가 미리보기에 표시됩니다. 노트를 열고 <strong>편집</strong>을 누르면 같은 문서에서 글과 표를 수정할 수 있습니다. 휴대폰과 폴드에서는 키보드 위에서 추가와 서식을 고릅니다. 데스크탑의 블록 작업 메뉴에서 선택한 문단을 옮길 수 있습니다.</p>
         <p><strong>더 보기</strong>에서 주간 메모, Cabi.NET, Universe를 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
         <p>Universe에서 은하 또는 포커스를 고르고 2D와 3D를 전환합니다. 3D에서는 지도를 드래그하거나 자동 회전을 켤 수 있습니다. 같은 항목을 목록에서도 열 수 있습니다.</p>
         <p>Cabi.NET에서 링크를 등록할 때 제목을 비워 두면 사이트 이름을 씁니다. [링크 순서]에서는 손잡이를 끌거나 위·아래 단추로 순서를 바꿉니다.</p>

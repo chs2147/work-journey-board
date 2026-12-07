@@ -1,6 +1,6 @@
 /* global Buffer */
 import { WebError } from "./upstream.mjs";
-import { cabiText, cabiTitle } from "./.vercel/generated/cabi-note.mjs";
+import { cabiAssetIds, cabiText, cabiTitle, validateCabiDocument } from "./.vercel/generated/cabi-note.mjs";
 
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const plainTypes = new Set(["paragraph", "heading", "bulletList", "taskList"]);
@@ -63,7 +63,17 @@ function blockView(node, index) {
 
 export function noteDocument(value) {
   const doc = decode(value);
-  return { title: value.title, blocks: doc.content.map(blockView), updatedAt: value.updated_at };
+  try {
+    return {
+      noteId: value.id,
+      title: value.title,
+      content: validateCabiDocument(doc),
+      blocks: doc.content.map(blockView),
+      updatedAt: value.updated_at,
+    };
+  } catch {
+    throw new WebError("NOTE_FORMAT_UNSUPPORTED", 409);
+  }
 }
 
 function editBlock(previous, view, update) {
@@ -126,6 +136,10 @@ export function applyNoteDocument(value, title, blocks, editedAt) {
   });
   if (seen.size !== doc.content.length) throw invalid();
   const next = { ...doc, content: content.length ? content : [paragraph("")] };
+  return noteRevision(value, title, next, editedAt);
+}
+
+function noteRevision(value, title, next, editedAt) {
   const updated = {
     ...value,
     title: cabiTitle(title),
@@ -137,4 +151,31 @@ export function applyNoteDocument(value, title, blocks, editedAt) {
   // The existing workspace sync RPC bounds each record.
   if (Buffer.byteLength(JSON.stringify(updated)) > 240_000) throw new WebError("NOTE_TOO_LARGE", 400);
   return updated;
+}
+
+export function applyRichNoteDocument(value, title, content, editedAt) {
+  if (
+    typeof title !== "string" ||
+    title.includes("\0") ||
+    [...title].length > 200 ||
+    !Number.isSafeInteger(value.revision) ||
+    value.revision < 0 ||
+    content?.type !== "doc" ||
+    !Array.isArray(content.content) ||
+    content.content.length > 2000
+  )
+    throw invalid();
+  const original = decode(value);
+  try {
+    const next = validateCabiDocument(content);
+    const allowedImages = new Set(cabiAssetIds(original));
+    if (cabiAssetIds(next).some((id) => !allowedImages.has(id))) throw invalid();
+    const canonical = validateCabiDocument(original);
+    // A title-only edit does not rewrite the desktop document.
+    const document = JSON.stringify(next) === JSON.stringify(canonical) ? original : next;
+    return noteRevision(value, title, document, editedAt);
+  } catch (error) {
+    if (error instanceof WebError) throw error;
+    throw invalid();
+  }
 }
