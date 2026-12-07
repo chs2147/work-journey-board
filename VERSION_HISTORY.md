@@ -2,6 +2,10 @@
 
 [README로 돌아가기](README.md#version-history) · 최신 5개 항목은 README에도 표시합니다. 정식판과 RC 이력을 모두 보존합니다.
 
+### v1.56.2 (2026-12-07) — 웹 Open Beta · 로그인 세션 권한 분리
+
+- Preview와 공개 웹의 세션 저장소 권한을 분리했습니다. [릴리스 노트](docs/release-notes/v1.56.2.md)
+
 ### v1.56.1 (2026-12-04) — 웹 Open Beta · 로그인 인증번호 발송 개선
 
 - 인증번호 발송이 제한된 요청이 전체 웹 로그인에 영향을 주는 문제를 줄였습니다. [릴리스 노트](docs/release-notes/v1.56.1.md)

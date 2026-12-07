@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "product": "Work Journey Board",
-  "catalogVersion": "1.56.1",
-  "asOfDate": "2026-12-04",
-  "baseRelease": "1.56.1",
-  "sourceCommit": "230e6f5",
+  "catalogVersion": "1.56.2",
+  "asOfDate": "2026-12-07",
+  "baseRelease": "1.56.2",
+  "sourceCommit": "a7c88fd",
   "appSchemaVersion": 20,
   "versionDefinition": "최초 제공 = 비RC 출시 이력에서 기능 제공이 확인된 최초 버전(0.x 개발판 포함); RC는 preview로 별도 기록",
   "verificationScope": "문서·출시 이력·현행 소스 위치 대조. 기능별 실기 전수 검증을 뜻하지 않음.",
@@ -12869,22 +12869,30 @@
           "type": "changed",
           "description": "웹 오픈베타에서 인증번호 발송 한도를 보강했습니다. 데스크탑 로그인 동작은 변경하지 않았습니다.",
           "source": "docs/release-notes/v1.56.1.md"
+        },
+        {
+          "version": "1.56.2",
+          "type": "changed",
+          "description": "웹 Preview와 공개 오픈베타의 로그인 세션 DB 권한을 분리했습니다.",
+          "source": "docs/release-notes/v1.56.2.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.50.0.md",
         "docs/release-notes/v1.56.1.md",
+        "docs/release-notes/v1.56.2.md",
         "docs/v2-design/94-invite-only-signup.md"
       ],
       "implementation": [
         "src-tauri/src/online.rs",
         "src/ui/preview/AccountPanel.tsx",
-        "web/server.mjs"
+        "web/server.mjs",
+        "web/session-store.mjs"
       ],
       "verification": "단위·E2E(브라우저 가상 서버)·Rust 시험. 운영 서버 실서버 점검 15/15(103). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "G-9 첫 온라인 정식판(1.50.0).",
-      "lastChanged": "1.56.1",
+      "lastChanged": "1.56.2",
       "schemaRequirement": "DB v20"
     },
     {
