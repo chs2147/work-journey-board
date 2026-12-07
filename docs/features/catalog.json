@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "product": "Work Journey Board",
-  "catalogVersion": "1.56.3",
+  "catalogVersion": "1.56.4",
   "asOfDate": "2026-12-07",
-  "baseRelease": "1.56.3",
-  "sourceCommit": "86a4cb8",
+  "baseRelease": "1.56.4",
+  "sourceCommit": "c5cc669",
   "appSchemaVersion": 20,
   "versionDefinition": "최초 제공 = 비RC 출시 이력에서 기능 제공이 확인된 최초 버전(0.x 개발판 포함); RC는 preview로 별도 기록",
   "verificationScope": "문서·출시 이력·현행 소스 위치 대조. 기능별 실기 전수 검증을 뜻하지 않음.",
@@ -627,20 +627,28 @@
           "type": "added",
           "description": "오늘 배지와 선택 요일 강조를 별도로 표시한다.",
           "source": "README.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "오늘·주간 웹에서 선택한 날짜의 색상띠를 날짜 칸 하단에 표시합니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
         "docs/i-m1-plan.md",
-        "README.md"
+        "README.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
-        "src/ui/board"
+        "src/ui/board",
+        "web/public/workspace.css"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "0.2.5",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
@@ -732,22 +740,30 @@
           "type": "changed",
           "description": "데일리 뷰 날짜 줄의 [전체 가져오기] 단추 제거(Alt+Shift+P·카드별 [가져오기]는 유지).",
           "source": "docs/release-notes/v1.24.2.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "오늘·주간 웹에서 기록 없이 업무와 태그를 만들고, 본 항목과 세부 항목을 열로 나누어 입력합니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
         "docs/i-m1-plan.md",
         "README.md",
         "docs/release-notes/v1.24.1.md",
-        "docs/release-notes/v1.24.2.md"
+        "docs/release-notes/v1.24.2.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
-        "src/ui/board"
+        "src/ui/board",
+        "web/public/add-work.js"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "1.24.2",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
@@ -7926,21 +7942,29 @@
           "type": "added",
           "description": "회사·개인 등 공간마다 폴더와 SQLite 일지 한 파일을 분리한다.",
           "source": "docs/release-notes/v1.8.0.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "웹의 데스크탑 레일 너비를 조절하고 워크스페이스 관리와 더 보기 화면을 개선했습니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
         "docs/multi-board-spec.md",
         "README.md",
-        "docs/release-notes/v1.8.0.md"
+        "docs/release-notes/v1.8.0.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
-        "src/ui/settings/WorkspaceSettings.tsx"
+        "src/ui/settings/WorkspaceSettings.tsx",
+        "web/public/rail-width.js"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "1.8.0",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
@@ -11850,6 +11874,12 @@
           "type": "changed",
           "description": "\"/\" 블록 메뉴는 빈 줄 맨 앞에서만(표 칸·코드·문장 중간은 글자 그대로), 이끌이·\"/\" 메뉴는 메뉴 밖 클릭·이어 쓰기로 닫힘, 메뉴를 창 안에 배치하고 [닫기]를 늘 보이게.",
           "source": "docs/release-notes/v1.52.0.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "업무노트를 웹에서 편집하고 저장합니다. 휴대폰과 폴드는 하단 공통 도구를 사용합니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
@@ -11867,17 +11897,19 @@
         "docs/release-notes/v1.24.0.md",
         "docs/release-notes/v1.24.1.md",
         "docs/improve-v25-spec.md",
-        "docs/release-notes/v1.52.0.md"
+        "docs/release-notes/v1.52.0.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
         "src/ui/cabinet",
         "src/data/cabiRepository.ts",
-        "src/domain/cabi.ts"
+        "src/domain/cabi.ts",
+        "web/public/cabi-note-editor.js"
       ],
       "verification": "브라우저/저장소 자동 검사 대상. Windows/macOS 실제 설치·WebView 간 드래그는 실기 확인 필요.",
       "reviewStatus": "미검토",
       "reviewNote": "사용자 승인으로 1.20.0 정식 도입 버전 확정. 실기 전수 검토와 구분.",
-      "lastChanged": "1.52.0",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v17"
     },
     {
@@ -13148,23 +13180,31 @@
           "type": "changed",
           "description": "계정·관리자 사용량을 항목별 행과 게이지로, 관리자 설정 정리.",
           "source": "docs/release-notes/v1.51.0.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "웹 관리 화면에서 프로젝트·계정 사용량, 등록, 한도, 정지·재개, 계정 삭제를 제공합니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.50.0.md",
         "docs/v2-design/100-g5-data-lifecycle.md",
         "docs/release-notes/v1.51.0.md",
-        "docs/improve-v24-spec.md"
+        "docs/improve-v24-spec.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
         "src-tauri/src/online_space.rs",
         "src/ui/preview/OnlineChrome.tsx",
-        "src/ui/preview/AccountUsage.tsx"
+        "src/ui/preview/AccountUsage.tsx",
+        "web/public/admin-settings.js"
       ],
       "verification": "단위·E2E(브라우저 가상 서버)·Rust 시험. 운영 서버 실서버 점검 15/15(103). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "G-9 첫 온라인 정식판(1.50.0).",
-      "lastChanged": "1.51.0",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "DB v20"
     },
     {
@@ -13882,21 +13922,29 @@
           "type": "added",
           "description": "업무 타임라인 [경과 복사] 옆 [내보내기]로 지금 기간의 경과를 업무경과_업무 이름_기간.md로 저장한다(주 = 제목, 요일 = 소제목, 연결 메모 = 인용, 완료 ✓).",
           "source": "docs/release-notes/v1.56.0.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "웹 요약 메뉴에서 주간 요약과 업무별 진행경과를 각각 Markdown으로 내보냅니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.56.0.md",
-        "docs/improve-v28-spec.md"
+        "docs/improve-v28-spec.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
         "src/domain/insights.ts",
-        "src/ui/insights/timelineExport.ts"
+        "src/ui/insights/timelineExport.ts",
+        "web/public/progress-summary.js"
       ],
       "verification": "단위(timelineMarkdown)·E2E(improve-v28). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "개선 v28(1.56.0 Open Beta).",
       "kind": "제품 기능",
-      "lastChanged": "1.56.0",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "DB v20(구조 변경 없음)"
     },
     {
@@ -13923,22 +13971,30 @@
           "type": "added",
           "description": "업무노트 줄 손잡이(⠿)를 다른 노트 줄 위·아래 반에 놓아 표시 순서를 바꾼다. 새 노트는 맨 위, 거르기·검색 중에도 숨은 노트는 제자리. 순서는 일지 화면 설정(ui.cabiNoteOrder).",
           "source": "docs/release-notes/v1.56.0.md"
+        },
+        {
+          "version": "1.56.4",
+          "type": "changed",
+          "description": "데스크탑 웹에서 커서가 있는 노트 블록을 공통 블록 작업 메뉴에서 옮깁니다.",
+          "source": "docs/release-notes/v1.56.4.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.56.0.md",
-        "docs/improve-v28-spec.md"
+        "docs/improve-v28-spec.md",
+        "docs/release-notes/v1.56.4.md"
       ],
       "implementation": [
         "src/domain/cabinet.ts",
         "src/data/cabiRepository.ts",
-        "src/ui/cabinet/CabiHub.tsx"
+        "src/ui/cabinet/CabiHub.tsx",
+        "web/public/cabi-note-editor.js"
       ],
       "verification": "단위(cabiNoteOrder)·E2E(improve-v28). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "개선 v28(1.56.0 Open Beta).",
       "kind": "제품 기능",
-      "lastChanged": "1.56.0",
+      "lastChanged": "1.56.4",
       "schemaRequirement": "DB v20(구조 변경 없음)"
     }
   ],

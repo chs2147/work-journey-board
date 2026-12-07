@@ -2,6 +2,10 @@
 
 [README로 돌아가기](README.md#version-history) · 최신 5개 항목은 README에도 표시합니다. 정식판과 RC 이력을 모두 보존합니다.
 
+### v1.56.4 (2026-12-07) — 웹 Open Beta · 업무노트 편집과 업무별 진행경과
+
+- 웹 업무노트 편집, 업무 추가, 두 가지 요약 Markdown, 관리자 메뉴와 화면 배치를 개선했습니다. [릴리스 노트](docs/release-notes/v1.56.4.md)
+
 ### v1.56.3 (2026-12-07) — 웹 Open Beta · 보드·워크스페이스 UI 및 Universe 개선
 
 - 인증번호, 업무 태그, 2단계 기록 입력, 외형·테마 선택을 개선했습니다. Universe에 2D·3D와 자동 회전을 추가했습니다. [릴리스 노트](docs/release-notes/v1.56.3.md)
