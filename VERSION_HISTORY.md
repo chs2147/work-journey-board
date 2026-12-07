@@ -2,6 +2,10 @@
 
 [README로 돌아가기](README.md#version-history) · 최신 5개 항목은 README에도 표시합니다. 정식판과 RC 이력을 모두 보존합니다.
 
+### v1.56.3 (2026-12-07) — 웹 Open Beta · 보드·워크스페이스 UI 및 Universe 개선
+
+- 인증번호, 업무 태그, 2단계 기록 입력, 외형·테마 선택을 개선했습니다. Universe에 2D·3D와 자동 회전을 추가했습니다. [릴리스 노트](docs/release-notes/v1.56.3.md)
+
 ### v1.56.2 (2026-12-07) — 웹 Open Beta · 로그인 세션 권한 분리
 
 - Preview와 공개 웹의 세션 저장소 권한을 분리했습니다. [릴리스 노트](docs/release-notes/v1.56.2.md)

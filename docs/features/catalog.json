@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "product": "Work Journey Board",
-  "catalogVersion": "1.56.2",
+  "catalogVersion": "1.56.3",
   "asOfDate": "2026-12-07",
-  "baseRelease": "1.56.2",
-  "sourceCommit": "a7c88fd",
+  "baseRelease": "1.56.3",
+  "sourceCommit": "86a4cb8",
   "appSchemaVersion": 20,
   "versionDefinition": "최초 제공 = 비RC 출시 이력에서 기능 제공이 확인된 최초 버전(0.x 개발판 포함); RC는 preview로 별도 기록",
   "verificationScope": "문서·출시 이력·현행 소스 위치 대조. 기능별 실기 전수 검증을 뜻하지 않음.",
@@ -8407,6 +8407,12 @@
           "type": "changed",
           "description": "은하·초점 보기에서 같은 공간·업무의 같은 이름 본 항목을 노드 하나로 묶고, 상세 [기록]에서 날짜별 원본·세부를 펼침. 지도는 본 항목부터, [세부 펼치기]로 하위 항목.",
           "source": "docs/release-notes/v1.51.0.md"
+        },
+        {
+          "version": "1.56.3",
+          "type": "changed",
+          "description": "웹에서 은하·포커스·목록 보기를 제공하고 연결 상세를 유지합니다.",
+          "source": "docs/release-notes/v1.56.3.md"
         }
       ],
       "sources": [
@@ -8417,17 +8423,19 @@
         "docs/release-notes/v1.23.0-rc.1.md",
         "docs/release-notes/v1.23.0.md",
         "docs/release-notes/v1.51.0.md",
-        "docs/improve-v24-spec.md"
+        "docs/improve-v24-spec.md",
+        "docs/release-notes/v1.56.3.md"
       ],
       "implementation": [
         "src/ui/universe",
-        "src/ui/universe/UniverseView.tsx"
+        "src/ui/universe/UniverseView.tsx",
+        "web/public/universe-map.js"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "1.51.0",
+      "lastChanged": "1.56.3",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
@@ -9122,6 +9130,12 @@
           "type": "changed",
           "description": "승인된 RC 기능을 정식 main에 반영. 최종 수정 팔레트의 보기 도구는 상단에 유지하며 CI·두 플랫폼 빌드와 사용자 배포 확인 후 승인.",
           "source": "docs/release-notes/v1.22.0.md"
+        },
+        {
+          "version": "1.56.3",
+          "type": "changed",
+          "description": "웹에서 WebGL 3D·2D 지도와 자동 회전 모드를 제공합니다.",
+          "source": "docs/release-notes/v1.56.3.md"
         }
       ],
       "sources": [
@@ -9129,16 +9143,18 @@
         "README.md",
         "docs/release-notes/v1.15.0.md",
         "docs/improve-v18-spec.md",
-        "docs/release-notes/v1.22.0.md"
+        "docs/release-notes/v1.22.0.md",
+        "docs/release-notes/v1.56.3.md"
       ],
       "implementation": [
-        "src/ui/universe"
+        "src/ui/universe",
+        "web/universe-scene.mjs"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "1.22.0",
+      "lastChanged": "1.56.3",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
@@ -12875,24 +12891,32 @@
           "type": "changed",
           "description": "웹 Preview와 공개 오픈베타의 로그인 세션 DB 권한을 분리했습니다.",
           "source": "docs/release-notes/v1.56.2.md"
+        },
+        {
+          "version": "1.56.3",
+          "type": "changed",
+          "description": "웹 로그인 인증번호칸의 간격과 포커스 표시를 개선했습니다.",
+          "source": "docs/release-notes/v1.56.3.md"
         }
       ],
       "sources": [
         "docs/release-notes/v1.50.0.md",
         "docs/release-notes/v1.56.1.md",
         "docs/release-notes/v1.56.2.md",
-        "docs/v2-design/94-invite-only-signup.md"
+        "docs/v2-design/94-invite-only-signup.md",
+        "docs/release-notes/v1.56.3.md"
       ],
       "implementation": [
         "src-tauri/src/online.rs",
         "src/ui/preview/AccountPanel.tsx",
         "web/server.mjs",
-        "web/session-store.mjs"
+        "web/session-store.mjs",
+        "web/pages.mjs"
       ],
       "verification": "단위·E2E(브라우저 가상 서버)·Rust 시험. 운영 서버 실서버 점검 15/15(103). 정식 설치판 실기는 릴리스 노트 '설치 후 확인'.",
       "reviewStatus": "미검토",
       "reviewNote": "G-9 첫 온라인 정식판(1.50.0).",
-      "lastChanged": "1.56.2",
+      "lastChanged": "1.56.3",
       "schemaRequirement": "DB v20"
     },
     {
