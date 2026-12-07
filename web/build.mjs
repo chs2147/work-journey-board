@@ -179,6 +179,8 @@ for (const file of runtimeFiles) copy(file, "web/" + file);
 for (const file of ["icon.svg", "wordmark.svg"]) copy("../site/" + file, "site/" + file);
 for (const file of ["category-colors.json", "fonts/GowunDodum-Regular.woff2"])
   copy("../src/shared/" + file, "src/shared/" + file);
+for (const file of ["m1-en-color.svg", "m1-en-reverse.svg"])
+  copy("../src/shared/brand/sanbonjini/" + file, "src/shared/brand/sanbonjini/" + file);
 for (const file of ["GowunDodum-OFL-1.1.txt", "Pretendard-OFL-1.1.txt", "FluentEmoji-MIT.txt"])
   copy("../public/licenses/" + file, "public/licenses/" + file);
 copy("../poc/v2-cloud/cloud-environment.mjs", "poc/v2-cloud/cloud-environment.mjs");

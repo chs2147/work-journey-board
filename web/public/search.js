@@ -1,5 +1,6 @@
 /* global document, URL, location, sessionStorage */
 import { cardStatuses, cardTypes, searchTypes, snippet } from "/assets/search-data.js";
+import { iconGlyph } from "/assets/web-icons.js";
 
 export const searchResultLimit = 100;
 
@@ -63,7 +64,7 @@ export function openSearchNavigation(workspace, scope) {
       host.hidden = index < 0;
       host.replaceChildren();
       if (index < 0) return;
-      // U2: 한 줄 탐색 막대 — [검색으로 돌아가기] 1 / N [‹] [›] (좁은 화면은 아이콘만, 이름은 화면 읽기용)
+      // U2: 한 줄 탐색 막대 — 검색으로 돌아가기, 결과 위치, 이전·다음 결과
       const icon = (path) =>
         `<svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
       const labelled = (node, path, title) => {
@@ -75,11 +76,10 @@ export function openSearchNavigation(workspace, scope) {
         node.append(label);
         return node;
       };
-      const back = labelled(
-        element("a", "", "journal-tool-link trail-back"),
-        "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3.5 3.5",
-        "검색으로 돌아가기",
-      );
+      const back = element("a", "", "web-back trail-back");
+      back.title = "검색으로 돌아가기";
+      back.setAttribute("aria-label", back.title);
+      back.innerHTML = iconGlyph("back");
       const date =
         typeof trail.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(trail.date) ? "?date=" + trail.date : "";
       back.href = prefix + "search" + date;

@@ -1,6 +1,20 @@
-import { iconAttrs, iconLabel, WEB_ICONS } from "./web-icons.mjs";
+import { iconAttrs, iconGlyph, iconLabel } from "./web-icons.mjs";
 
 const teaser = "https://chs2147.github.io/work-journey-board/";
+
+function serviceFooter() {
+  return `<footer class="site-footer">
+    <nav aria-label="서비스 정보">
+      <a href="/help">웹 이용 가이드</a>
+      <a href="/terms">이용약관</a>
+      <a href="/privacy">개인정보 처리방침</a>
+    </nav>
+    <div class="site-maker"><small>Powered by</small><a href="https://sanbonjini.vercel.app" aria-label="sanbonjini 브랜드 사이트">
+      <img class="site-maker-light" src="/assets/sanbonjini-m1.svg" height="40" alt="sanbonjini">
+      <img class="site-maker-dark" src="/assets/sanbonjini-m1-dark.svg" height="40" alt="sanbonjini">
+    </a></div>
+  </footer>`;
+}
 
 function renderLayout(
   title,
@@ -45,24 +59,11 @@ function renderLayout(
     </a>
     <nav aria-label="안내">
       <a href="${teaser}">소개 사이트</a>
-      <a href="/help">웹 이용 가이드</a>
     </nav>
   </header>`
   }
   ${content}
-  ${
-    workspace || account
-      ? ""
-      : `<footer class="site-footer">
-    <nav aria-label="서비스 정보">
-      <a href="/terms">이용약관</a>
-      <a href="/privacy">개인정보 처리방침</a>
-      <a href="/help">웹 이용 가이드</a>
-      <a href="mailto:chs2147@gmail.com">운영 문의</a>
-    </nav>
-    <small>© 2026 sanbonjini</small>
-  </footer>`
-  }
+  ${workspace || account ? "" : serviceFooter()}
 </body>
 </html>`;
 }
@@ -71,7 +72,11 @@ function renderLayout(
 // 뒤로가기: 모노그램 아이콘 버튼 하나로 통일(텍스트 없음, 이름은 화면 읽기·툴팁).
 // web-back.js가 같은 사이트의 이전 화면이 있으면 그리로, 없으면 href(상위 화면)로 보낸다.
 function backButton(href, attrs = "") {
-  return `<a class="web-back" href="${href}" data-web-back aria-label="뒤로" title="뒤로"${attrs}><svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${WEB_ICONS.back}</svg></a>`;
+  return `<a class="web-back" href="${href}" data-web-back aria-label="뒤로" title="뒤로"${attrs}>${iconGlyph("back")}</a>`;
+}
+
+function noteIcon(id, icon, label, attrs = "", className = "quiet") {
+  return `<button type="button" id="cabi-note-${id}" class="${className} web-icon-button" aria-label="${label}" title="${label}" ${attrs}>${iconGlyph(icon)}</button>`;
 }
 
 // 기본 화면(하단 메뉴·레일 첫 묶음)이 아닌 화면의 상위 화면
@@ -80,7 +85,6 @@ const backTargets = {
   summary: "week",
   notes: "week",
   export: "week",
-  settings: "day",
   knowledge: "universe",
   search: "more",
   cabinet: "more",
@@ -110,7 +114,6 @@ const accountViews = [
   ["account", "/settings/account", "account", "계정 설정", "계정"],
   ["web", "/settings/web", "gear", "웹 설정"],
   ["admin", "/settings/admin", "shield", "관리"],
-  ["help", "/help", "help", "이용 가이드", "가이드"],
 ];
 
 function accountShell(current, content) {
@@ -124,18 +127,12 @@ function accountShell(current, content) {
     <nav class="journal-nav" aria-label="계정 화면">${accountViews
       .map(
         ([key, href, icon, name, short = name]) =>
-          `<a href="${href}"${short === name ? "" : ` aria-label="${name}" title="${name}"`}${key === "help" ? ' class="nav-secondary"' : key === "admin" ? ` class="nav-admin" data-admin-link${current === "admin" ? "" : " hidden"}` : ""}${key === current ? ' aria-current="page"' : ""}><svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${WEB_ICONS[icon]}</svg><span>${short}</span></a>`,
+          `<a href="${href}"${short === name ? "" : ` aria-label="${name}" title="${name}"`}${key === "admin" ? ` class="nav-admin" data-admin-link${current === "admin" ? "" : " hidden"}` : ""}${key === current ? ' aria-current="page"' : ""}>${iconGlyph(icon)}<span>${short}</span></a>`,
       )
       .join("")}</nav>
     <div class="journal-body web-account-body">
       ${content}
-      <footer class="web-account-footer">
-        <nav aria-label="서비스 정보">
-          <a href="/help">웹 이용 가이드</a>
-          <a href="/terms">이용약관</a>
-          <a href="/privacy">개인정보 처리방침</a>
-        </nav>
-      </footer>
+      ${serviceFooter()}
     </div>
   </div>`;
 }
@@ -191,7 +188,7 @@ const viewTitles = {
   universe: "Universe",
   cabinet: "Cabi.NET",
   export: "내보내기",
-  settings: "워크스페이스 관리",
+  settings: "워크스페이스 설정",
   more: "더 보기",
 };
 const viewIcons = {
@@ -252,20 +249,21 @@ function appearanceFields(legend) {
 }
 
 function cabiNoteDialog() {
+  const tool = 'aria-expanded="false" aria-controls="cabi-note-choices"';
   return `<dialog id="cabi-note-editor" class="record-dialog cabi-note-dialog" aria-label="업무노트">
     <header class="record-panel-header">
-      <button type="button" id="cabi-note-close" class="quiet">${iconLabel("back", "Cabi.NET")}</button>
+      ${noteIcon("close", "back", "뒤로", "", "web-back")}
       <div class="actions">
-        <button type="button" id="cabi-note-edit" class="primary" hidden>편집</button>
-        <button type="button" id="cabi-note-cancel" class="quiet" hidden>취소</button>
-        <button type="button" id="cabi-note-save" class="primary" hidden>저장</button>
+        ${noteIcon("edit", "edit", "편집", "hidden")}
+        ${noteIcon("cancel", "undo", "취소", "hidden")}
+        ${noteIcon("save", "check", "저장", "hidden", "primary")}
       </div>
     </header>
     <div id="cabi-note-tools" class="cabi-note-tools" role="group" aria-label="업무노트 편집 도구" hidden>
-      <button type="button" class="quiet" id="cabi-note-add" aria-expanded="false" aria-controls="cabi-note-choices">${iconLabel("add", "추가")}</button>
-      <button type="button" class="quiet" id="cabi-note-format" aria-expanded="false" aria-controls="cabi-note-choices">Aa 서식</button>
-      <button type="button" class="quiet" id="cabi-note-move" aria-expanded="false" aria-controls="cabi-note-choices">⋯ 블록 작업</button>
-      <button type="button" class="quiet" id="cabi-note-finish">입력 완료</button>
+      ${noteIcon("add", "plus", "추가", tool)}
+      ${noteIcon("format", "type", "서식", tool)}
+      ${noteIcon("move", "order", "블록 작업", tool)}
+      ${noteIcon("finish", "complete", "입력 완료")}
       <div class="cabi-note-choices" id="cabi-note-choices" role="group" aria-label="노트 편집 옵션" hidden></div>
     </div>
     <div class="cabi-note-scroll" id="cabi-note-scroll">
@@ -436,7 +434,22 @@ function dayMarkDialog() {
 }
 
 function cabinetDialogs() {
-  return `<dialog id="cabinet-link-dialog" class="record-dialog" aria-labelledby="cabinet-link-title">
+  return `<dialog id="cabinet-note-manage" class="record-dialog" aria-labelledby="cabinet-note-manage-title">
+    <header class="record-panel-header"><h2 id="cabinet-note-manage-title"></h2>${closeButton("data-close")}</header>
+    <form class="record-editor">
+      <div class="cabinet-link-fields" id="cabinet-note-create-fields">
+        <label>연결할 업무<select name="category" required></select></label>
+        <label>제목<input name="title" maxlength="200" placeholder="제목 없는 노트"></label>
+      </div>
+      <p id="cabinet-note-confirm-text" hidden></p>
+      <p class="status" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="primary"></button>
+        <button type="button" class="quiet" data-retry hidden>다시 시도</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="cabinet-link-dialog" class="record-dialog" aria-labelledby="cabinet-link-title">
     <header class="record-panel-header"><h2 id="cabinet-link-title">링크 등록</h2>${closeButton("data-close")}</header>
     <form class="record-editor">
       <div id="cabinet-link-fields" class="cabinet-link-fields">
@@ -603,7 +616,7 @@ export function pageFor(path, version, workspace, release) {
           </a>
           <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-space-mark" hidden></span><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
           <output class="journal-sync" id="journal-sync" aria-live="off">연결 중</output>
-          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings" ${iconAttrs("space", "워크스페이스 관리")}>${iconLabel("space", "워크스페이스 관리")}</a>`}
+          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings" ${iconAttrs("gear", "워크스페이스 설정")}>${iconLabel("gear", "워크스페이스 설정")}</a>`}
           <button type="button" class="quiet journal-refresh" id="journal-refresh" aria-label="새로고침" title="새로고침">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-1.6 5"/></svg>
           </button>
@@ -624,7 +637,7 @@ export function pageFor(path, version, workspace, release) {
             : ""
         }
         <div class="journal-toolbar">
-          <div class="journal-title">${backTargets[view] ? backButton(`/app/${id}/${backTargets[view]}`, ` data-view-link="${backTargets[view]}"`) : ""}<h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1>
+          <div class="journal-title">${view === "settings" ? backButton("/spaces") : backTargets[view] ? backButton(`/app/${id}/${backTargets[view]}`, ` data-view-link="${backTargets[view]}"`) : ""}<h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1>
             ${["day", "week"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/important" data-view-link="important" ${iconAttrs("star", "중요 업무")}>${iconLabel("star", "중요 업무")}<span id="important-count" class="important-count" hidden></span></a>` : ""}
             ${["week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary" ${iconAttrs("summary", "주간 요약")}>${iconLabel("summary", "주간 요약")}</a>` : ""}
             ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes" ${iconAttrs("note", "주간 메모")}>${iconLabel("note", "주간 메모")}</a>` : ""}
@@ -633,7 +646,6 @@ export function pageFor(path, version, workspace, release) {
             ${view === "knowledge" ? `<a class="journal-tool-link" href="/app/${id}/universe" data-view-link="universe" ${iconAttrs("universe", "Universe")}>${iconLabel("universe", "Universe")}</a><a class="journal-tool-link" href="/app/${id}/search" data-view-link="search" ${iconAttrs("search", "통합 검색")}>${iconLabel("search", "통합 검색")}</a>` : ""}
             ${["day", "week", "kanban"].includes(view) ? `<a class="journal-tool-link" href="/help#${view === "kanban" ? "kanban" : "records"}" ${iconAttrs("help", view === "kanban" ? "칸반 도움말" : "기록 도움말")}>${iconLabel("help", view === "kanban" ? "칸반 도움말" : "기록 도움말")}</a>` : ""}
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export" ${iconAttrs("export", "내보내기")}>${iconLabel("export", "내보내기")}</a>` : ""}
-            ${view === "settings" ? `<a class="journal-tool-link" href="#category-lifecycle" id="category-lifecycle-jump" hidden>업무 관리</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${
@@ -689,7 +701,7 @@ export function pageFor(path, version, workspace, release) {
           }
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
           ${view === "notes" ? `<button type="button" class="quiet" id="notes-markdown" ${iconAttrs("export", "Markdown 다운로드")} disabled>${iconLabel("export", "Markdown 다운로드")}</button>` : ""}
-          ${view === "cabinet" ? `<button type="button" class="primary" id="cabinet-add-link" ${iconAttrs("link", "링크 등록")} hidden>${iconLabel("link", "링크 등록")}</button><button type="button" class="quiet" id="cabinet-order-links" ${iconAttrs("list", "링크 순서")} hidden>${iconLabel("list", "링크 순서")}</button>` : ""}
+          ${view === "cabinet" ? `<div class="cabinet-primary-actions"><button type="button" class="primary" id="cabinet-add-note" hidden>${iconLabel("plus", "신규 업무노트")}</button><button type="button" class="quiet" id="cabinet-add-link" hidden>${iconLabel("link", "링크 등록")}</button><button type="button" class="quiet" id="cabinet-order-links" ${iconAttrs("list", "링크 순서")} hidden>${iconLabel("list", "링크 순서")}</button></div>` : ""}
           ${view === "summary" ? `<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy" ${iconAttrs("copy", "요약 복사")}>${iconLabel("copy", "요약 복사")}</button><button type="button" class="quiet" id="journal-download" ${iconAttrs("export", "Markdown 다운로드")}>${iconLabel("export", "Markdown 다운로드")}</button></div>` : ""}
           ${
             ["day", "week"].includes(view)
@@ -730,7 +742,6 @@ export function pageFor(path, version, workspace, release) {
             ${appearanceFields("워크스페이스 외형 설정")}
             <div class="actions">
               <button type="submit" class="primary">저장</button>
-              <button type="button" class="quiet" id="appearance-reload">최신 설정 불러오기</button>
             </div>
             <p id="appearance-status" class="status" role="status"></p>
           </form>
@@ -774,6 +785,7 @@ export function pageFor(path, version, workspace, release) {
         </dialog>
         </div>
         <noscript>기록을 보려면 자바스크립트를 켜 주세요.</noscript>
+        ${serviceFooter()}
         </section>
         ${["day", "week"].includes(view) ? quickEntryDialog() + addWorkDialog() + categoryDialog() + entryStructureDialog() + entryBulkDialog() + dayMarkDialog() : ""}
         ${view === "cabinet" ? cabinetDialogs() + cabiNoteDialog() : ""}
@@ -784,7 +796,7 @@ export function pageFor(path, version, workspace, release) {
             <p id="space-picker-status" role="status" class="status"></p>
             <ul id="space-picker-list" class="space-list"></ul>
             <a class="journal-tool-link primary new-workspace-action" href="/spaces/new">신규 워크스페이스</a>
-            <a class="journal-tool-link" href="/app/${id}/settings">워크스페이스 관리</a>
+            <a class="journal-tool-link" href="/spaces">워크스페이스 관리</a>
           </div>
         </dialog>
         ${
@@ -1067,7 +1079,6 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
         <p id="web-version">${shownVersion}</p>
         ${openBeta ? '<p class="record-meta">Open Beta</p>' : ""}
         <div class="actions">
-          <a class="journal-tool-link" href="/help">웹 이용 가이드</a>
           <a class="journal-tool-link" href="${source}">변경 내역</a>
         </div>
         <details class="web-help-example">
@@ -1147,7 +1158,8 @@ function helpPage(layout) {
       </section>
       <section class="web-settings-section" id="materials">
         <h2>메모·Cabi.NET·연결 찾기</h2>
-        <p>Cabi.NET에서 업무노트를 고르면 기존 글자 서식, 표, 구분선, 이미지가 미리보기에 표시됩니다. 노트를 열고 <strong>편집</strong>을 누르면 같은 문서에서 글과 표를 수정할 수 있습니다. 휴대폰과 폴드에서는 키보드 위에서 추가와 서식을 고릅니다. 데스크탑의 블록 작업 메뉴에서 선택한 문단을 옮길 수 있습니다.</p>
+        <p>Cabi.NET에서 업무노트를 고르면 글자 서식, 표, 구분선, 이미지가 미리보기에 표시됩니다. <strong>업무노트 열기</strong>를 누르면 바로 편집할 수 있습니다. 휴대폰과 폴드에서는 키보드 위의 추가·서식 아이콘을 사용합니다. 데스크탑의 블록 작업 아이콘으로 선택한 문단을 옮길 수 있습니다.</p>
+        <p><strong>신규 업무노트</strong>에서 연결할 업무를 골라 노트를 만듭니다. 미리보기의 자물쇠 아이콘으로 삭제를 잠그거나 해제할 수 있습니다. 잠금을 해제한 뒤 휴지통 아이콘으로 노트를 삭제합니다.</p>
         <p><strong>더 보기</strong>에서 주간 메모, Cabi.NET, Universe를 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
         <p>Universe에서 은하 또는 포커스를 고르고 2D와 3D를 전환합니다. 3D에서는 지도를 드래그하거나 자동 회전을 켤 수 있습니다. 같은 항목을 목록에서도 열 수 있습니다.</p>
         <p>Cabi.NET에서 링크를 등록할 때 제목을 비워 두면 사이트 이름을 씁니다. [링크 순서]에서는 손잡이를 끌거나 위·아래 단추로 순서를 바꿉니다.</p>
@@ -1155,7 +1167,7 @@ function helpPage(layout) {
       <section class="web-settings-section" id="settings">
         <h2>웹 설정과 도움 받기</h2>
         <p><a href="/settings/web">웹 설정</a>에서 테마와 워크스페이스 시작 화면을 선택합니다. 연결 문제가 있으면 <strong>연결 확인</strong>을 눌러 상태를 보고, 필요하면 진단을 복사해 운영 문의에 첨부할 수 있습니다.</p>
-        <div class="actions"><a class="journal-tool-link" href="${teaser}guide/">데스크탑 이용 가이드</a></div>
+        <div class="actions"><a class="journal-tool-link" href="${teaser}guide/">데스크탑 이용 가이드</a><a class="journal-tool-link" href="mailto:chs2147@gmail.com">운영 문의</a></div>
       </section>
     </main>
   `,

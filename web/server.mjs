@@ -81,6 +81,8 @@ const assets = new Map(
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "./public/desktop-tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
+    ["/assets/sanbonjini-m1.svg", ["image/svg+xml", "../src/shared/brand/sanbonjini/m1-en-color.svg"]],
+    ["/assets/sanbonjini-m1-dark.svg", ["image/svg+xml", "../src/shared/brand/sanbonjini/m1-en-reverse.svg"]],
     [
       "/assets/fluent-emoji-license.txt",
       ["text/plain; charset=utf-8", "../public/licenses/FluentEmoji-MIT.txt"],
@@ -225,7 +227,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|cabi-note|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -557,6 +559,7 @@ export function createWebHandler({
           "kanban-manage": workspaces.manageKanban,
           "cabinet-manage": workspaces.manageCabinet,
           "cabi-note": workspaces.saveCabiNote,
+          "cabi-note-manage": workspaces.manageCabiNote,
           "day-mark": workspaces.saveDayMark,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
@@ -571,6 +574,7 @@ export function createWebHandler({
             "kanban-manage": 15000,
             "cabinet-manage": 40000,
             "cabi-note": 300000,
+            "cabi-note-manage": 220000,
             summary: 250000,
             appearance: 400000,
             delete: jsonLimit,

@@ -12,7 +12,6 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   container.append(document.getElementById("workspace-settings-template").content.cloneNode(true));
   const form = container.querySelector("form");
   const fields = form.querySelector("fieldset");
-  const reloadButton = form.querySelector("#appearance-reload");
   const name = form.elements.namedItem("name");
   const color = form.elements.namedItem("color");
   const icon = form.elements.namedItem("icon");
@@ -43,7 +42,6 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
     preview.textContent = look.name.trim() || "워크스페이스";
     fields.disabled = saving || !editable();
     save.disabled = saving || !editable() || !dirty();
-    reloadButton.disabled = saving;
     if (dirty()) addEventListener("beforeunload", warn);
     else removeEventListener("beforeunload", warn);
   }
@@ -65,15 +63,6 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
     pending = undefined;
     status.textContent = "";
     render();
-  });
-
-  reloadButton.addEventListener("click", async () => {
-    if (!canLeave()) return;
-    status.textContent = "최신 설정을 불러오는 중입니다.";
-    if (await reload()) {
-      adopt(latest);
-      status.textContent = "최신 설정을 불러왔습니다.";
-    } else toneStatus(status, "최신 설정을 불러오지 못했습니다.");
   });
 
   form.addEventListener("submit", async (event) => {
@@ -106,8 +95,16 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
       if (error.status === 401 || error.status === 404) recover(error);
       else if (error.message === "APPEARANCE_CONFLICT") {
         pending = undefined;
-        status.textContent =
-          "다른 기기에서 워크스페이스 설정을 변경했습니다. 입력한 값은 그대로 유지했습니다. 최신 설정을 불러온 뒤 다시 저장해 주세요.";
+        const refreshed = await reload();
+        if (stopped) return;
+        if (refreshed) base = latest;
+        toneStatus(
+          status,
+          refreshed
+            ? "다른 기기에서 설정을 변경했습니다. 최신 설정을 기준으로 입력을 확인한 뒤 다시 저장해 주세요."
+            : "최신 설정을 불러오지 못했습니다. 연결을 확인해 주세요.",
+          "warn",
+        );
       } else {
         status.textContent =
           error.message === "READ_ONLY"

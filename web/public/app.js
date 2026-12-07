@@ -1,5 +1,10 @@
 /* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout, URLSearchParams */
-import { displaySpaceMark, orderSpaces, rememberSpaceOrder } from "/assets/space-display.js";
+import {
+  displaySpaceMark,
+  orderSpaces,
+  rememberSpaceOrder,
+  spaceSettingsLink,
+} from "/assets/space-display.js";
 import { recentWorkspace, showFirstHelp, spaceStart } from "/assets/web-preferences.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 import { toneStatus } from "/assets/status-tone.js";
@@ -192,7 +197,8 @@ if (list || usageList) {
   if (welcome) {
     document.querySelector("#close-space-welcome").addEventListener("click", () => {
       welcome.hidden = true;
-      document.querySelector('.space-heading a[href="/settings/web"]').focus();
+      orderButton.focus();
+      if (orderButton.hidden) document.querySelector('.space-heading a[href="/spaces/new"]')?.focus();
     });
   }
   const sessionEvents =
@@ -291,14 +297,7 @@ if (list || usageList) {
             actions.append(move);
           }
           item.append(actions);
-        } else {
-          const settings = document.createElement("a");
-          settings.href = `/app/${space.id}/settings`;
-          settings.className = "journal-tool-link";
-          settings.textContent = "워크스페이스 관리";
-          settings.setAttribute("aria-label", space.name + " 워크스페이스 관리");
-          item.append(settings);
-        }
+        } else item.append(spaceSettingsLink(space));
         return item;
       }),
     );

@@ -1,5 +1,5 @@
 /* global document, URL */
-import { iconLabel } from "/assets/web-icons.js";
+import { iconGlyph, iconLabel } from "/assets/web-icons.js";
 import { enableCardReordering } from "/assets/kanban.js";
 import { mountSyncSave } from "/assets/sync-save.js";
 
@@ -185,6 +185,139 @@ export function mountCabinetTools({ current, send, reload, recover, select }) {
       choices.replaceChildren();
       list.replaceChildren();
       form.reset();
+    },
+  };
+}
+
+export function mountCabiNoteManagement({ current, send, reload, recover, selected }) {
+  const create = pick("add-note");
+  const dialog = pick("note-manage");
+  const form = dialog.querySelector("form");
+  const fields = pick("note-create-fields");
+  const message = pick("note-confirm-text");
+  const submit = form.querySelector('[type="submit"]');
+  const { category, title } = form.elements;
+  let action;
+  let noteKey;
+
+  function populate() {
+    const { categories, work, note } = current(noteKey);
+    const creating = action === "create";
+    fields.hidden = !creating;
+    message.hidden = creating;
+    category.required = creating;
+    const name = creating
+      ? "신규 업무노트"
+      : action === "delete"
+        ? "업무노트 삭제"
+        : note?.value.deleteLocked
+          ? "삭제 잠금 해제"
+          : "삭제 잠금";
+    pick("note-manage-title").textContent = name;
+    submit.textContent = creating ? "만들고 편집" : name;
+    submit.classList.toggle("danger-action", action === "delete");
+    if (creating) {
+      const selected = category.value || work;
+      category.replaceChildren();
+      for (const { value, target } of categories) {
+        if (!target) continue;
+        const option = document.createElement("option");
+        option.value = value.id;
+        option.textContent = value.name;
+        category.append(option);
+      }
+      if ([...category.options].some(({ value }) => value === selected)) category.value = selected;
+    } else {
+      message.textContent = !note
+        ? "이미 삭제된 업무노트입니다."
+        : action === "delete"
+          ? `‘${note.value.title}’ 업무노트와 첨부 이미지를 삭제할까요?`
+          : note.value.deleteLocked
+            ? "이 업무노트를 삭제할 수 있도록 잠금을 해제합니다."
+            : "이 업무노트를 삭제할 수 없도록 잠급니다.";
+    }
+  }
+
+  const editor = mountSyncSave(dialog, {
+    send,
+    reload,
+    recover,
+    errors: { NOTE_DELETE_LOCKED: "삭제 잠금을 해제한 뒤 다시 시도해 주세요." },
+    lock(locked) {
+      const { note } = current(noteKey);
+      category.disabled = title.disabled = locked || action !== "create";
+      submit.disabled =
+        locked ||
+        (action === "create"
+          ? !category.value
+          : !note?.note || (action === "delete" && (!note.remove || note.value.deleteLocked)));
+    },
+    saved(payload, result, loaded) {
+      dialog.close();
+      selected(result.key, payload.action, loaded);
+    },
+    conflict: populate,
+  });
+
+  function open(kind, key) {
+    action = kind;
+    noteKey = key;
+    form.reset();
+    category.replaceChildren();
+    populate();
+    editor.reset();
+    dialog.showModal();
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const { categories, head, note, assets } = current(noteKey);
+    if (action === "create") {
+      const proof = categories.find(({ value }) => value.id === category.value)?.target;
+      if (proof)
+        editor.save(
+          { action, category: proof, title: title.value, editedAt: new Date().toISOString() },
+          head,
+        );
+    } else if (note?.note) {
+      if (action === "lock") editor.save({ action, note: note.note, locked: !note.value.deleteLocked }, head);
+      else if (note.remove) editor.save({ action, note: note.remove, assets }, head);
+    }
+  });
+  create.addEventListener("click", () => open("create"));
+
+  return {
+    update() {
+      const { head, categories } = current();
+      create.hidden = head === undefined;
+      create.disabled = !categories.some(({ target }) => target);
+      create.title = create.disabled ? "업무를 먼저 추가해 주세요." : "신규 업무노트";
+    },
+    actions(note) {
+      const row = document.createElement("div");
+      row.className = "actions cabi-note-management";
+      if (current().head === undefined || !note.note) return row;
+      const locked = note.value.deleteLocked;
+      for (const [kind, icon, name] of [
+        ["lock", locked ? "lock" : "unlock", locked ? "삭제 잠금 해제" : "삭제 잠금"],
+        ["delete", "trash", "업무노트 삭제"],
+      ]) {
+        const control = button(name, () => open(kind, note.key));
+        control.classList.add("web-icon-button");
+        control.innerHTML = iconGlyph(icon);
+        control.setAttribute("aria-label", name);
+        control.title = name;
+        if (kind === "delete") {
+          control.classList.add("danger-action");
+          control.disabled = locked || !note.remove;
+        }
+        row.append(control);
+      }
+      return row;
+    },
+    reset() {
+      if (dialog.open) dialog.close();
+      editor.reset();
     },
   };
 }

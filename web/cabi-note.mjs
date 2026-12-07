@@ -67,6 +67,7 @@ export function noteDocument(value) {
     return {
       noteId: value.id,
       title: value.title,
+      deleteLocked: Boolean(value.delete_locked),
       content: validateCabiDocument(doc),
       blocks: doc.content.map(blockView),
       updatedAt: value.updated_at,
@@ -74,6 +75,26 @@ export function noteDocument(value) {
   } catch {
     throw new WebError("NOTE_FORMAT_UNSUPPORTED", 409);
   }
+}
+
+export function newNote(id, categoryId, title, timestamp) {
+  if (typeof title !== "string" || title.includes("\0") || [...title].length > 200) throw invalid();
+  return {
+    id,
+    category_id: categoryId,
+    title: cabiTitle(title),
+    content: JSON.stringify(validateCabiDocument({ type: "doc", content: [{ type: "paragraph" }] })),
+    plain_text: "",
+    format_version: 1,
+    revision: 1,
+    created_at: timestamp,
+    updated_at: timestamp,
+    delete_locked: 0,
+  };
+}
+
+export function noteAssets(value) {
+  return cabiAssetIds(decode(value));
 }
 
 function editBlock(previous, view, update) {

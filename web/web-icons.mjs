@@ -23,7 +23,19 @@ export const WEB_ICONS = {
   complete: '<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M4.5 8l2.5 2.5 4.5-5"/>',
   copy: '<path d="M4 10H2V2h8v2"/><rect x="6" y="6" width="8" height="8"/>',
   space: '<path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 8l5.5-3.5M8 8v6.5"/>',
-  link: '<path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1"/>',
+  link: '<path d="m6.6 9.4 2.8-2.8m-2.6-.7 2.3-2.3a2.5 2.5 0 0 1 3.5 3.5l-2 2m-1.4 1-2.3 2.3a2.5 2.5 0 0 1-3.5-3.5l2-2"/>',
+  plus: '<path d="M8 2.5v11m-5.5-5.5h11"/>',
+  check: '<path d="m3 8 3 3 7-7"/>',
+  edit: '<path d="m2.5 10.5 8-8 3 3-8 8h-3zm5.5-5.5 3 3"/>',
+  type: '<path d="m1.5 12 3.5-8 3.5 8M3 9h4m6-2a2 2 0 0 0-2 2v1a2 2 0 0 0 2 2h1V7z"/>',
+  undo: '<path d="M5.5 3.5 2 7l3.5 3.5M2 7h8a3 3 0 0 1 0 6"/>',
+  lock: '<rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2m-3 3v1"/>',
+  unlock: '<rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 5.8-1m-2.8 6v1"/>',
+  trash: '<path d="M2.5 4.5h11m-7.5 0V2.5H10v2m-6 0 .7 9h6.6l.7-9M7 7v4m2-4v4"/>',
+  table: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 7h12M2 10h12M8 3v10"/>',
+  rule: '<path d="M2 8h12"/>',
+  quote: '<path d="M6 4H2.5v4H6c0 2.5-1.3 3.5-2.8 4M13.5 4H10v4h3.5c0 2.5-1.3 3.5-2.8 4"/>',
+  code: '<path d="m5 4-4 4 4 4m6-8 4 4-4 4M9.5 3l-3 10"/>',
   list: '<path d="M6 4h7M6 8h7M6 12h7M2.5 4H3M2.5 8H3M2.5 12H3"/>',
   folder:
     '<path d="M1.75 4.25a1 1 0 0 1 1-1h3l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/>',
@@ -41,7 +53,11 @@ export const WEB_ICONS = {
 
 /** 단추 안쪽: 아이콘 + 이름(span.web-label). 좁은 화면에서 이름은 화면 읽기용으로 남는다. */
 export function iconLabel(key, label) {
-  return `<svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${WEB_ICONS[key]}</svg><span class="web-label">${label}</span>`;
+  return `${iconGlyph(key)}<span class="web-label">${label}</span>`;
+}
+
+export function iconGlyph(key) {
+  return `<svg class="web-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${WEB_ICONS[key]}</svg>`;
 }
 
 /** 단추 속성: 아이콘 표식 + 툴팁 */

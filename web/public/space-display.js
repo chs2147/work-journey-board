@@ -1,4 +1,5 @@
 /* global document, localStorage */
+import { iconGlyph } from "/assets/web-icons.js";
 const svgNS = "http://www.w3.org/2000/svg";
 const storageKey = (scope) => (/^[a-f0-9]{64}$/.test(scope ?? "") ? "wj-web-space-order:" + scope : null);
 
@@ -13,6 +14,16 @@ export function displaySpaceMark(container, { color, icon }) {
   glyph.setAttribute("href", "/assets/workspace-icons.svg#" + encodeURIComponent(icon));
   graphic.append(glyph);
   container.replaceChildren(graphic);
+}
+
+export function spaceSettingsLink(space) {
+  const link = document.createElement("a");
+  link.href = `/app/${space.id}/settings`;
+  link.className = "journal-tool-link web-icon-button";
+  link.title = `${space.name} 워크스페이스 설정`;
+  link.setAttribute("aria-label", link.title);
+  link.innerHTML = iconGlyph("gear");
+  return link;
 }
 
 export function orderSpaces(spaces, scope) {

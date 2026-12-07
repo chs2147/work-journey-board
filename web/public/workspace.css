@@ -199,6 +199,15 @@
 .journal-body {
   grid-area: body;
   min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.journal .site-footer {
+  padding-inline: var(--sp-4);
+  background: var(--surface-card);
+  color: var(--text-2);
 }
 
 .journal-columns {
@@ -2129,7 +2138,8 @@
   }
 
   .journal {
-    display: block;
+    display: flex;
+    flex-direction: column;
   }
 
   .journal-body {
@@ -3058,8 +3068,8 @@
   background: var(--surface-card);
 }
 .web-account-body {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: var(--sp-5);
   padding: var(--sp-5) max(var(--sp-5), env(safe-area-inset-right)) var(--sp-5)
     max(var(--sp-5), env(safe-area-inset-left));
@@ -3074,19 +3084,8 @@
   background: var(--surface-card);
   box-shadow: none;
 }
-.web-account-footer {
-  max-width: var(--web-read-width);
-  padding-top: var(--sp-4);
-  border-top: 1px solid var(--line);
-}
-.web-account-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-}
-.web-account-footer a {
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+.web-account-body > .site-footer {
+  padding-inline: 0;
 }
 @media (max-width: 599px) {
   .web-account-body {
@@ -3267,13 +3266,39 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--web-control-h);
-  height: var(--web-control-h);
+  width: max(44px, var(--web-control-h, 44px));
+  height: max(44px, var(--web-control-h, 44px));
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface-card);
   color: var(--text-1);
   text-decoration: none;
+}
+.web-icon-button,
+.journal .web-icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.space-picker-body .space-list .space-picker-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.space-picker-body .space-list li:has([aria-current="true"]) {
+  background: var(--surface-focus);
+}
+.space-picker-open span:last-child {
+  overflow-wrap: anywhere;
+}
+.journal-settings > :is(.workspace-settings-section, .workspace-appearance) {
+  background: var(--surface-card);
+  position: static;
 }
 .web-back:hover {
   background: var(--btn-bg);
@@ -3920,9 +3945,28 @@ body.web-login {
 .journal .week-day[aria-pressed="true"]::after {
   margin: 0;
 }
-.journal-cabinet .material-row {
-  padding: 12px 16px;
-  gap: 5px;
+.journal .journal-cabinet .material-row {
+  padding: var(--sp-3) var(--sp-4);
+  gap: var(--sp-1);
+}
+.cabinet-primary-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.cabinet-primary-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.journal .cabi-note-management .danger-action,
+#cabinet-note-manage .danger-action {
+  color: var(--danger);
+}
+#cabinet-note-manage .danger-action {
+  border: 1px solid var(--danger);
+  background: var(--surface-card);
 }
 
 /* Keep the two column headers shared across a batch of records. */
@@ -3998,15 +4042,6 @@ body.web-login {
   }
   .journal .journal-more-list {
     border-color: transparent;
-  }
-  .journal-more-group:last-child {
-    grid-column: 1 / -1;
-  }
-  .journal .journal-more-group:last-child .journal-more-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .journal .journal-more-group:last-child .journal-more-list li a {
-    border-top: 0;
   }
 }
 
@@ -4088,6 +4123,30 @@ body.web-login {
 }
 .journal .cabi-note-dialog[data-touch] .cabi-note-scroll {
   padding: 22px 18px 40px;
+}
+.journal .cabi-note-dialog:not([data-touch]) .cabi-note-scroll {
+  padding-inline: var(--sp-5);
+}
+.journal .cabi-note-dialog:not([data-touch]) .cabi-rich-document {
+  max-width: none;
+}
+.cabi-note-choices {
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+}
+.cabi-note-choices > input {
+  grid-column: span 3;
+  min-width: 0;
+}
+.cabi-note-choices [data-note-color]::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+.cabi-note-choices [aria-pressed="true"] {
+  background: var(--surface-focus);
 }
 .cabi-note-tools {
   position: relative;

@@ -48,10 +48,36 @@ a:hover {
 }
 .site-footer {
   margin-top: auto;
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-block: 2px max(2px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.86rem;
+}
+.site-maker {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.site-maker img {
+  display: block;
+  width: auto;
+  height: 40px;
+}
+.site-maker .site-maker-dark,
+[data-theme="dark"] .site-maker .site-maker-light {
+  display: none;
+}
+[data-theme="dark"] .site-maker .site-maker-dark {
+  display: block;
+}
+.site-footer nav {
+  justify-content: flex-start;
+  gap: 0 0.75rem;
+}
+.site-footer a {
+  color: inherit;
 }
 .site-header nav,
 .site-footer nav,

@@ -16,7 +16,7 @@ import { iconLabel } from "/assets/web-icons.js";
 import { toneStatus } from "/assets/status-tone.js";
 import { mountDateEcho } from "/assets/date-echo.js";
 import { rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
-import { displaySpaceMark, orderSpaces } from "/assets/space-display.js";
+import { displaySpaceMark, orderSpaces, spaceSettingsLink } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
@@ -344,17 +344,18 @@ async function showSpaces() {
       row.dataset.workColor = space.color;
       const mark = element("span");
       displaySpaceMark(mark, space);
-      row.append(mark);
+      const link = element("a", "", "space-picker-open");
+      link.href = spaceStart(space.id);
+      link.append(mark, element("span", space.name));
       if (space.id === id) {
-        const current = element("button", space.name + " · 현재 워크스페이스", "quiet");
-        current.type = "button";
-        current.addEventListener("click", () => spacePicker.close());
-        row.append(current);
-      } else {
-        const link = element("a", space.name);
-        link.href = spaceStart(space.id);
-        row.append(link);
+        link.setAttribute("aria-current", "true");
+        link.addEventListener("click", (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          spacePicker.close();
+        });
       }
+      row.append(link, spaceSettingsLink(space));
       spacePickerList.append(row);
     }
     spaceStatus.textContent = spaces.length ? "" : "워크스페이스가 없습니다.";
@@ -391,6 +392,7 @@ function reset({ preserveSearch = false } = {}) {
   kanbanSections?.reset();
   kanbanAdd?.reset();
   cabinetTools?.reset();
+  cabiNoteManagement?.reset();
   cabinetLinks = [];
   currentNoteMarkdown = "";
   if (notesDownload) notesDownload.disabled = true;
@@ -763,6 +765,41 @@ const cabinetTools = cabinetUi?.mountCabinetTools({
     }
     viewRecord(key);
     status.textContent = action === "create" ? "링크를 저장했습니다." : "업무 연결을 저장했습니다.";
+  },
+});
+
+const cabiNoteManagement = cabinetUi?.mountCabiNoteManagement({
+  current(key) {
+    const note = key ? keys.get("cabi_note:" + key) : undefined;
+    return {
+      head: active?.canManageCabinet ? syncHead : undefined,
+      work: workFilter.value,
+      categories: records("category").sort((a, b) => a.value.sort_order - b.value.sort_order),
+      note,
+      assets: note
+        ? records("cabi_asset")
+            .filter((row) => row.asset && row.value.noteId === note.value.id)
+            .map((row) => row.asset)
+        : [],
+    };
+  },
+  send: (payload) => request("/cabi-note-manage", payload),
+  reload: reloadWorkspace,
+  recover,
+  selected(key, action, loaded) {
+    if (!loaded) {
+      status.textContent = "저장했습니다. 새로고침으로 최신 업무노트를 확인해 주세요.";
+      return;
+    }
+    if (action === "delete") {
+      discardPanelSelection();
+      pick("cabinet-add-note").focus();
+      status.textContent = "업무노트를 삭제했습니다.";
+    } else if (action === "create") {
+      cabinetQuery.value = workFilter.value = cabinetKind.value = "";
+      viewRecord(key);
+      openCabiNote(key, preview.querySelector("[data-open-cabi-note]"));
+    } else preview.querySelector(".cabi-note-management button")?.focus();
   },
 });
 
@@ -1649,7 +1686,7 @@ const cabiNoteSource = (key) => keys.get("cabi_note:" + key)?.note;
 const cabiNoteImages = (noteId) =>
   new Map(
     records("cabi_asset")
-      .filter(({ value }) => value?.noteId === noteId)
+      .filter(({ value }) => value?.noteId === noteId && value.token)
       .map(({ value }) => [value.id, "/api/spaces/" + id + "/note-image/" + value.token]),
   );
 let cabiPreview;
@@ -1681,6 +1718,7 @@ function showCabinet(categories) {
   });
   cabinetLinks = entries.filter(({ kind }) => kind === "link");
   cabinetTools.update();
+  cabiNoteManagement.update();
   const needle = cabinetQuery.value.trim().toLocaleLowerCase();
   const matches = entries.filter(
     ({ kind, value, categories }) =>
@@ -1725,8 +1763,11 @@ function showCabinet(categories) {
   if (notePreview) {
     const open = element("button", "업무노트 열기", "primary");
     open.type = "button";
+    open.dataset.openCabiNote = "";
     open.addEventListener("click", () => openCabiNote(selected.key, open));
-    preview.append(open);
+    const actions = cabiNoteManagement.actions(selected);
+    actions.prepend(open);
+    preview.append(actions);
     void showCabiDocument(notePreview, () => readCabiNote(noteSource), cabiNoteImages).then(
       (editor) => {
         if (notePreview.isConnected) cabiPreview = editor;
@@ -2222,7 +2263,6 @@ function render() {
       categoryOrder.update(records("category"), syncHead);
     }
     if (active.canChangeCategoryLifecycle && syncHead !== undefined) {
-      pick("category-lifecycle-jump").hidden = false;
       categoryLifecycle ??= mountCategoryLifecycle(pick("category-lifecycle"), {
         send: (payload) => request("/category-lifecycle", payload),
         reload: reloadWorkspace,
@@ -2449,18 +2489,10 @@ const moreGroups = [
   [
     "설정",
     [
-      ["settings", "space", "워크스페이스 관리"],
-      ["/spaces", "list", "워크스페이스"],
+      ["settings", "gear", "워크스페이스 설정"],
+      ["/spaces", "space", "워크스페이스 관리"],
       ["/settings/account", "account", "계정 설정"],
       ["/settings/web", "gear", "웹 설정"],
-    ],
-  ],
-  [
-    "정보",
-    [
-      ["/help", "help", "웹 이용 가이드"],
-      ["/terms", "doc", "이용약관"],
-      ["/privacy", "doc", "개인정보 처리방침"],
     ],
   ],
 ];
@@ -2489,7 +2521,6 @@ function renderMore() {
     ["보기", ["important", "search", "summary", "universe"]],
     ["공간", ["/spaces", "settings", "/settings/web"]],
     ["계정", ["/settings/account"]],
-    ["정보", ["/help", "/terms", "/privacy"]],
   ].map(([heading, targets]) => [heading, targets.map((target) => source.get(target))]);
   const groups = wideMore.matches ? desktop : moreGroups;
   for (const [heading, items] of groups) {

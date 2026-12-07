@@ -1,6 +1,6 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { applyNoteDocument, applyRichNoteDocument, noteDocument } from "./cabi-note.mjs";
+import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
 import { WebError } from "./upstream.mjs";
 import { cabiNoteImage, isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
@@ -106,6 +106,9 @@ const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
+const cabiCategoryPurpose = "/cabi-category";
+const cabiAssetPurpose = "/cabi-asset";
+const cabiRemovePurpose = "/cabi-note-remove";
 const dayMarkPurpose = "/day-mark";
 const appearancePurpose = "/appearance";
 const entryCategoryPurpose = "/entry-category";
@@ -338,10 +341,25 @@ export function createWorkspaceAccess(upstream, secret) {
       return result;
     }
     if (record.table === "cabi_asset") {
+      const value = record.value;
+      if (value.owner_kind !== "note" || typeof value.id !== "string" || typeof value.owner_id !== "string")
+        return result;
       const image = cabiNoteImage(record.value);
-      if (!image) return result;
-      const { id: imageId, noteId, ...content } = image;
-      result.value = { id: imageId, noteId, token: seal(session, id, content, "/note-image") };
+      result.value = { id: value.id, noteId: value.owner_id };
+      if (revisionKnown)
+        result.asset = seal(
+          session,
+          id,
+          { key: record.key, rev, id: value.id, noteId: value.owner_id },
+          cabiAssetPurpose,
+        );
+      if (image)
+        result.value.token = seal(
+          session,
+          id,
+          { objectId: image.objectId, bytes: image.bytes, mime: image.mime },
+          "/note-image",
+        );
       return result;
     }
     if (settings) {
@@ -373,6 +391,26 @@ export function createWorkspaceAccess(upstream, secret) {
         (rev === 0 || (typeof record.seq === "string" && sequence.test(record.seq) && record.seq !== "0"))
       ) {
         result.note = seal(session, id, { key: record.key, rev, seq: record.seq ?? "0" }, cabiNotePurpose);
+        if (upstream.cabinetManagementEnabled) {
+          try {
+            const assets = noteAssets(record.value);
+            if (assets.length <= 499)
+              result.remove = seal(
+                session,
+                id,
+                {
+                  key: record.key,
+                  rev,
+                  noteId: record.value.id,
+                  locked: Boolean(record.value.delete_locked),
+                  assets,
+                },
+                cabiRemovePurpose,
+              );
+          } catch (error) {
+            if (error.message !== "NOTE_FORMAT_UNSUPPORTED") throw error;
+          }
+        }
       }
       return result;
     }
@@ -398,6 +436,8 @@ export function createWorkspaceAccess(upstream, secret) {
         summaryPurpose,
       );
     }
+    if (view === "cabinet" && record.table === "category" && revisionKnown)
+      result.target = seal(session, id, { key: record.key, value: record.value, rev }, cabiCategoryPurpose);
     if (!view && record.table === "entry_item" && revisionKnown) {
       result.edit = seal(session, id, { key: record.key, value: record.value, rev });
     }
@@ -740,6 +780,65 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied === false) throw new WebError("NOTE_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
+    },
+    async manageCabiNote(session, id, payload) {
+      if (!upstream.cabinetManagementEnabled) throw new WebError("CABINET_UNAVAILABLE", 503);
+      const { opId, action } = payload;
+      if (typeof opId !== "string" || !uuid.test(opId)) throw invalid();
+      let key;
+      let changes;
+      if (action === "create") {
+        const category = open(session, id, payload.category, cabiCategoryPurpose);
+        const timestamp = payload.editedAt;
+        const at = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+        if (!Number.isFinite(at) || at > Date.now() + 300000 || new Date(at).toISOString() !== timestamp)
+          throw invalid();
+        if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+        key = hash(["cabi_note", [opId]]);
+        changes = [
+          { table: "category", key: category.key, baseRev: category.rev, value: category.value },
+          {
+            table: "cabi_note",
+            key,
+            baseRev: null,
+            value: newNote(opId, category.value.id, payload.title, timestamp),
+          },
+        ];
+      } else if (action === "lock") {
+        if (typeof payload.locked !== "boolean") throw invalid();
+        const source = await cabiNote(session, id, payload.note).catch((error) => {
+          if (error.message === "NOTE_CONFLICT") throw new WebError("ENTRY_CONFLICT", 409);
+          throw error;
+        });
+        if (!source.writable) throw new WebError("READ_ONLY", 403);
+        key = source.base.key;
+        changes = [
+          {
+            table: "cabi_note",
+            key,
+            baseRev: source.base.rev,
+            value: { ...source.value, delete_locked: Number(payload.locked) },
+          },
+        ];
+      } else if (action === "delete") {
+        const base = open(session, id, payload.note, cabiRemovePurpose, 80000);
+        if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+        if (base.locked) throw new WebError("NOTE_DELETE_LOCKED", 409);
+        if (!Array.isArray(payload.assets) || payload.assets.length > 499) throw invalid();
+        key = base.key;
+        const assets = new Map();
+        for (const token of payload.assets) {
+          const asset = open(session, id, token, cabiAssetPurpose);
+          if (asset.noteId !== base.noteId || assets.has(asset.id)) throw invalid();
+          assets.set(asset.id, { table: "cabi_asset", key: asset.key, baseRev: asset.rev, value: null });
+        }
+        if (base.assets.some((id) => !assets.has(id))) throw new WebError("ENTRY_CONFLICT", 409);
+        changes = [{ table: "cabi_note", key, baseRev: base.rev, value: null }, ...assets.values()];
+      } else throw invalid();
+      const result = await upstream.pushChanges(session, id, opId, changes);
+      if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
+      if (result.applied !== true) throw invalidUpstream();
+      return { key };
     },
     async manageCabinet(session, id, payload) {
       if (!upstream.cabinetManagementEnabled) throw new WebError("CABINET_UNAVAILABLE", 503);

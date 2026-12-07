@@ -119,6 +119,7 @@ export function projectLibraryRecord(table, value) {
       title: text(value.title),
       text: text(value.plain_text) || noteText(content).trim(),
       updated_at: value.updated_at,
+      deleteLocked: Boolean(value.delete_locked),
     };
   }
   if (table === "cabinet_item") {

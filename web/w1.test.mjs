@@ -1221,14 +1221,25 @@ async function fixture(
             operations.set(opId, { changes, receipt });
             return Response.json(receipt);
           }
-          if (changes[0].table === "cabi_note") {
-            const { key, baseRev, value } = changes[0];
-            assert.equal(key, documentKey);
-            const rev = entryWrites.get(key)?.rev ?? 0;
-            if (rev !== baseRev) return Response.json({ applied: false });
-            const saved = { table: "cabi_note", key, value, rev: rev + 1, seq: String(++seq) };
-            entryWrites.set(key, saved);
-            return Response.json({ applied: true, records: [saved] });
+          if (changes.some(({ table }) => table === "cabi_note")) {
+            if (operations.has(opId)) {
+              assert.deepEqual(operations.get(opId), changes);
+              return Response.json({ applied: true, replayed: true });
+            }
+            const initial = new Set([categoryKey, documentKey, ...libraryRows.map(({ key }) => key)]);
+            const revision = (key) => entryWrites.get(key)?.rev ?? (initial.has(key) ? 0 : null);
+            if (changes.some(({ key, baseRev }) => baseRev !== revision(key)))
+              return Response.json({ applied: false });
+            for (const { table, key, value } of changes) {
+              if (table === "cabi_note" && value) {
+                assert.equal(value.format_version, 1);
+                assert.ok(value.revision >= 1);
+                if (!initial.has(key) && !entryWrites.has(key)) assert.equal(key, hash([table, [value.id]]));
+              }
+              writeFixtureRecord(table, key, value, revision(key) ?? 0);
+            }
+            operations.set(opId, changes);
+            return Response.json({ applied: true });
           }
           const summaryChange = changes[0];
           if (summaryChange.table === "weekly_summary") {
@@ -1597,7 +1608,7 @@ test("workspace routes page current data, preserve record fields and reject stal
 });
 
 test("library views project authorized text and links without folder paths or document internals", async (t) => {
-  const { request, deny } = await fixture(t, { weeklyLayout: true });
+  const { request, deny } = await fixture(t, { weeklyLayout: true, cabinetManagementEnabled: true });
   const login = async (address) => {
     const issued = await request("/api/auth/code", { payload: { email: address, agreed: true, version } });
     return cookies(await request("/api/auth/verify", { payload: { code }, cookies: cookies(issued) }));
@@ -1750,6 +1761,28 @@ test("library views project authorized text and links without folder paths or do
   assert.equal(forExport.records.find(({ table }) => table === "day_mark").value.kind, "leave");
   assert.match(forExport.records.find(({ key }) => key === noteKey).value.memo, /주간 검토 메모/);
   assert.doesNotMatch(JSON.stringify(forExport), /fixture-private|note_asset|imageId|"edit":/);
+  const managePath = `${notePath}-manage`;
+  const manage = (payload, cookies = owner) => request(managePath, { cookies, payload });
+  const updated = async (key) =>
+    (
+      await (await request(`/api/spaces/${spaceId}/changes?view=cabinet&after=0`, { cookies: owner })).json()
+    ).records.find((row) => row.key === key);
+  const remove = { action: "delete", note: noteChange.remove, assets: [asset.asset], opId: randomUUID() };
+  assert.equal((await manage(remove, other)).status, 400);
+  assert.deepEqual(await (await manage(remove)).json(), { error: "NOTE_DELETE_LOCKED" });
+  const unlock = { action: "lock", locked: false, note: noteChange.note, opId: randomUUID() };
+  assert.equal((await manage(unlock)).status, 200);
+  const unlockedRow = await updated(documentKey);
+  const unlocked = await (await request(notePath + "?note=" + unlockedRow.note, { cookies: owner })).json();
+  assert.equal(unlocked.deleteLocked, false);
+  assert.equal(unlocked.updatedAt, finalNote.updatedAt);
+  assert.deepEqual(unlocked.content, revised);
+  assert.equal((await manage({ ...remove, note: unlockedRow.remove, assets: [] })).status, 409);
+  const validDelete = { ...remove, note: unlockedRow.remove, opId: randomUUID() };
+  assert.equal((await manage(validDelete)).status, 200);
+  assert.equal((await manage(validDelete)).status, 200);
+  assert.equal((await updated(documentKey)).value, null);
+  assert.equal((await updated(asset.key)).value, null);
   deny();
   assert.equal((await request(imagePath, { cookies: owner })).status, 404);
 });
@@ -2319,7 +2352,13 @@ test(
     ]);
     await other.locator("#journal-spaces").tap();
     const spacesPicker = other.getByRole("dialog", { name: "워크스페이스" });
-    await spacesPicker.getByRole("button", { name: "검증 일지 · 현재 워크스페이스" }).tap();
+    const currentSpace = spacesPicker.getByRole("link", { name: "검증 일지", exact: true });
+    assert.equal(await currentSpace.getAttribute("aria-current"), "true");
+    assert.equal(
+      await spacesPicker.getByRole("link", { name: "워크스페이스 관리", exact: true }).getAttribute("href"),
+      "/spaces",
+    );
+    await currentSpace.tap();
     await spacesPicker.waitFor({ state: "hidden" });
     const recordPanel = other.getByRole("dialog");
     const daily = other.locator(".journal-day");
@@ -2800,8 +2839,8 @@ test(
     assert.equal(await material.evaluate((panel) => panel.matches(":modal")), true);
     await material.getByRole("button", { name: "업무노트 열기", exact: true }).tap();
     const noteEditor = other.getByRole("dialog", { name: "업무노트", exact: true });
-    await noteEditor.getByRole("button", { name: "편집", exact: true }).tap();
     const documentBody = noteEditor.getByRole("textbox", { name: "업무노트 본문" });
+    await documentBody.waitFor();
     assert.deepEqual(await documentBody.evaluate(noteStyle), previewStyle);
     await documentBody.getByText("편집할 칸").click();
     await other.keyboard.press("End");
@@ -2883,7 +2922,7 @@ test(
     await recordPanel.getByRole("button", { name: "닫기", exact: true }).tap();
     await recordPanel.waitFor({ state: "hidden" });
     await other.locator("#journal-spaces").tap();
-    await spacesPicker.getByRole("link", { name: "빈 검증 공간" }).tap();
+    await spacesPicker.getByRole("link", { name: "빈 검증 공간", exact: true }).tap();
     await other.waitForURL(`**/app/${emptySpaceId}/day`);
     await other.getByText("이 날의 기록이 없습니다.", { exact: true }).waitFor();
     assert.equal(await other.getByText("모바일에서 바꾼 기록", { exact: true }).count(), 0);
@@ -2896,7 +2935,10 @@ test(
     await other.reload();
     await other.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
     assert.match(await other.locator("#space-list li").first().textContent(), /빈 검증 공간/);
-    await other.getByRole("link", { name: "검증 일지 워크스페이스 관리", exact: true }).tap();
+    const spaceGear = other.getByRole("link", { name: "검증 일지 워크스페이스 설정", exact: true });
+    assert.equal((await spaceGear.textContent()).trim(), "");
+    await spaceGear.tap();
+    await other.getByRole("heading", { name: "워크스페이스 설정", exact: true }).waitFor();
     await other.getByRole("heading", { name: "워크스페이스 외형", exact: true }).waitFor();
     for (const width of [320, 390, 768, 1280]) {
       await other.setViewportSize({ width, height: 844 });
@@ -3541,7 +3583,7 @@ test(
     await page.setViewportSize({ width: 320, height: 844 });
     const shortcut = page
       .locator(".journal-header")
-      .getByRole("link", { name: "워크스페이스 관리", exact: true });
+      .getByRole("link", { name: "워크스페이스 설정", exact: true });
     await shortcut.waitFor();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
     await shortcut.tap();
@@ -3600,7 +3642,7 @@ test(
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
-    await page.locator(".journal-header").getByRole("link", { name: "워크스페이스 관리", exact: true }).tap();
+    await page.locator(".journal-header").getByRole("link", { name: "워크스페이스 설정", exact: true }).tap();
     await page.getByRole("link", { name: "업무 관리", exact: true }).tap();
     await page.waitForURL("**/settings#category-lifecycle");
     const panel = page.getByRole("region", { name: "업무 관리", exact: true });
@@ -4617,6 +4659,31 @@ test(
     const all = await page.locator(".material-row > span").allTextContents();
     assert.ok(all.indexOf("검토 자료 폴더") < all.indexOf("스마트폰에서 등록"));
     assert.ok(all.indexOf("스마트폰에서 등록") < all.indexOf("검토 링크"));
+
+    await page.getByRole("button", { name: "신규 업무노트", exact: true }).tap();
+    const creation = page.getByRole("dialog", { name: "신규 업무노트" });
+    await creation.getByLabel("제목").fill("모바일 신규 노트");
+    await creation.getByRole("button", { name: "만들고 편집" }).tap();
+    const editor = page.getByRole("dialog", { name: "업무노트", exact: true });
+    const body = editor.getByRole("textbox", { name: "업무노트 본문" });
+    await body.fill("새 작업의 결정 사항");
+    const save = editor.getByRole("button", { name: "저장", exact: true });
+    assert.equal(await save.textContent(), "");
+    await save.tap();
+    await detail.getByText("새 작업의 결정 사항").waitFor();
+    async function noteCommand(name) {
+      await detail.getByRole("button", { name, exact: true }).tap();
+      const panel = page.getByRole("dialog", { name, exact: true });
+      await panel.getByRole("button", { name, exact: true }).tap();
+      await panel.waitFor({ state: "hidden" });
+    }
+    await noteCommand("삭제 잠금");
+    assert.equal(await detail.getByRole("button", { name: "업무노트 삭제", exact: true }).isDisabled(), true);
+    await noteCommand("삭제 잠금 해제");
+    await noteCommand("업무노트 삭제");
+    await page.getByText("업무노트를 삭제했습니다.").waitFor();
+    assert.equal(await page.getByRole("button", { name: /모바일 신규 노트/ }).count(), 0);
+    assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
   },
 );
 
@@ -4928,11 +4995,22 @@ test(
     await page.waitForURL("**/kanban");
     await page.getByText("동기화됨", { exact: true }).waitFor();
     assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    const footer = page.locator("footer");
+    assert.deepEqual(await footer.getByRole("navigation").getByRole("link").allTextContents(), [
+      "웹 이용 가이드",
+      "이용약관",
+      "개인정보 처리방침",
+    ]);
+    assert.equal(
+      await footer.locator(".site-maker-dark").evaluate((img) => img.getBoundingClientRect().height),
+      40,
+    );
     await page.getByRole("link", { name: "검증 일지", exact: true }).tap();
     const picker = page.getByRole("dialog", { name: "워크스페이스" });
     const other = picker.getByRole("link", { name: "빈 검증 공간", exact: true });
     assert.equal(await other.getAttribute("href"), `/app/${emptySpaceId}/kanban`);
-    assert.deepEqual(await picker.getByRole("link").allTextContents(), [
+    assert.deepEqual((await picker.getByRole("link").allTextContents()).filter(Boolean), [
+      "검증 일지",
       "빈 검증 공간",
       "신규 워크스페이스",
       "워크스페이스 관리",
@@ -4955,7 +5033,7 @@ test(
     await page.unroute("**/healthz");
     await page.setViewportSize({ width: 768, height: 840 });
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 768);
-    await page.locator("main").getByRole("link", { name: "웹 이용 가이드", exact: true }).click();
+    await page.locator("footer").getByRole("link", { name: "웹 이용 가이드", exact: true }).click();
     await page.getByText("카드 이동 예시", { exact: true }).click();
     await page.getByText("TODO의 ‘운영 점검’ 카드 상세", { exact: false }).waitFor();
 

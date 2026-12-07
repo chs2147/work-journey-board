@@ -214,7 +214,9 @@ export function renderCabinet(entries, key, select) {
       button.setAttribute("aria-pressed", String(item.key === key));
       button.append(element("span", item.value.title || kinds[item.kind]));
       const names = item.categories.map((category) => category.name).filter(Boolean);
-      const label = [kinds[item.kind], ...names].join(" · ");
+      const label = [kinds[item.kind], ...names, item.value.deleteLocked ? "삭제 잠김" : ""]
+        .filter(Boolean)
+        .join(" · ");
       button.append(element("small", label, "record-meta"));
       button.addEventListener("click", () => select(item.key));
       group.append(button);

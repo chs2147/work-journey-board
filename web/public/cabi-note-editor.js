@@ -1,5 +1,6 @@
 /* global document, matchMedia, visualViewport, innerHeight, addEventListener, removeEventListener, navigator, crypto, confirm, requestAnimationFrame, getSelection */
 import { toneStatus } from "/assets/status-tone.js";
+import { iconGlyph } from "/assets/web-icons.js";
 
 const loadDocument = () => import("/assets/cabi-document.js");
 const messages = {
@@ -9,11 +10,22 @@ const messages = {
   READ_ONLY: "현재 이 노트를 읽기 전용으로 열었습니다.",
 };
 
-function action(label, handler) {
+function action(label, handler, symbol, color) {
   const button = document.createElement("button");
-  button.textContent = label;
   button.type = "button";
   button.className = "quiet";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  if (symbol?.icon) {
+    button.innerHTML = iconGlyph(symbol.icon);
+    button.classList.add("web-icon-button");
+  } else if (symbol?.text) {
+    button.textContent = symbol.text;
+    button.classList.add("web-icon-button");
+  } else if (color) {
+    button.classList.add("web-icon-button", `note-c-${color}`);
+    button.dataset.noteColor = color;
+  } else button.textContent = label;
   button.addEventListener("click", handler);
   return button;
 }
@@ -63,7 +75,11 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
   let writing = false;
   let generation = 0;
 
+  const changed = () =>
+    editor && (title.value !== data.title || JSON.stringify(editor.getJSON()) !== sourceContent);
+
   function warn(event) {
+    if (!changed()) return;
     event.preventDefault();
     event.returnValue = "";
   }
@@ -148,41 +164,51 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
     clearChoices();
     trigger = button;
     choices.replaceChildren();
-    const command = (label, run, pressed) => {
-      const choice = action(label, () => {
-        clearChoices();
-        run(editor.chain().focus());
-      });
+    const command = (label, run, symbol, pressed, color) => {
+      const choice = action(
+        label,
+        () => {
+          clearChoices();
+          run(editor.chain().focus());
+        },
+        symbol,
+        color,
+      );
       if (pressed !== undefined) choice.setAttribute("aria-pressed", String(pressed));
       choices.append(choice);
     };
     if (kind === "move") {
-      command("위로 이동", () => documentUi.alterCabiBlock(editor, "up"));
-      command("아래로 이동", () => documentUi.alterCabiBlock(editor, "down"));
+      command("위로 이동", () => documentUi.alterCabiBlock(editor, "up"), { icon: "up" });
+      command("아래로 이동", () => documentUi.alterCabiBlock(editor, "down"), { icon: "down" });
     } else if (kind === "add") {
-      command("문단", (chain) => chain.insertContent({ type: "paragraph" }).run());
-      command("제목", (chain) => chain.insertContent({ type: "heading", attrs: { level: 2 } }).run());
-      command("글머리표", (chain) => chain.toggleBulletList().run());
-      command("번호 목록", (chain) => chain.toggleOrderedList().run());
-      command("체크 목록", (chain) => chain.toggleTaskList().run());
-      command("인용", (chain) => chain.toggleBlockquote().run());
-      command("코드 블록", (chain) => chain.toggleCodeBlock().run());
-      command("구분선", (chain) => chain.setHorizontalRule().run());
-      command("표", (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run());
+      command("문단", (chain) => chain.insertContent({ type: "paragraph" }).run(), { text: "¶" });
+      command("제목", (chain) => chain.insertContent({ type: "heading", attrs: { level: 2 } }).run(), {
+        text: "H2",
+      });
+      command("글머리표", (chain) => chain.toggleBulletList().run(), { icon: "list" });
+      command("번호 목록", (chain) => chain.toggleOrderedList().run(), { text: "1. 2." });
+      command("체크 목록", (chain) => chain.toggleTaskList().run(), { icon: "complete" });
+      command("인용", (chain) => chain.toggleBlockquote().run(), { icon: "quote" });
+      command("코드 블록", (chain) => chain.toggleCodeBlock().run(), { icon: "code" });
+      command("구분선", (chain) => chain.setHorizontalRule().run(), { icon: "rule" });
+      command("표", (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), {
+        icon: "table",
+      });
     } else {
       for (const level of [1, 2, 3])
         command(
           "제목 " + level,
           (chain) => chain.toggleHeading({ level }).run(),
+          { text: "H" + level },
           editor.isActive("heading", { level }),
         );
-      for (const [name, label] of [
-        ["bold", "굵게"],
-        ["italic", "기울임"],
-        ["strike", "취소선"],
-        ["code", "인라인 코드"],
+      for (const [name, label, text] of [
+        ["bold", "굵게", "𝐁"],
+        ["italic", "기울임", "𝘐"],
+        ["strike", "취소선", "S̶"],
+        ["code", "인라인 코드", "‹/›"],
       ])
-        command(label, (chain) => chain.toggleMark(name).run(), editor.isActive(name));
+        command(label, (chain) => chain.toggleMark(name).run(), { text }, editor.isActive(name));
       for (const [color, label] of [
         ["gray", "회색"],
         ["orange", "주황"],
@@ -193,31 +219,37 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
         command(
           label,
           (chain) => chain.toggleMark("textColor", { color }).run(),
+          null,
           editor.isActive("textColor", { color }),
+          color,
         );
-      command("글자색 지우기", (chain) => chain.unsetMark("textColor").run());
+      command("글자색 지우기", (chain) => chain.unsetMark("textColor").run(), { text: "A×" });
       const link = document.createElement("input");
       link.type = "url";
       link.placeholder = "https://";
       link.value = editor.getAttributes("link").href ?? "";
       link.setAttribute("aria-label", "링크 주소");
-      const applyLink = action("링크 적용", () => {
-        if (link.value && (!link.checkValidity() || !/^https?:\/\//i.test(link.value))) {
-          link.focus();
-          return;
-        }
-        const chain = editor.chain().focus().extendMarkRange("link");
-        if (link.value) chain.setLink({ href: link.value }).run();
-        else chain.unsetLink().run();
-        clearChoices();
-      });
+      const applyLink = action(
+        "링크 적용",
+        () => {
+          if (link.value && (!link.checkValidity() || !/^https?:\/\//i.test(link.value))) {
+            link.focus();
+            return;
+          }
+          const chain = editor.chain().focus().extendMarkRange("link");
+          if (link.value) chain.setLink({ href: link.value }).run();
+          else chain.unsetLink().run();
+          clearChoices();
+        },
+        { icon: "link" },
+      );
       choices.append(link, applyLink);
       if (editor.isActive("table")) {
-        command("아래에 행 추가", (chain) => chain.addRowAfter().run());
-        command("오른쪽에 열 추가", (chain) => chain.addColumnAfter().run());
-        command("현재 행 삭제", (chain) => chain.deleteRow().run());
-        command("현재 열 삭제", (chain) => chain.deleteColumn().run());
-        command("표 삭제", (chain) => chain.deleteTable().run());
+        command("아래에 행 추가", (chain) => chain.addRowAfter().run(), { text: "↓+" });
+        command("오른쪽에 열 추가", (chain) => chain.addColumnAfter().run(), { text: "→+" });
+        command("현재 행 삭제", (chain) => chain.deleteRow().run(), { text: "↔×" });
+        command("현재 열 삭제", (chain) => chain.deleteColumn().run(), { text: "↕×" });
+        command("표 삭제", (chain) => chain.deleteTable().run(), { icon: "trash" });
       }
     }
     choices.hidden = false;
@@ -228,7 +260,7 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
 
   function discard() {
     if (writing) return false;
-    if (editing && !confirm("저장하지 않은 편집을 버릴까요?")) return false;
+    if (editing && changed() && !confirm("저장하지 않은 편집을 버릴까요?")) return false;
     editing = false;
     pending = null;
     syncState();
@@ -253,8 +285,10 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
       if (call !== generation) return;
       documentUi = ui;
       data = note;
+      editing = Boolean(note.writable);
       status.textContent = "";
       mountBody();
+      if (editing) title.focus({ preventScroll: true });
     } catch (error) {
       if (call !== generation) return;
       if (error.status === 401) return recover(error);

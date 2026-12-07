@@ -48,6 +48,12 @@
 !/src/shared/fonts/
 /src/shared/fonts/*
 !/src/shared/fonts/GowunDodum-Regular.woff2
+!/src/shared/brand/
+/src/shared/brand/*
+!/src/shared/brand/sanbonjini/
+/src/shared/brand/sanbonjini/*
+!/src/shared/brand/sanbonjini/m1-en-color.svg
+!/src/shared/brand/sanbonjini/m1-en-reverse.svg
 /src-tauri/
 /tests/
 /test-results/
