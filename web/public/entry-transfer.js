@@ -12,7 +12,7 @@ export function mountEntryTransfer(dialog, { sourceFor, send, reload, recover, t
   const status = form.querySelector('[role="status"]');
   const submit = form.querySelector('[type="submit"]');
   const refresh = form.querySelector("#entry-transfer-refresh");
-  const cancel = form.querySelector("#entry-transfer-cancel");
+  const cancel = dialog.querySelector("#entry-transfer-cancel");
   let source;
   let mode;
   let payload;
@@ -100,14 +100,14 @@ export function mountEntryTransfer(dialog, { sourceFor, send, reload, recover, t
       if (error.status < 500) payload = undefined;
       stale = ["ENTRY_CONFLICT", "SPACE_CHANGED"].includes(error.message);
       status.textContent = stale
-        ? "다른 기기에서 공간의 기록이 바뀌었습니다. 최신 기록을 확인해 주세요."
+        ? "다른 기기에서 워크스페이스의 기록이 바뀌었습니다. 최신 기록을 확인해 주세요."
         : ({
             TRANSFER_CATEGORY: "대상 주에 이 업무가 표시되지 않습니다. 다른 날짜를 선택해 주세요.",
             TRANSFER_NOTE_LIMIT: "연결된 주간 메모가 연결 한도에 도달했습니다.",
             TRANSFER_ORDER: "원본의 기록 순서가 겹칩니다. 원본 보드에서 순서를 정리해 주세요.",
-            SPACE_LIMIT: "온라인 저장 한도에 도달했거나 한 번에 옮길 수 있는 기록 수를 초과했습니다.",
-            READ_ONLY: "이 공간은 현재 기록을 읽기만 할 수 있습니다.",
-            TRANSFER_UNAVAILABLE: "이 공간에서는 날짜 이동과 복제를 사용할 수 없습니다.",
+            SPACE_LIMIT: "저장 한도에 도달했거나 한 번에 옮길 수 있는 기록 수를 초과했습니다.",
+            READ_ONLY: "이 워크스페이스는 현재 기록을 읽기만 할 수 있습니다.",
+            TRANSFER_UNAVAILABLE: "이 워크스페이스에서는 날짜 이동과 복제를 사용할 수 없습니다.",
             INVALID_REQUEST: "대상 날짜를 확인해 주세요.",
           }[error.message] ?? "저장을 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.");
       busy = false;

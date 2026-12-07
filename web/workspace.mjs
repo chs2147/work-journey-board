@@ -993,12 +993,13 @@ export function createWorkspaceAccess(upstream, secret) {
         !Array.isArray(entries) ||
         !entries.length ||
         entries.length > maxEntryBatch ||
-        entries.some((entry) => {
+        entries.some((entry, index) => {
           if (
             !entry ||
             typeof entry.id !== "string" ||
             !uuid.test(entry.id) ||
-            typeof entry.text !== "string"
+            typeof entry.text !== "string" ||
+            (entry.depth !== undefined && entry.depth !== 0 && (entry.depth !== 1 || index === 0))
           )
             return true;
           const text = entry.text.trim();
@@ -1064,13 +1065,13 @@ export function createWorkspaceAccess(upstream, secret) {
         // Guard the category against concurrent changes or removal in the same atomic push.
         changes.push({ key: base.key, table: "category", baseRev: base.rev, value: base.value });
       }
-      const rows = entries.map(({ id: entryId, text }, index) =>
+      const rows = entries.map(({ id: entryId, text, depth = 0 }, index) =>
         create("entry_item", {
           id: entryId,
           date,
           category_id: categoryId,
           seq: startSeq + index,
-          depth: 0,
+          depth,
           text: text.trim(),
           flagged: 0,
           flag_done_at: null,

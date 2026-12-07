@@ -1056,7 +1056,7 @@ async function fixture(
                 assert.equal(value.sort_order, categoryFixture.sort_order);
               }
               if (table === "entry_item") {
-                assert.equal(value.depth, 0);
+                assert.ok([0, 1].includes(value.depth));
                 assert.equal(value.flagged, 0);
                 assert.equal(value.start_time, null);
               }
@@ -2066,6 +2066,15 @@ test(
     await page.locator("#code-form").waitFor();
     await digits.first().waitFor();
     assert.equal(await digits.count(), 8);
+    await page.setViewportSize({ width: 320, height: 844 });
+    const bounds = await digits.evaluateAll((boxes) =>
+      boxes.map((box) => {
+        const { left, right } = box.getBoundingClientRect();
+        return { left, right };
+      }),
+    );
+    assert.ok(bounds.slice(1).every(({ left }, index) => left - bounds[index].right >= 5.9));
+    await page.setViewportSize({ width: 390, height: 844 });
     await digits.nth(3).focus();
     await digits.nth(3).evaluate((box) => {
       const data = new DataTransfer();
@@ -2106,7 +2115,7 @@ test(
       assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
     }
     await other.setViewportSize({ width: 390, height: 844 });
-    await other.getByRole("link", { name: "공간 목록", exact: true }).tap();
+    await other.getByRole("link", { name: "워크스페이스 목록", exact: true }).tap();
     await other.getByRole("link", { name: "검증 일지", exact: true }).tap();
     await other.getByText("데스크탑 최신 기록").waitFor();
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 390);
@@ -2117,8 +2126,8 @@ test(
       "더 보기",
     ]);
     await other.locator("#journal-spaces").tap();
-    const spacesPicker = other.getByRole("dialog", { name: "온라인 워크스페이스" });
-    await spacesPicker.getByRole("button", { name: "검증 일지 · 현재 공간" }).tap();
+    const spacesPicker = other.getByRole("dialog", { name: "워크스페이스" });
+    await spacesPicker.getByRole("button", { name: "검증 일지 · 현재 워크스페이스" }).tap();
     await spacesPicker.waitFor({ state: "hidden" });
     const recordPanel = other.getByRole("dialog");
     const daily = other.locator(".journal-day");
@@ -2223,9 +2232,13 @@ test(
     assert.equal(await grid.getByRole("columnheader").count(), 8);
     assert.deepEqual(await grid.getByRole("rowheader").allTextContents(), [
       "프로젝트",
-      "운영",
+      "운영분기[점검]",
       "데일리 메모",
     ]);
+    await grid
+      .getByRole("rowheader", { name: "운영", exact: true })
+      .getByText("분기[점검]", { exact: true })
+      .waitFor();
     assert.equal(
       await other.evaluate(async () => {
         await document.fonts.ready;
@@ -2630,8 +2643,8 @@ test(
     await other.reload();
     await other.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
     assert.match(await other.locator("#space-list li").first().textContent(), /빈 검증 공간/);
-    await other.getByRole("link", { name: "검증 일지 공간 설정", exact: true }).tap();
-    await other.getByRole("heading", { name: "공간 외형", exact: true }).waitFor();
+    await other.getByRole("link", { name: "검증 일지 워크스페이스 설정", exact: true }).tap();
+    await other.getByRole("heading", { name: "워크스페이스 외형", exact: true }).waitFor();
     for (const width of [320, 390, 768, 1280]) {
       await other.setViewportSize({ width, height: 844 });
       assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
@@ -2640,28 +2653,28 @@ test(
     const spaceName = other.getByRole("textbox", { name: "워크스페이스 이름" });
     assert.equal(await spaceName.inputValue(), "검증 일지");
     await spaceName.fill("프로젝트 공간");
-    await other.getByRole("combobox", { name: "색상" }).selectOption("c2");
-    await other.getByRole("combobox", { name: "아이콘" }).selectOption("folder");
+    await other.locator('label.web-chip:has(input[value="c2"])').tap();
+    await other.locator('label.web-chip:has(input[value="folder"])').tap();
     const mark = other.locator("#appearance-mark");
     assert.equal(await mark.getAttribute("data-work-color"), "c2");
     await other.waitForFunction(() => document.querySelector("#appearance-mark svg").getBBox().width > 0);
     await other.getByRole("button", { name: "저장", exact: true }).tap();
-    await other.getByText("공간 설정을 저장했습니다.", { exact: true }).waitFor();
+    await other.getByText("워크스페이스 설정을 저장했습니다.", { exact: true }).waitFor();
     assert.equal(await other.locator("#journal-name").textContent(), "프로젝트 공간");
     await other.reload();
-    await other.getByRole("heading", { name: "공간 외형", exact: true }).waitFor();
+    await other.getByRole("heading", { name: "워크스페이스 외형", exact: true }).waitFor();
     assert.equal(await spaceName.inputValue(), "프로젝트 공간");
     assert.equal(await other.locator("#journal-space-mark").getAttribute("data-icon"), "folder");
     await other.locator("#journal-spaces").tap();
     const pickerRows = spacesPicker.locator(".space-list li");
     await pickerRows.first().getByRole("link", { name: "빈 검증 공간", exact: true }).waitFor();
     assert.equal(await pickerRows.last().locator(".web-space-mark").getAttribute("data-icon"), "folder");
-    await spacesPicker.getByRole("link", { name: "새 온라인 공간", exact: true }).tap();
+    await spacesPicker.getByRole("link", { name: "신규 워크스페이스", exact: true }).tap();
     await other.waitForURL("**/spaces/new");
     const creationName = other.getByRole("textbox", { name: "워크스페이스 이름" });
     await creationName.fill("모바일 새 공간");
-    await other.getByRole("combobox", { name: "색상" }).selectOption("c7");
-    await other.getByRole("combobox", { name: "아이콘" }).selectOption("calendar");
+    await other.locator('label.web-chip:has(input[value="c7"])').tap();
+    await other.locator('label.web-chip:has(input[value="calendar"])').tap();
     for (const width of [320, 390, 768, 1280]) {
       await other.setViewportSize({ width, height: 844 });
       assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
@@ -2669,10 +2682,10 @@ test(
     await other.setViewportSize({ width: 320, height: 844 });
     assert.equal(await other.locator("#creation-mark").getAttribute("data-icon"), "calendar");
     loseNextCreationReply();
-    await other.getByRole("button", { name: "공간 만들기", exact: true }).tap();
-    await other.getByText(/공간 생성 결과를 확인하지 못했습니다/).waitFor();
+    await other.getByRole("button", { name: "워크스페이스 만들기", exact: true }).tap();
+    await other.getByText(/워크스페이스 생성 결과를 확인하지 못했습니다/).waitFor();
     await other.reload();
-    await other.getByText(/시작한 공간 생성 요청을 이어갈 수 있습니다/).waitFor();
+    await other.getByText(/시작한 워크스페이스 생성 요청을 이어갈 수 있습니다/).waitFor();
     assert.equal(await creationName.inputValue(), "모바일 새 공간");
     await other.getByRole("button", { name: "다시 시도", exact: true }).tap();
     await other.waitForURL("**/day");
@@ -2687,6 +2700,7 @@ test(
     await sameSpace.getByText("이 날의 기록이 없습니다.", { exact: true }).waitFor();
     await other.goto(origin + `/app/${newId}/settings`);
     const remove = other.locator(".delete-panel > button");
+    await remove.evaluate((button) => button.scrollIntoView({ block: "center" }));
     await remove.tap();
     const confirmation = other.locator("#delete-confirmation");
     const confirm = other.locator("#delete-form button[type=submit]");
@@ -2707,7 +2721,7 @@ test(
     await other.waitForURL("**/spaces?notice=space-removed");
     await sameSpace.waitForURL("**/spaces?notice=space-removed");
     await sameSpace.close();
-    await other.getByRole("status").filter({ hasText: "온라인 공간을 삭제했습니다." }).waitFor();
+    await other.getByRole("status").filter({ hasText: "워크스페이스를 삭제했습니다." }).waitFor();
     assert.equal(await other.getByRole("link", { name: "모바일 새 공간", exact: true }).count(), 0);
     await page.getByRole("button", { name: "로그아웃", exact: true }).tap();
     await page.waitForURL("**/login");
@@ -2743,6 +2757,8 @@ test(
     const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 1280, height: 844 }, hasTouch: true });
+    page.on("pageerror", (error) => t.diagnostic(error.stack));
+    page.setDefaultTimeout(6000);
     await page.goto(origin + "/login");
     await page.getByLabel("이메일", { exact: true }).fill(email);
     await page.getByRole("checkbox").check();
@@ -2754,7 +2770,7 @@ test(
     const dialog = page.getByRole("dialog", { name: "기록 추가", exact: true });
     await page.getByRole("button", { name: `프로젝트 ${fixtureDate} 기록 추가`, exact: true }).tap();
     assert.equal(await dialog.getByLabel("업무", { exact: true }).inputValue(), "category-a");
-    const textbox = dialog.getByLabel("본문");
+    const textbox = dialog.locator("#quick-entry-text");
     await textbox.fill("웹에서 첫 기록\n웹에서 둘째 기록\n");
     await textbox.dispatchEvent("compositionstart");
     await dialog.getByRole("button", { name: "저장", exact: true }).tap();
@@ -2774,12 +2790,15 @@ test(
     await page.getByRole("button", { name: "기록 추가", exact: true }).tap();
     await dialog.getByLabel("업무", { exact: true }).selectOption({ label: "새 업무 만들기" });
     await dialog.getByLabel("새 업무 이름").fill("모바일 새 업무");
-    await dialog.getByLabel("업무 색상").selectOption("c7");
+    await dialog.locator('label.web-chip:has(input[value="c7"])').tap();
     await textbox.fill("모바일 첫 항목");
+    await dialog.getByRole("button", { name: "세부 항목 추가", exact: true }).tap();
+    await dialog.getByLabel("세부 항목", { exact: true }).fill("모바일 세부 항목");
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
     await dialog.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     await page.getByRole("heading", { name: "모바일 새 업무", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /모바일 세부 항목/ }).count(), 1);
   },
 );
 
@@ -2980,7 +2999,7 @@ test(
     await date.fill(otherFixtureDate);
     changeFromDesktop("다른 기기의 최신 기록");
     await transfer.getByRole("button", { name: "옮기기", exact: true }).tap();
-    await transfer.getByText(/공간의 기록이 바뀌었습니다/).waitFor();
+    await transfer.getByText(/워크스페이스의 기록이 바뀌었습니다/).waitFor();
     await transfer.getByRole("button", { name: "최신 기록 불러오기" }).tap();
     await transfer.getByText(/다른 기기의 최신 기록/).waitFor();
     assert.equal(await date.inputValue(), otherFixtureDate);
@@ -3141,7 +3160,7 @@ test(
     const settings = page.getByRole("dialog", { name: "업무 설정", exact: true });
     await settings.getByLabel("편집할 업무").selectOption("category-a");
     await settings.getByLabel("업무 이름").fill("온라인 프로젝트");
-    await settings.getByLabel("업무 색상").selectOption("c7");
+    await settings.locator('label.web-chip:has(input[value="c7"])').tap();
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
@@ -3180,7 +3199,7 @@ test(
     await add.getByLabel("업무", { exact: true }).selectOption({ label: "새 업무 만들기" });
     await add.getByText("적용할 태그 분기[점검]", { exact: true }).waitFor();
     await add.getByLabel("새 업무 이름").fill("태그가 연결된 업무");
-    await add.getByLabel("본문").fill("필터에서 추가한 기록");
+    await add.locator("#quick-entry-text").fill("필터에서 추가한 기록");
     await add.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     await table.getByRole("rowheader", { name: "태그가 연결된 업무", exact: true }).waitFor();
@@ -3267,7 +3286,9 @@ test(
     await page.waitForURL("**/spaces");
     await page.goto(origin + `/app/${spaceId}/week?date=${fixtureDate}`);
     await page.setViewportSize({ width: 320, height: 844 });
-    const shortcut = page.locator(".journal-header").getByRole("link", { name: "공간 설정", exact: true });
+    const shortcut = page
+      .locator(".journal-header")
+      .getByRole("link", { name: "워크스페이스 설정", exact: true });
     await shortcut.waitFor();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
     await shortcut.tap();
@@ -3326,7 +3347,7 @@ test(
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
-    await page.locator(".journal-header").getByRole("link", { name: "공간 설정", exact: true }).tap();
+    await page.locator(".journal-header").getByRole("link", { name: "워크스페이스 설정", exact: true }).tap();
     await page.getByRole("link", { name: "업무 관리", exact: true }).tap();
     await page.waitForURL("**/settings#category-lifecycle");
     const panel = page.getByRole("region", { name: "업무 관리", exact: true });
@@ -3361,7 +3382,7 @@ test(
       await page.setViewportSize({ width, height: 844 });
       assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
     }
-    await dialog.getByRole("button", { name: "취소", exact: true }).tap();
+    await dialog.getByRole("button", { name: "닫기", exact: true }).tap();
     await remove.tap();
     await dialog.getByRole("button", { name: "빈 업무 삭제", exact: true }).tap();
     await panel.getByText("빈 업무를 삭제했습니다.", { exact: true }).waitFor();
@@ -3427,7 +3448,7 @@ test(
     const editor = page.getByRole("dialog", { name: "기록 추가", exact: true });
     assert.equal(await editor.getByLabel("업무", { exact: true }).inputValue(), "category-a");
     await editor.getByText(nextDay, { exact: true }).waitFor();
-    await editor.getByRole("button", { name: "취소", exact: true }).tap();
+    await editor.getByRole("button", { name: "닫기", exact: true }).tap();
 
     await page.goto(workUrl("week", "2025-10-06"));
     await table.getByRole("rowheader", { name: "운영 종료", exact: true }).waitFor();
@@ -3459,7 +3480,7 @@ test(
     const compactAdd = page.getByRole("button", { name: `프로젝트 ${emptyWeek} 기록 추가`, exact: true });
     await compactAdd.tap();
     assert.equal(await editor.getByLabel("업무", { exact: true }).inputValue(), "category-a");
-    await editor.getByLabel("본문", { exact: true }).fill("이월된 업무에 처음 작성한 기록");
+    await editor.locator("#quick-entry-text").fill("이월된 업무에 처음 작성한 기록");
     await editor.getByRole("button", { name: "저장", exact: true }).tap();
     await page.getByRole("heading", { name: "기록 상세", exact: true }).waitFor();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
@@ -4489,6 +4510,16 @@ test(
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/more?date=${universeAnchor}`);
     await page.getByRole("link", { name: "Universe", exact: true }).tap();
+    await page.getByRole("group", { name: "Universe 연결 지도" }).waitFor();
+    await page.getByRole("button", { name: "포커스", exact: true }).tap();
+    await page.getByRole("button", { name: "3D", exact: true }).tap();
+    await page
+      .locator('.universe-map-view[data-dimension="3d"]')
+      .or(page.getByText(/3D를 열 수 없어 2D/))
+      .waitFor();
+    await page.getByRole("button", { name: "2D", exact: true }).tap();
+    assert.equal(await page.getByRole("button", { name: "자동 회전", exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "목록", exact: true }).tap();
     const filters = page.getByText("기간·검색 필터", { exact: true });
     await filters.tap();
     const period = page.getByLabel("표시 기간", { exact: true });
@@ -4619,23 +4650,22 @@ test(
     assert.equal(await page.getByRole("link", { name: "웹 둘러보기", exact: true }).count(), 0);
     await page.getByRole("link", { name: "웹 설정", exact: true }).tap();
 
-    const theme = page.getByLabel("테마", { exact: true });
-    await theme.selectOption("dark");
+    const theme = page.locator("#web-theme");
+    await theme.getByText("다크", { exact: true }).tap();
     await page.locator('html[data-theme="dark"]').waitFor();
-    await theme.selectOption("light");
+    await theme.getByText("라이트", { exact: true }).tap();
     await page.locator('html[data-theme="light"]').waitFor();
     await page.emulateMedia({ colorScheme: "light" });
-    await theme.selectOption("system");
+    await theme.getByText("시스템 설정", { exact: true }).tap();
     await page.locator('html[data-theme="light"]').waitFor();
     await page.emulateMedia({ colorScheme: "dark" });
     await page.locator('html[data-theme="dark"]').waitFor();
-    const start = page.getByLabel("공간 시작 화면");
-    await start.selectOption("kanban");
+    await page.locator("#web-start").getByText("칸반", { exact: true }).tap();
     await page.getByText("시작 화면을 저장했습니다.", { exact: true }).waitFor();
     const dark = await page.locator("main").evaluate((el) => getComputedStyle(el).backgroundColor);
     assert.equal(dark, "rgb(35, 35, 34)");
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
-    await page.getByRole("link", { name: "공간 목록", exact: true }).tap();
+    await page.getByRole("link", { name: "워크스페이스 목록", exact: true }).tap();
     const space = page.getByRole("link", { name: "검증 일지", exact: true });
     assert.equal(await space.getAttribute("href"), `/app/${spaceId}/kanban`);
     await space.tap();
@@ -4643,7 +4673,7 @@ test(
     await page.getByText("동기화됨", { exact: true }).waitFor();
     assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
     await page.getByRole("link", { name: "검증 일지", exact: true }).tap();
-    const picker = page.getByRole("dialog", { name: "온라인 워크스페이스" });
+    const picker = page.getByRole("dialog", { name: "워크스페이스" });
     const other = picker.getByRole("link", { name: "빈 검증 공간", exact: true });
     assert.equal(await other.getAttribute("href"), `/app/${emptySpaceId}/kanban`);
     await picker.getByRole("link", { name: "웹 설정", exact: true }).tap();
@@ -4653,7 +4683,7 @@ test(
     await page.getByRole("button", { name: "진단 복사" }).tap();
     await page.getByText("연결 진단을 복사했습니다.", { exact: true }).waitFor();
     const report = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(report, /웹 서비스 연결됨\n온라인 공간 목록 조회됨/);
+    assert.match(report, /웹 서비스 연결됨\n워크스페이스 목록 조회됨/);
     assert.doesNotMatch(report, /example.invalid|검증 일지|22222222|Bearer|access-/);
 
     await page.route("**/healthz", (route) => route.abort());
@@ -4667,12 +4697,12 @@ test(
     await page.getByText("TODO의 ‘운영 점검’ 카드 상세", { exact: false }).waitFor();
 
     await page.goto(origin + "/spaces");
-    await page.getByRole("link", { name: "최근 공간 열기 · 검증 일지", exact: true }).waitFor();
+    await page.getByRole("link", { name: "최근 워크스페이스 열기 · 검증 일지", exact: true }).waitFor();
     await page.getByRole("button", { name: "로그아웃", exact: true }).click();
     await page.waitForURL("**/login");
     await signIn(secondEmail);
-    await page.getByText("온라인 공간이 없습니다", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("link", { name: /최근 공간 열기/ }).count(), 0);
+    await page.getByText("워크스페이스가 없습니다", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: /최근 워크스페이스 열기/ }).count(), 0);
     assert.doesNotMatch(await page.locator("main").textContent(), /검증 일지/);
   },
 );

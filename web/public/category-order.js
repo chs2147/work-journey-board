@@ -1,4 +1,5 @@
 /* global document, crypto */
+import { iconLabel } from "/assets/web-icons.js";
 import { enableCardReordering } from "/assets/kanban.js";
 import { toneStatus } from "/assets/status-tone.js";
 
@@ -45,7 +46,9 @@ export function mountCategoryOrder(panel, { send, reload, recover }) {
           [-1, "위로"],
           [1, "아래로"],
         ]) {
-          const move = button(label, value.name + " " + label);
+          const move = button("", value.name + " " + label);
+          move.classList.add("web-order-icon");
+          move.innerHTML = iconLabel(offset < 0 ? "up" : "down", "");
           const target = rows[index + offset];
           move.disabled = !target;
           move.addEventListener("click", () => reorder(key, target.key, offset > 0));
@@ -80,9 +83,7 @@ export function mountCategoryOrder(panel, { send, reload, recover }) {
           : "최신 업무 순서를 불러오지 못했습니다. 새로고침해 주세요.";
       } else if (error.status < 500) {
         status.textContent =
-          error.message === "SPACE_LIMIT"
-            ? "온라인 저장 한도에 도달했습니다."
-            : "업무 순서를 저장할 수 없습니다.";
+          error.message === "SPACE_LIMIT" ? "저장 한도에 도달했습니다." : "업무 순서를 저장할 수 없습니다.";
       } else {
         toneStatus(status, "저장 결과를 확인할 수 없습니다. 같은 요청을 다시 시도해 주세요.");
       }

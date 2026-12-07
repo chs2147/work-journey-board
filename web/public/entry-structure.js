@@ -7,7 +7,7 @@ const messages = {
   SPACE_CHANGED: "다른 기기에서 기록이 바뀌었습니다. 최신 기록을 불러와 주세요.",
   ENTRY_TARGET_CHANGED: "대상 업무를 확인할 수 없습니다. 최신 기록을 불러와 주세요.",
   ENTRY_POSITION_UNAVAILABLE: "이 위치로 옮기거나 기록 구조를 바꿀 수 없습니다.",
-  SPACE_LIMIT: "온라인 저장 한도에 도달했습니다.",
+  SPACE_LIMIT: "저장 한도에 도달했습니다.",
   READ_ONLY: "지금은 기록을 읽기만 할 수 있습니다.",
 };
 

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="ko" data-theme="signature">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Work Journey Board · 웹 개선 시안</title>
+    <link rel="stylesheet" href="../../../../web/public/desktop-tokens.css" />
+    <link rel="stylesheet" href="../../../../web/public/web-design.css" />
+    <link rel="stylesheet" href="mockup.css" />
+    <script src="mockup-data.js" defer></script>
+    <script src="mockup.js" defer></script>
+  </head>
+  <body>
+    <header class="review-bar">
+      <div class="review-inner">
+        <a class="brand" href="#board" aria-label="Work Journey Board">
+          <img src="../../../../src/shared/brand/icon-small.svg" width="32" height="32" alt="" />
+          <img
+            src="../../../../src/shared/brand/wordmark.svg"
+            width="157"
+            height="24"
+            alt="Work Journey Board"
+          />
+        </a>
+        <span class="review-label">웹 개선 시안 · 가상 데이터</span>
+      </div>
+      <nav class="review-nav" aria-label="시안 화면">
+        <a href="#board">오늘·주간</a><a href="#login">로그인</a><a href="#spaces">워크스페이스</a>
+        <a href="#appearance">외형</a><a href="#preferences">웹 설정</a><a href="#universe">Universe</a>
+      </nav>
+    </header>
+    <div id="workspace-symbols" hidden></div>
+    <main class="stage" id="stage">
+      <section id="board" class="scene board-scene" aria-label="업무 보드">
+        <div class="scene-title board-title">
+          <div class="title-with-icon">
+            <span class="workspace-mark" data-work-icon="briefcase"></span>
+            <h1>제품 운영</h1>
+          </div>
+          <a class="button quiet" href="#appearance" data-inline-icon="gear">워크스페이스 설정</a>
+        </div>
+        <div class="board-toolbar">
+          <nav class="seg" aria-label="업무 보드 메뉴">
+            <button type="button" data-board-view="day" aria-pressed="true">오늘</button
+            ><button type="button" data-board-view="week" aria-pressed="false">주간</button
+            ><a href="#cabinet" data-inline-icon="folder">Cabi.NET</a>
+          </nav>
+          <div class="actions">
+            <button type="button" data-open="leave" data-inline-icon="leave">휴가 설정</button
+            ><button type="button" data-open="work" data-inline-icon="tune">업무 설정</button
+            ><button type="button" class="primary" data-open="entry" data-inline-icon="add">기록 추가</button>
+          </div>
+        </div>
+        <div class="date-head">
+          <h2 id="date-title">12월 10일 목요일</h2>
+          <button type="button" id="jump-today">오늘로</button>
+        </div>
+        <div class="date-row" id="dates" role="group" aria-label="요일 선택"></div>
+        <div id="board-content" aria-live="polite"></div>
+      </section>
+
+      <section id="login" class="scene" hidden>
+        <div class="auth-stage">
+          <div class="auth-card panel">
+            <h1>웹 로그인</h1>
+            <p class="muted">이메일로 받은 인증번호를 입력해 주세요.</p>
+            <form id="demo-login">
+              <fieldset>
+                <legend>인증번호 8자리</legend>
+                <div class="otp" id="otp"></div>
+              </fieldset>
+              <button class="primary wide" type="submit">로그인</button>
+              <p class="status" id="login-status" role="status"></p>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section id="spaces" class="scene" hidden>
+        <div class="scene-title">
+          <h1>워크스페이스</h1>
+          <div class="actions">
+            <a class="button primary" href="#new-space" data-inline-icon="plus">신규 워크스페이스</a
+            ><a class="button quiet" href="#login" data-inline-icon="logout">로그아웃</a>
+          </div>
+        </div>
+        <section class="panel list-panel" aria-labelledby="space-list-title">
+          <div class="subhead">
+            <h2 id="space-list-title">워크스페이스 목록</h2>
+            <button type="button" id="toggle-order" aria-pressed="false" data-inline-icon="tune">
+              목록 순서
+            </button>
+          </div>
+          <ul id="space-list" class="space-list"></ul>
+          <span class="sr-only" id="order-status" role="status"></span>
+        </section>
+      </section>
+
+      <section id="appearance" class="scene" hidden>
+        <div class="scene-title">
+          <h1 id="appearance-title">워크스페이스 설정</h1>
+          <a class="button quiet" href="#spaces">목록</a>
+        </div>
+        <form class="panel read-panel appearance-form" id="appearance-form">
+          <div class="subhead"><h2>외형</h2></div>
+          <div class="appearance-preview">
+            <span class="workspace-mark" id="appearance-mark" data-work-icon="briefcase"></span
+            ><strong id="appearance-name-preview">제품 운영</strong>
+          </div>
+          <label class="field"
+            >워크스페이스 이름<input
+              type="text"
+              id="appearance-name"
+              maxlength="24"
+              required
+              value="제품 운영"
+          /></label>
+          <fieldset>
+            <legend>색상</legend>
+            <div data-palette="workspace" class="color-grid"></div>
+          </fieldset>
+          <fieldset>
+            <legend>아이콘</legend>
+            <div class="glyph-grid" id="glyph-grid"></div>
+          </fieldset>
+          <div class="actions">
+            <button class="primary" type="submit" id="appearance-submit">저장</button>
+          </div>
+          <p class="status" id="appearance-status" role="status"></p>
+        </form>
+      </section>
+
+      <section id="preferences" class="scene" hidden>
+        <div class="scene-title"><h1>웹 설정</h1></div>
+        <section class="panel read-panel preferences-panel" aria-label="표시">
+          <fieldset>
+            <legend>테마</legend>
+            <div id="theme-options" class="option-grid"></div>
+          </fieldset>
+          <fieldset>
+            <legend>워크스페이스 시작 화면</legend>
+            <div id="start-options" class="option-grid layouts"></div>
+          </fieldset>
+        </section>
+      </section>
+
+      <section id="universe" class="scene" hidden>
+        <div class="scene-title"><h1>Universe</h1></div>
+        <div class="universe-toolbar">
+          <div class="seg" id="u-mode" role="group" aria-label="탐색 모드">
+            <button type="button" data-mode="galaxy" aria-pressed="true" data-inline-icon="galaxy">
+              은하</button
+            ><button type="button" data-mode="focus" aria-pressed="false" data-inline-icon="focus">
+              포커스
+            </button>
+          </div>
+          <div class="seg" id="u-dim" role="group" aria-label="지도 표현">
+            <button type="button" data-dim="2d" aria-pressed="true">2D</button
+            ><button type="button" data-dim="3d" aria-pressed="false">3D</button>
+          </div>
+          <div class="actions">
+            <select id="motion-style" aria-label="자동 회전 스타일" disabled>
+              <option value="drift">미세 궤도</option>
+              <option value="orbit">느린 순환</option></select
+            ><button type="button" id="rotate" aria-pressed="false" disabled>자동 회전</button
+            ><button type="button" id="list-view" aria-pressed="false">목록</button
+            ><button
+              type="button"
+              id="open-universe-detail"
+              class="universe-detail-trigger"
+              data-open="universe-detail"
+            >
+              상세
+            </button>
+          </div>
+        </div>
+        <div class="universe-layout">
+          <div class="universe-map" id="universe-map" aria-label="가상 업무 연결 지도">
+            <canvas id="stars" aria-hidden="true"></canvas>
+            <div id="nodes"></div>
+          </div>
+          <ul id="universe-list" class="panel universe-list" hidden></ul>
+          <aside class="panel universe-detail" aria-labelledby="universe-title">
+            <span id="universe-kind" class="muted">업무</span>
+            <h2 id="universe-title">출시 준비</h2>
+            <p id="universe-detail">배포 체크리스트 및 회의 기록과 연결되어 있습니다.</p>
+            <a class="button quiet" href="#board" data-inline-icon="arrow">업무 기록 보기</a>
+          </aside>
+        </div>
+      </section>
+
+      <section id="cabinet" class="scene" hidden>
+        <div class="scene-title">
+          <h1>Cabi.NET</h1>
+          <a class="button quiet" href="#board">업무 보드</a>
+        </div>
+        <section class="panel read-panel">
+          <h2>출시 자료</h2>
+          <div class="cabinet-record"><span data-work-icon="folder"></span><span>배포 체크리스트</span></div>
+          <div class="cabinet-record"><span data-work-icon="notebook"></span><span>검토 회의록</span></div>
+        </section>
+      </section>
+    </main>
+
+    <dialog id="leave-dialog" aria-labelledby="leave-title">
+      <header class="dialog-header">
+        <h2 id="leave-title">휴가 설정</h2>
+        <button
+          type="button"
+          class="icon-only"
+          data-close
+          data-inline-icon="close"
+          aria-label="닫기"
+        ></button>
+      </header>
+      <form class="dialog-body" method="dialog">
+        <p id="leave-date" class="muted">12월 10일 목요일</p>
+        <label class="field"
+          >날짜 표시<select>
+            <option>표시 없음</option>
+            <option>연차</option>
+            <option>오전 반차</option>
+            <option>오후 반차</option>
+            <option>기타 휴가</option>
+          </select></label
+        >
+        <div class="dialog-actions"><button class="primary" type="submit">저장</button></div>
+      </form>
+    </dialog>
+    <dialog id="work-dialog" aria-labelledby="work-title">
+      <header class="dialog-header">
+        <h2 id="work-title">업무 설정</h2>
+        <button
+          type="button"
+          class="icon-only"
+          data-close
+          data-inline-icon="close"
+          aria-label="닫기"
+        ></button>
+      </header>
+      <form class="dialog-body" method="dialog">
+        <label class="field">업무 이름<input id="work-name" value="출시 준비" required /></label>
+        <fieldset>
+          <legend>업무 색상</legend>
+          <div class="color-grid" data-palette="work"></div>
+        </fieldset>
+        <div class="dialog-actions"><button class="primary" type="submit">저장</button></div>
+      </form>
+    </dialog>
+    <dialog id="entry-dialog" aria-labelledby="entry-title">
+      <header class="dialog-header">
+        <h2 id="entry-title">기록 추가</h2>
+        <button
+          type="button"
+          class="icon-only"
+          data-close
+          data-inline-icon="close"
+          aria-label="닫기"
+        ></button>
+      </header>
+      <form id="entry-form" class="dialog-body">
+        <p id="entry-date" class="muted">12월 10일 목요일</p>
+        <label class="field"
+          >업무<select id="entry-work">
+            <option value="launch">출시 준비</option>
+            <option value="quality">품질 점검</option>
+            <option value="roadmap">기획 및 정리</option>
+          </select></label
+        >
+        <div id="entry-sections" class="entry-sections"></div>
+        <button type="button" id="add-parent" data-inline-icon="plus">본 항목 추가</button>
+        <div class="dialog-actions"><button class="primary" type="submit">저장</button></div>
+      </form>
+    </dialog>
+    <dialog id="universe-detail-dialog" aria-labelledby="universe-dialog-title">
+      <header class="dialog-header">
+        <h2 id="universe-dialog-title">출시 준비</h2>
+        <button
+          type="button"
+          class="icon-only"
+          data-close
+          data-inline-icon="close"
+          aria-label="닫기"
+        ></button>
+      </header>
+      <div class="dialog-body">
+        <p id="universe-dialog-kind" class="muted">업무</p>
+        <p id="universe-dialog-detail">배포 체크리스트 및 회의 기록과 연결되어 있습니다.</p>
+        <div class="actions">
+          <a href="#board" class="button quiet" id="universe-original" data-inline-icon="arrow"
+            >업무 기록 보기</a
+          >
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

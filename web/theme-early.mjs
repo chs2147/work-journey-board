@@ -11,17 +11,23 @@ function preferredTheme() {
 
 applyTheme(preferredTheme());
 
-let theme;
+let choices;
+
+function selectTheme(preference) {
+  if (choices)
+    for (const input of choices.querySelectorAll("input")) input.checked = input.value === preference;
+}
+
 window.addEventListener("DOMContentLoaded", () => {
-  theme = document.querySelector("#web-theme");
-  if (!theme) return;
+  choices = document.querySelector("#web-theme");
+  if (!choices) return;
   const status = document.querySelector("#web-theme-status");
-  theme.value = preferredTheme();
-  theme.disabled = false;
-  theme.addEventListener("change", () => {
-    if (!isThemePref(theme.value)) return;
-    const saved = storeWebPreference(key, theme.value);
-    applyTheme(theme.value);
+  selectTheme(preferredTheme());
+  choices.disabled = false;
+  choices.addEventListener("change", ({ target }) => {
+    if (!isThemePref(target.value)) return;
+    const saved = storeWebPreference(key, target.value);
+    applyTheme(target.value);
     status.textContent =
       saved === "local"
         ? "테마를 저장했습니다."
@@ -35,5 +41,5 @@ window.addEventListener("storage", (event) => {
   if (event.key !== key && event.key !== null) return;
   const preference = preferredTheme();
   applyTheme(preference);
-  if (theme) theme.value = preference;
+  selectTheme(preference);
 });

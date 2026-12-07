@@ -2,6 +2,10 @@
 // 데스크탑 아이콘을 바꿔도 웹은 그대로이며, 웹에 들일 때는 이 파일을 웹 작업으로 고친다.
 // 데스크탑에 없는 별·도움말·휴가·태그·계정·설정·문서는 같은 선 굵기로 웹에서 그렸다. 마크업에 인라인 SVG로 넣는다(CSP img-src 'self').
 export const WEB_ICONS = {
+  close: '<path d="m4 4 8 8m0-8-8 8"/>',
+  up: '<path d="M8 12V4m-4 4 4-4 4 4"/>',
+  down: '<path d="M8 4v8m-4-4 4 4 4-4"/>',
+  logout: '<path d="M7 2H2v12h5m2-9 4 3-4 3m-3-3h7"/>',
   star: '<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/>',
   summary: '<path d="M3 1.75h8l2 2V14H3Z"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>',
   note: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 6h6M5 8.5h4"/>',

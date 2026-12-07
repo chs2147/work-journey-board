@@ -315,7 +315,7 @@ export function mountWeeklySummary(container, { request, applyRecord, reload, re
       } else {
         set(
           error.message === "SPACE_LIMIT"
-            ? "공간의 저장 한도에 도달했습니다."
+            ? "워크스페이스의 저장 한도에 도달했습니다."
             : "요약을 저장하지 못했습니다. 다시 시도해 주세요.",
         );
       }

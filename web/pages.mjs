@@ -7,7 +7,7 @@ function renderLayout(
   content,
   { script = false, workspace = false, entry = false, openBeta = false, account = "", bodyClass = "" } = {},
 ) {
-  // U4: 로그인 뒤 계정 화면(공간 목록·새 공간·계정 설정·웹 설정)은 앱 틀(머리줄 + 레일/하단 메뉴)로 감싼다.
+  // U4: 로그인 뒤 계정 화면(워크스페이스 목록·새 공간·계정 설정·웹 설정)은 앱 틀(머리줄 + 레일/하단 메뉴)로 감싼다.
   // 이용 가이드·약관·처리방침·로그인은 로그인하지 않아도 보므로 공개 틀을 쓴다.
   if (account) content = accountShell(account, content);
   return `<!doctype html>
@@ -77,7 +77,7 @@ const backTargets = {
   universe: "more",
 };
 
-// 로그인 화면(C안 모노그램 패턴, docs/mockups/web-ux-v1/login): 데스크탑 공간 아이콘을 옅게 깐 배경 + 큰 앱 아이콘·워드마크.
+// 로그인 화면(C안 모노그램 패턴, docs/mockups/web-ux-v1/login): 데스크탑 워크스페이스 아이콘을 옅게 깐 배경 + 큰 앱 아이콘·워드마크.
 // 아이콘은 /assets/workspace-icons.svg(데스크탑 workspaceIcons 계승)의 기호를 쓴다.
 const loginPatternIcons =
   "briefcase folder calendar clipboard memo pencil notebook books bulb chartUp chartBar pin paperclip laptop envelope package tag lock key wrench search alarm hourglass cardIndex scissors ruler".split(
@@ -95,8 +95,8 @@ function loginBackdrop() {
 }
 
 const accountViews = [
-  ["spaces", "/spaces", "space", "공간 목록", "공간"],
-  ["new", "/spaces/new", "add", "새 공간"],
+  ["spaces", "/spaces", "space", "워크스페이스 목록", "워크스페이스"],
+  ["new", "/spaces/new", "add", "신규 워크스페이스"],
   ["account", "/settings/account", "account", "계정 설정", "계정"],
   ["web", "/settings/web", "gear", "웹 설정"],
   ["help", "/help", "help", "이용 가이드", "가이드"],
@@ -105,7 +105,7 @@ const accountViews = [
 function accountShell(current, content) {
   return `<div class="journal web-account-shell" data-view="account-${current}">
     <header class="journal-header">
-      <a class="brand" href="/spaces" aria-label="Work Journey Board 온라인 워크스페이스">
+      <a class="brand" href="/spaces" aria-label="Work Journey Board 워크스페이스">
         <img src="/assets/icon.svg" alt="" width="29" height="29">
         <span class="brand-wordmark journal-wordmark" aria-hidden="true"></span>
       </a>
@@ -133,19 +133,19 @@ const trashIcon =
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>';
 
 function deletePanel(account = false) {
-  const heading = account ? "계정 삭제" : "온라인 공간 삭제";
-  const action = account ? "계정 삭제" : "공간 삭제";
+  const heading = account ? "계정 삭제" : "워크스페이스 삭제";
+  const action = account ? "계정 삭제" : "워크스페이스 삭제";
   const warning = account
-    ? "계정의 모든 온라인 공간과 기록, 첨부 이미지, 로그인 정보가 삭제됩니다. 요청이 접수되면 모든 기기의 온라인 접근 권한이 회수됩니다."
-    : "이 온라인 공간의 기록과 첨부 이미지가 삭제되며, 데스크탑의 온라인 공간 목록에서도 사라집니다.";
-  const label = account ? "이메일 주소" : "온라인 공간 이름";
+    ? "계정의 모든 워크스페이스와 기록, 첨부 이미지, 로그인 정보가 삭제됩니다. 요청이 접수되면 모든 기기의 접근 권한이 회수됩니다."
+    : "이 워크스페이스의 기록과 첨부 이미지가 삭제되며, 데스크탑의 워크스페이스 목록에서도 사라집니다.";
+  const label = account ? "이메일 주소" : "워크스페이스 이름";
   return `<section class="delete-panel" aria-labelledby="delete-heading" hidden>
     <h2 id="delete-heading">${heading}</h2>
     <button class="delete-action" type="button" aria-controls="delete-form" aria-expanded="false">${trashIcon}${action}</button>
     <form id="delete-form" class="delete-form" hidden>
       <p>${warning} 삭제 후 복구할 수 없습니다.</p>
       <p>데스크탑에 내려받은 사본은 해당 기기에서 관리합니다.</p>
-      <label for="delete-confirmation">${label} <strong id="delete-target"></strong>${account ? "를" : "을"} 입력해 주세요.</label>
+      <label for="delete-confirmation">${label}${account ? "를" : "을"} 입력해 주세요. <strong id="delete-target"></strong></label>
       <input id="delete-confirmation" type="text" ${account ? 'inputmode="email"' : ""} autocomplete="off" autocapitalize="off" spellcheck="false" required>
       <div class="actions">
         <button class="quiet" type="button" id="delete-cancel">취소</button>
@@ -163,7 +163,7 @@ const views = {
   important: "중요",
   search: "검색",
   summary: "요약",
-  cabinet: "자료",
+  cabinet: "Cabi.NET",
   universe: "Universe",
   more: "더 보기",
 };
@@ -198,20 +198,51 @@ const viewIcons = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
 };
 
+function chipPicker(name, label, options, glyph = false) {
+  return `<fieldset class="web-chip-picker">
+    <legend>${label}</legend>
+    <div class="web-chip-grid${glyph ? " web-glyph-grid" : ""}">
+      ${options
+        .map(
+          ([key, label], index) => `<label class="web-chip" title="${label}">
+        <input type="radio" name="${name}" value="${key}" aria-label="${label}" ${index === 0 ? "checked" : ""}>
+        ${glyph ? `<svg class="web-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/workspace-icons.svg#${key}"/></svg>` : `<span class="web-swatch" data-work-color="${key}" aria-hidden="true"></span>`}
+      </label>`,
+        )
+        .join("")}
+    </div>
+  </fieldset>`;
+}
+
+function closeButton(attributes) {
+  return `<button type="button" class="quiet web-dialog-close" ${attributes} aria-label="닫기" title="닫기">${iconLabel("close", "닫기")}</button>`;
+}
+
+function preferenceCards(id, label, options) {
+  return `<fieldset id="${id}" class="web-option-fieldset" disabled><legend>${label}</legend>
+      <div class="web-option-grid">${options
+        .map(
+          ([key, label]) => `<label class="web-option-card">
+        <input type="radio" name="${id}" value="${key}">
+        <span class="web-option-preview" data-preview="${key}" aria-hidden="true"><i></i><b></b><span>${"<i></i>".repeat(6)}</span></span>
+        <span>${label}</span>
+      </label>`,
+        )
+        .join("")}</div></fieldset>`;
+}
+
 function appearanceFields(legend) {
-  return `<fieldset>
-              <legend class="visually-hidden">${legend}</legend>
-              <label class="workspace-appearance-field">워크스페이스 이름<input name="name" type="text" required maxlength="${NAME_MAX}"></label>
-              <div class="workspace-appearance-fields">
-                <label class="workspace-appearance-field">색상<select name="color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
-                <label class="workspace-appearance-field">아이콘<select name="icon">${iconOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
-              </div>
-            </fieldset>`;
+  return `<fieldset class="workspace-appearance-fields">
+    <legend class="visually-hidden">${legend}</legend>
+    <label class="workspace-appearance-field">워크스페이스 이름<input name="name" type="text" required maxlength="${NAME_MAX}"></label>
+    ${chipPicker("color", "색상", colorOptions)}
+    ${chipPicker("icon", "아이콘", iconOptions, true)}
+  </fieldset>`;
 }
 
 function quickEntryDialog() {
   return `<dialog id="quick-entry" class="record-dialog" aria-labelledby="quick-entry-title">
-    <header class="record-panel-header"><h2 id="quick-entry-title">기록 추가</h2></header>
+    <header class="record-panel-header"><h2 id="quick-entry-title">기록 추가</h2>${closeButton('id="quick-entry-cancel"')}</header>
     <form class="record-editor">
       <p id="quick-entry-date" class="record-meta"></p>
       <label for="quick-entry-work">업무</label>
@@ -219,17 +250,24 @@ function quickEntryDialog() {
       <div class="quick-entry-new-work" hidden>
         <label for="quick-entry-work-name">새 업무 이름</label>
         <input id="quick-entry-work-name" maxlength="40" autocomplete="off">
-        <label for="quick-entry-color">업무 색상</label>
-        <select id="quick-entry-color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
+        ${chipPicker("quick-entry-color", "업무 색상", colorOptions)}
         <p id="quick-entry-tags" class="record-meta" hidden></p>
       </div>
-      <label for="quick-entry-text">본문</label>
-      <textarea id="quick-entry-text" rows="5" required title="줄마다 본 항목 1개 · 한 번에 최대 20개"></textarea>
+      <div id="quick-entry-groups" class="quick-entry-groups"></div>
+      <button type="button" class="quiet" id="quick-entry-add-parent">${iconLabel("add", "본 항목 추가")}</button>
+      <template id="quick-entry-group-template">
+        <fieldset class="quick-entry-group">
+          <label>본 항목 <small>1단계</small><textarea data-entry-parent rows="2" required title="줄마다 본 항목 1개 · 한 번에 최대 20개"></textarea></label>
+          <div class="quick-entry-children"></div>
+          <button type="button" class="quiet" data-add-child>${iconLabel("add", "세부 항목 추가")}</button>
+          <button type="button" class="quiet" data-remove-parent hidden>본 항목 제거</button>
+        </fieldset>
+      </template>
       <p class="status" role="status"></p>
       <div class="actions">
         <button type="submit" class="primary">저장</button>
         <button type="button" class="quiet" id="quick-entry-refresh" hidden>업무 다시 불러오기</button>
-        <button type="button" class="quiet" id="quick-entry-cancel">취소</button>
+
       </div>
     </form>
   </dialog>`;
@@ -237,7 +275,7 @@ function quickEntryDialog() {
 
 function entryTransferDialog() {
   return `<dialog id="entry-transfer" class="record-dialog" aria-labelledby="entry-transfer-title">
-    <header class="record-panel-header"><h2 id="entry-transfer-title"></h2></header>
+    <header class="record-panel-header"><h2 id="entry-transfer-title"></h2>${closeButton('id="entry-transfer-cancel"')}</header>
     <form class="record-editor">
       <p id="entry-transfer-source" class="record-meta"></p>
       <p id="entry-transfer-scope"></p>
@@ -247,7 +285,7 @@ function entryTransferDialog() {
       <div class="actions">
         <button type="submit" class="primary"></button>
         <button type="button" class="quiet" id="entry-transfer-refresh" hidden>최신 기록 불러오기</button>
-        <button type="button" class="quiet" id="entry-transfer-cancel">취소</button>
+
       </div>
     </form>
   </dialog>`;
@@ -257,7 +295,7 @@ function entryStructureDialog() {
   return `<dialog id="entry-structure" class="record-dialog" aria-labelledby="entry-structure-title">
     <header class="record-panel-header">
       <h2 id="entry-structure-title" tabindex="-1">기록 정리</h2>
-      <button type="button" class="quiet" id="entry-structure-close">닫기</button>
+      ${closeButton('id="entry-structure-close"')}
     </header>
     <div class="record-editor">
       <p class="record-meta" id="entry-structure-cell"></p>
@@ -293,7 +331,7 @@ function entryBulkDialog(kanban = false) {
   return `<dialog id="entry-bulk" class="record-dialog" aria-labelledby="entry-bulk-title">
     <header class="record-panel-header">
       <h2 id="entry-bulk-title" tabindex="-1">일괄 상태 변경</h2>
-      <button type="button" class="quiet" id="entry-bulk-close">닫기</button>
+      ${closeButton('id="entry-bulk-close"')}
     </header>
     <div class="record-editor">
       <p class="record-meta" id="entry-bulk-cell"></p>
@@ -321,7 +359,7 @@ function dayMarkDialog() {
   return `<dialog id="day-mark-dialog" class="record-dialog" aria-labelledby="day-mark-title">
     <header class="record-panel-header">
       <h2 id="day-mark-title" tabindex="-1">휴가 설정</h2>
-      <button type="button" class="quiet" id="day-mark-close">닫기</button>
+      ${closeButton('id="day-mark-close"')}
     </header>
     <form class="record-editor day-mark-editor">
       <p class="record-meta" id="day-mark-date"></p>
@@ -340,7 +378,7 @@ function dayMarkDialog() {
 
 function cabinetDialogs() {
   return `<dialog id="cabinet-link-dialog" class="record-dialog" aria-labelledby="cabinet-link-title">
-    <header class="record-panel-header"><h2 id="cabinet-link-title">링크 등록</h2></header>
+    <header class="record-panel-header"><h2 id="cabinet-link-title">링크 등록</h2>${closeButton("data-close")}</header>
     <form class="record-editor">
       <div id="cabinet-link-fields" class="cabinet-link-fields">
         <label>링크 주소<input name="url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="2048" required></label>
@@ -353,18 +391,18 @@ function cabinetDialogs() {
       <div class="actions">
         <button type="submit" class="primary">저장</button>
         <button type="button" class="quiet" data-retry hidden>다시 시도</button>
-        <button type="button" class="quiet" data-close>닫기</button>
+
       </div>
     </form>
   </dialog>
   <dialog id="cabinet-order-dialog" class="record-dialog" aria-labelledby="cabinet-order-title">
-    <header class="record-panel-header"><h2 id="cabinet-order-title">링크 순서</h2></header>
+    <header class="record-panel-header"><h2 id="cabinet-order-title">링크 순서</h2>${closeButton("data-close")}</header>
     <div class="record-editor">
       <ol id="cabinet-order-list" title="손잡이를 끌거나 위·아래 단추로 순서 변경" class="workspace-settings-list category-order-list"></ol>
       <p class="status" role="status"></p>
       <div class="actions">
         <button type="button" class="quiet" data-retry hidden>다시 시도</button>
-        <button type="button" class="quiet" data-close>닫기</button>
+
       </div>
     </div>
   </dialog>`;
@@ -373,12 +411,12 @@ function cabinetDialogs() {
 function kanbanDialogs() {
   return `<dialog id="kanban-sections" class="record-dialog" aria-labelledby="kanban-sections-title">
     <header class="record-panel-header"><h2 id="kanban-sections-title" tabindex="-1">섹션 관리</h2>
-      <button type="button" class="quiet" data-close>닫기</button></header>
+      ${closeButton("data-close")}</header>
     <div class="record-editor">
       <ol id="kanban-section-list" class="entry-structure-list" aria-label="섹션 순서"></ol>
       <div id="kanban-section-actions" class="actions">
-        <button type="button" class="quiet" data-section-action="up">위로</button>
-        <button type="button" class="quiet" data-section-action="down">아래로</button>
+        <button type="button" class="quiet web-order-icon" data-section-action="up" aria-label="위로" title="위로">${iconLabel("up", "")}</button>
+        <button type="button" class="quiet web-order-icon" data-section-action="down" aria-label="아래로" title="아래로">${iconLabel("down", "")}</button>
         <button type="button" class="quiet" data-section-action="edit">편집</button>
         <button type="button" class="delete-action" data-section-action="delete">${trashIcon}섹션 삭제</button>
         <button type="button" class="primary" data-section-action="create">섹션 추가</button>
@@ -403,7 +441,7 @@ function kanbanDialogs() {
   </dialog>
   <dialog id="kanban-add-card" class="record-dialog" aria-labelledby="kanban-add-title">
     <header class="record-panel-header"><h2 id="kanban-add-title" tabindex="-1">카드 추가</h2>
-      <button type="button" class="quiet" data-close>닫기</button></header>
+      ${closeButton("data-close")}</header>
     <form class="record-editor kanban-editor">
       <p class="record-meta" id="kanban-add-section"></p>
       <label>날짜<input type="date" name="date" min="0100-01-01" max="9999-12-31" required></label>
@@ -418,7 +456,7 @@ function kanbanDialogs() {
 
 function categoryDialog() {
   return `<dialog id="category-settings" class="record-dialog" aria-labelledby="category-settings-title">
-    <header class="record-panel-header"><h2 id="category-settings-title">업무 설정</h2></header>
+    <header class="record-panel-header"><h2 id="category-settings-title">업무 설정</h2>${closeButton('id="category-cancel"')}</header>
     <form class="record-editor">
       <label for="category-choice">편집할 업무</label>
       <select id="category-choice" required></select>
@@ -426,19 +464,18 @@ function categoryDialog() {
         <legend class="visually-hidden">이름과 색상</legend>
         <label for="category-name">업무 이름</label>
         <input id="category-name" maxlength="40" required>
-        <label for="category-color">업무 색상</label>
-        <select id="category-color">${colorOptions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
+        ${chipPicker("category-color", "업무 색상", colorOptions)}
         <fieldset class="category-tags">
           <legend>업무 태그</legend>
           <div class="tag-filter-options"></div>
-          <p id="category-tags-empty" class="record-meta" hidden>이 공간에 등록된 태그가 없습니다.</p>
+          <p id="category-tags-empty" class="record-meta" hidden>이 워크스페이스에 등록된 태그가 없습니다.</p>
         </fieldset>
       </fieldset>
       <p class="status" role="status"></p>
       <div class="actions">
         <button type="submit" class="primary">저장</button>
         <button type="button" class="quiet" id="category-refresh" hidden>최신 업무 불러오기</button>
-        <button type="button" class="quiet" id="category-cancel">닫기</button>
+
       </div>
     </form>
   </dialog>`;
@@ -455,7 +492,7 @@ function tagManagement() {
     <ul class="workspace-settings-list" id="tag-management-list"></ul>
     <button type="button" class="quiet" id="tag-retry" hidden>같은 요청 다시 시도</button>
     <dialog id="tag-management-dialog" class="record-dialog" aria-labelledby="tag-dialog-title">
-      <header class="record-panel-header"><h2 id="tag-dialog-title"></h2></header>
+      <header class="record-panel-header"><h2 id="tag-dialog-title"></h2>${closeButton('id="tag-cancel"')}</header>
       <form class="record-editor">
         <p id="tag-confirm-delete" hidden></p>
         <label for="tag-name">태그 이름</label>
@@ -464,7 +501,7 @@ function tagManagement() {
         <div class="actions">
           <button type="submit" class="primary">저장</button>
           <button type="button" class="quiet" id="tag-reload" hidden>최신 태그 불러오기</button>
-          <button type="button" class="quiet" id="tag-cancel">취소</button>
+
         </div>
       </form>
     </dialog>
@@ -478,13 +515,13 @@ function categoryLifecycle() {
     <p class="status" role="status" id="category-lifecycle-status"></p>
     <ul class="workspace-settings-list category-order-list" id="category-lifecycle-list"></ul>
     <dialog class="record-dialog" aria-labelledby="category-lifecycle-confirm-title">
-      <header class="record-panel-header"><h2 id="category-lifecycle-confirm-title"></h2></header>
+      <header class="record-panel-header"><h2 id="category-lifecycle-confirm-title"></h2>${closeButton('id="category-lifecycle-cancel"')}</header>
       <form class="record-editor">
         <p id="category-lifecycle-description"></p>
         <p class="status" role="status"></p>
         <div class="actions">
           <button type="submit" class="primary"></button>
-          <button type="button" class="quiet" id="category-lifecycle-cancel">취소</button>
+
         </div>
       </form>
     </dialog>
@@ -501,13 +538,13 @@ export function pageFor(path, version, workspace, release) {
       `
       <main class="journal" id="journal" data-id="${id}" data-view="${view}">
         <header class="journal-header">
-          <a class="brand" href="/spaces" aria-label="Work Journey Board 온라인 워크스페이스">
+          <a class="brand" href="/spaces" aria-label="Work Journey Board 워크스페이스">
             <img src="/assets/icon.svg" alt="" width="29" height="29">
             <span class="brand-wordmark journal-wordmark" aria-hidden="true"></span>
           </a>
           <a class="journal-space" id="journal-spaces" href="/spaces" aria-haspopup="dialog"><span id="journal-space-mark" hidden></span><span id="journal-name">워크스페이스</span><span aria-hidden="true">▾</span></a>
           <output class="journal-sync" id="journal-sync" aria-live="off">연결 중</output>
-          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings" ${iconAttrs("space", "공간 설정")}>${iconLabel("space", "공간 설정")}</a>`}
+          ${view === "settings" ? "" : `<a class="journal-tool-link journal-settings-link" href="/app/${id}/settings" ${iconAttrs("space", "워크스페이스 설정")}>${iconLabel("space", "워크스페이스 설정")}</a>`}
           <button type="button" class="quiet journal-refresh" id="journal-refresh" aria-label="새로고침" title="새로고침">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-1.6 5"/></svg>
           </button>
@@ -557,7 +594,15 @@ export function pageFor(path, version, workspace, release) {
                       <label>업무<select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select></label>
                       <label>연결 검색<input type="search" id="universe-query" maxlength="100" autocomplete="off"></label>
                     </div>
-                  </details><p id="universe-range-status" class="record-meta universe-range-status" aria-live="polite"></p>`
+                  </details><p id="universe-range-status" class="record-meta universe-range-status" aria-live="polite"></p>
+                  <div id="universe-map-tools" class="universe-map-tools">
+                    <div class="universe-segment" role="group" aria-label="탐색 모드"><button type="button" data-universe-mode="galaxy" aria-pressed="true">은하</button><button type="button" data-universe-mode="focus" aria-pressed="false">포커스</button></div>
+                    <div class="universe-segment" role="group" aria-label="지도 표현"><button type="button" data-universe-dimension="2d" aria-pressed="true">2D</button><button type="button" data-universe-dimension="3d" aria-pressed="false">3D</button></div>
+                    <label class="visually-hidden" for="universe-motion">자동 회전 스타일</label>
+                    <select id="universe-motion" disabled><option value="drift">미세 궤도</option><option value="orbit">느린 순환</option></select>
+                    <button class="quiet" type="button" id="universe-rotate" aria-pressed="false" disabled>자동 회전</button>
+                    <button class="quiet" type="button" id="universe-list-toggle" aria-pressed="false">목록</button>
+                  </div><p id="universe-map-status" class="record-meta" role="status" hidden></p>`
                   : view === "cabinet"
                     ? '<div class="secondary-filters"><label class="visually-hidden" for="cabinet-search">자료 검색</label><input type="search" id="cabinet-search" maxlength="100" autocomplete="off" placeholder="자료 제목 또는 본문"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="cabinet-kind" aria-label="자료 유형"><option value="">전체 유형</option><option value="note">업무노트</option><option value="folder">폴더</option><option value="link">링크</option></select></div>'
                     : '<div class="journal-period"><button type="button" class="quiet period-step" id="period-prev" aria-label="이전 기간">‹</button><div class="period-picker"><span id="period-range" aria-hidden="true"></span><input type="date" id="journal-date" aria-label="기준일"></div><button type="button" class="quiet period-step" id="period-next" aria-label="다음 기간">›</button><button type="button" class="quiet" id="journal-today">오늘</button></div>'
@@ -600,7 +645,7 @@ export function pageFor(path, version, workspace, release) {
           }
           </div>
         </div>
-        <p class="status" id="journal-status" role="status">동기화 중</p>
+        <p class="status" id="journal-status" role="status">불러오는 중…</p>
         ${["day", "week", "notes", "cabinet", "knowledge"].includes(view) ? '<nav id="search-trail" class="search-trail" aria-label="검색 결과 이동" hidden></nav>' : ""}
         ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-move-retry" hidden>같은 이동 다시 시도</button>' : ""}
         ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
@@ -612,9 +657,9 @@ export function pageFor(path, version, workspace, release) {
           <form class="workspace-appearance">
             <div class="workspace-appearance-heading">
               <span id="appearance-mark"></span>
-              <div><h2>공간 외형</h2><p id="appearance-preview"></p></div>
+              <div><h2>워크스페이스 외형</h2><p id="appearance-preview"></p></div>
             </div>
-            ${appearanceFields("공간 외형 설정")}
+            ${appearanceFields("워크스페이스 외형 설정")}
             <div class="actions">
               <button type="submit" class="primary">저장</button>
               <button type="button" class="quiet" id="appearance-reload">최신 설정 불러오기</button>
@@ -635,7 +680,7 @@ export function pageFor(path, version, workspace, release) {
         }
         <dialog id="record-dialog" class="record-dialog" aria-labelledby="record-heading">
         <div class="record-panel">
-        <header class="record-panel-header"><h2 id="record-heading" tabindex="-1">기록 상세</h2><button type="button" class="quiet" id="record-close">닫기</button></header>
+        <header class="record-panel-header"><h2 id="record-heading" tabindex="-1">기록 상세</h2>${closeButton('id="record-close"')}</header>
         <div id="record-preview" class="record-preview" hidden></div>
         <form id="record-editor" class="record-editor" hidden>
           <label for="record-text">본문</label>
@@ -666,13 +711,13 @@ export function pageFor(path, version, workspace, release) {
         ${view === "cabinet" ? cabinetDialogs() : ""}
         ${["day", "week", "kanban", "important", "search"].includes(view) ? entryTransferDialog() : ""}
         <dialog id="space-picker" class="record-dialog space-picker" aria-labelledby="space-picker-title">
-          <header class="record-panel-header"><h2 id="space-picker-title">온라인 워크스페이스</h2><button type="button" class="quiet" id="space-picker-close">닫기</button></header>
+          <header class="record-panel-header"><h2 id="space-picker-title">워크스페이스</h2>${closeButton('id="space-picker-close"')}</header>
           <div class="space-picker-body">
             <p id="space-picker-status" role="status" class="status"></p>
             <ul id="space-picker-list" class="space-list"></ul>
-            <a class="journal-tool-link" href="/spaces">온라인 워크스페이스</a>
-            <a class="journal-tool-link" href="/spaces/new">새 온라인 공간</a>
-            <a class="journal-tool-link" href="/app/${id}/settings">공간 설정</a>
+            <a class="journal-tool-link" href="/spaces">워크스페이스</a>
+            <a class="journal-tool-link" href="/spaces/new">신규 워크스페이스</a>
+            <a class="journal-tool-link" href="/app/${id}/settings">워크스페이스 설정</a>
             <a class="journal-tool-link" href="/settings/account">계정 설정</a>
             <a class="journal-tool-link" href="/settings/web">웹 설정</a>
           </div>
@@ -682,14 +727,14 @@ export function pageFor(path, version, workspace, release) {
             ? kanbanDialogs() +
               entryBulkDialog(true) +
               `<dialog id="section-period-dialog" class="record-dialog section-period-dialog" aria-labelledby="section-period-title">
-          <header class="record-panel-header"><h2 id="section-period-title">섹션 기간</h2></header>
+          <header class="record-panel-header"><h2 id="section-period-title">섹션 기간</h2>${closeButton('id="section-period-cancel"')}</header>
           <form id="section-period-form">
             <label for="section-period-choice">표시 기간</label><select id="section-period-choice"></select>
             <div id="section-period-dates" class="record-timing" hidden>
               <label>시작일<input type="date" id="section-period-from"></label>
               <label>종료일<input type="date" id="section-period-to"></label>
             </div>
-            <div class="actions"><button type="submit" class="primary">적용</button><button type="button" id="section-period-cancel" class="quiet">취소</button></div>
+            <div class="actions"><button type="submit" class="primary">적용</button></div>
           </form>
         </dialog>`
             : ""
@@ -705,7 +750,7 @@ export function pageFor(path, version, workspace, release) {
     ${loginBackdrop()}
     <main class="auth card">
       <h1 id="login-title" tabindex="-1">웹 로그인</h1>
-      <p id="login-description">등록된 이메일로 온라인 워크스페이스에 로그인하세요.</p>
+      <p id="login-description">등록된 이메일로 워크스페이스에 로그인하세요.</p>
       <form id="email-form" data-version="${version}">
         <label for="email">이메일</label>
         <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
@@ -724,16 +769,16 @@ export function pageFor(path, version, workspace, release) {
       <form id="code-form" hidden>
         <fieldset class="otp" aria-describedby="login-description">
           <legend>인증번호</legend>
-          <div class="otp-boxes">
+          <div class="otp-boxes"><div class="otp-group">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 1번째 자리" autocomplete="one-time-code">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 2번째 자리" autocomplete="off">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 3번째 자리" autocomplete="off">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 4번째 자리" autocomplete="off">
-            <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 5번째 자리" autocomplete="off">
+            </div><div class="otp-group"><input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 5번째 자리" autocomplete="off">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 6번째 자리" autocomplete="off">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 7번째 자리" autocomplete="off">
             <input class="otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="인증번호 8번째 자리" autocomplete="off">
-          </div>
+          </div></div>
         </fieldset>
         <input id="code" name="code" type="hidden">
         <button class="primary" type="submit">로그인</button>
@@ -750,59 +795,61 @@ export function pageFor(path, version, workspace, release) {
 
   if (path === "/spaces")
     return layout(
-      "온라인 워크스페이스",
+      "워크스페이스",
       `
     <main class="spaces card">
       <div class="space-heading">
         <div>
-          <h1>온라인 워크스페이스</h1>
+          <h1>워크스페이스</h1>
           <p id="account-email"></p>
         </div>
         <div class="actions">
-          <a href="/spaces/new" class="journal-tool-link">새 온라인 공간</a>
-          <button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>목록 순서</button>
-          <button id="logout" class="quiet" type="button">로그아웃</button>
+          <a href="/spaces/new" class="journal-tool-link">${iconLabel("add", "신규 워크스페이스")}</a>
+          <button id="logout" class="quiet" type="button">${iconLabel("logout", "로그아웃")}</button>
         </div>
       </div>
-      <p id="space-status" class="status" role="status">공간을 불러오는 중입니다.</p>
+      <p id="space-status" class="status" role="status">워크스페이스를 불러오는 중입니다.</p>
       <div id="space-welcome" class="web-welcome" hidden>
-        <p>온라인 공간 선택부터 첫 기록과 칸반 이동까지 둘러볼 수 있습니다.</p>
+        <p>워크스페이스 선택부터 첫 기록과 칸반 이동까지 둘러볼 수 있습니다.</p>
         <div class="actions">
           <a class="journal-tool-link" href="/help#spaces">웹 둘러보기</a>
           <button id="close-space-welcome" class="quiet" type="button">안내 닫기</button>
         </div>
       </div>
       <a id="recent-space" class="journal-tool-link" hidden href="/spaces"></a>
+      <div class="space-list-heading"><h2>워크스페이스 목록</h2><button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>${iconLabel("move", "목록 순서")}</button></div>
       <ul id="space-list" class="space-list"></ul>
+      <template id="space-order-up">${iconLabel("up", "")}</template>
+      <template id="space-order-down">${iconLabel("down", "")}</template>
       <div id="empty-spaces" hidden>
-        <h2>온라인 공간이 없습니다</h2>
-        <p>새 온라인 공간을 만들거나 데스크탑에서 만든 온라인 공간을 열 수 있습니다.</p>
+        <h2>워크스페이스가 없습니다</h2>
+        <p>신규 워크스페이스를 만들거나 데스크탑에서 만든 워크스페이스를 열 수 있습니다.</p>
       </div>
       <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
-      <noscript>공간을 확인하려면 자바스크립트를 켜 주세요.</noscript>
+      <noscript>워크스페이스를 확인하려면 자바스크립트를 켜 주세요.</noscript>
     </main>`,
       { script: true, entry: true, account: "spaces" },
     );
 
   if (path === "/spaces/new")
     return layout(
-      "새 온라인 워크스페이스",
+      "신규 워크스페이스",
       `
     <main class="spaces card new-space" id="new-space">
       <div class="space-heading">
-        <div class="web-title-row">${backButton("/spaces")}<h1>새 온라인 워크스페이스</h1></div>
+        <div class="web-title-row">${backButton("/spaces")}<h1>신규 워크스페이스</h1></div>
       </div>
       <form class="workspace-appearance">
         <div class="workspace-appearance-heading">
           <span id="creation-mark"></span>
-          <div><h2>공간 미리 보기</h2><p id="creation-preview">워크스페이스</p></div>
+          <div><h2>워크스페이스 미리 보기</h2><p id="creation-preview">워크스페이스</p></div>
         </div>
-        ${appearanceFields("새 공간 기본 설정")}
+        ${appearanceFields("새 워크스페이스 기본 설정")}
         <div class="actions">
-          <button type="submit" class="primary" disabled>공간 만들기</button>
+          <button type="submit" class="primary" disabled>워크스페이스 만들기</button>
           <a class="journal-tool-link" href="/settings/account">계정 사용량</a>
         </div>
-        <progress id="creation-progress" aria-label="공간 생성 진행 중" hidden></progress>
+        <progress id="creation-progress" aria-label="워크스페이스 생성 진행 중" hidden></progress>
         <p id="creation-status" class="status" role="status"></p>
       </form>
       <script type="module" src="/assets/new-space.js"></script>
@@ -822,9 +869,9 @@ export function pageFor(path, version, workspace, release) {
         </div>
       </div>
       <section aria-labelledby="usage-title">
-        <h2 id="usage-title">온라인 사용량</h2>
+        <h2 id="usage-title">사용량</h2>
         <p id="space-status" class="status" role="status">사용량을 불러오는 중입니다.</p>
-        <p id="account-suspended" class="account-suspended" hidden>현재 이 계정의 온라인 저장이 중지되었습니다.</p>
+        <p id="account-suspended" class="account-suspended" hidden>현재 이 계정의 저장이 중지되었습니다.</p>
         <ul id="account-usage" class="account-usage"></ul>
         <button id="reload-spaces" class="quiet" type="button" hidden>다시 불러오기</button>
       </section>
@@ -845,11 +892,11 @@ export function pageFor(path, version, workspace, release) {
       version,
       `
     <h2>서비스와 이용 대상</h2>
-    <p>sanbonjini는 Work Journey Board 웹 서비스에서 등록된 사용자가 같은 DEV 계정의 온라인 공간을 확인할 수 있도록 제공합니다. 운영자가 미리 등록한 이메일로 로그인할 수 있습니다.</p>
+    <p>sanbonjini는 Work Journey Board 웹 서비스에서 등록된 사용자가 같은 DEV 계정의 워크스페이스를 확인할 수 있도록 제공합니다. 운영자가 미리 등록한 이메일로 로그인할 수 있습니다.</p>
     <h2>계정과 이용 제한</h2>
     <p>인증번호는 본인만 사용하세요. 이용 권한이 중지되거나 회수되면 웹 접근도 제한될 수 있습니다. DEV 검증 중에는 운영 업무 자료를 입력하지 마세요.</p>
     <h2>계정 삭제와 문의</h2>
-    <p>웹과 데스크탑의 계정 설정에서 본인 계정 삭제를 요청할 수 있습니다. 삭제를 요청하면 계정의 온라인 공간, 기록, 첨부 이미지와 로그인 정보가 삭제됩니다. 검증과 계정 관련 문의는 운영자에게 전달해 주세요.</p>`,
+    <p>웹과 데스크탑의 계정 설정에서 본인 계정 삭제를 요청할 수 있습니다. 삭제를 요청하면 계정의 워크스페이스, 기록, 첨부 이미지와 로그인 정보가 삭제됩니다. 검증과 계정 관련 문의는 운영자에게 전달해 주세요.</p>`,
     );
 
   if (path === "/privacy")
@@ -860,7 +907,7 @@ export function pageFor(path, version, workspace, release) {
       version,
       `
     <h2>처리 항목과 목적</h2>
-    <p>등록 이메일과 계정 식별자는 로그인 및 접근 권한 확인에 사용됩니다. 약관 동의 판과 시각은 동의 내역 확인을 위해 계정에 연결됩니다. 공간 목록은 로그인한 사용자의 권한에 따라 요청합니다.</p>
+    <p>등록 이메일과 계정 식별자는 로그인 및 접근 권한 확인에 사용됩니다. 약관 동의 판과 시각은 동의 내역 확인을 위해 계정에 연결됩니다. 워크스페이스 목록은 로그인한 사용자의 권한에 따라 요청합니다.</p>
     <h2>쿠키와 보유 기간</h2>
     <p>인증 요청 쿠키는 최대 60분, 로그인 쿠키는 최대 12시간 유지됩니다. 같은 브라우저 기기를 재사용하기 위한 식별 쿠키는 최대 365일 유지됩니다. 인증 토큰은 암호화하여 보관합니다. DEV 동의 이력은 최대 365일 보관합니다.</p>
     <h2>서비스 제공과 이용자 권리</h2>
@@ -885,24 +932,26 @@ function webSettingsPage(layout, { version, revision, openBeta }) {
       </div>
       <section aria-labelledby="web-display-title" class="web-settings-section">
         <h2 id="web-display-title">표시</h2>
-        <label for="web-theme">테마</label>
-        <select id="web-theme" disabled>
-          <option value="signature">시그니처</option><option value="light">라이트</option>
-          <option value="dark">다크</option><option value="system">시스템 설정</option>
-        </select>
+        ${preferenceCards("web-theme", "테마", [
+          ["signature", "시그니처"],
+          ["light", "라이트"],
+          ["dark", "다크"],
+          ["system", "시스템 설정"],
+        ])}
         <p class="status" role="status" id="web-theme-status"></p>
-        <label for="web-start">공간 시작 화면</label>
-        <select id="web-start" disabled>
-          <option value="day">데일리 보드</option><option value="week">주간 보드</option><option value="kanban">칸반 보드</option>
-        </select>
+        ${preferenceCards("web-start", "워크스페이스 시작 화면", [
+          ["day", "오늘"],
+          ["week", "주간"],
+          ["kanban", "칸반"],
+        ])}
         <p class="status" role="status" id="web-start-status"></p>
       </section>
       <section aria-labelledby="web-diagnostics-title" class="web-settings-section">
         <h2 id="web-diagnostics-title">연결 진단</h2>
         <dl class="web-diagnostic-results">
           <div><dt>웹 서비스</dt><dd id="web-server">확인 전</dd></div>
-          <div><dt>온라인 공간 목록</dt><dd id="web-account">확인 전</dd></div>
-          <div><dt>마지막 공간 동기화</dt><dd id="web-sync">확인 전</dd></div>
+          <div><dt>워크스페이스 목록</dt><dd id="web-account">확인 전</dd></div>
+          <div><dt>마지막 워크스페이스 동기화</dt><dd id="web-sync">확인 전</dd></div>
         </dl>
         <div class="actions">
           <button id="web-check" class="quiet" type="button" disabled>연결 확인</button>
@@ -948,18 +997,18 @@ function helpPage(layout) {
         <div class="web-title-row">${backButton("/spaces")}<h1>웹 이용 가이드</h1></div>
       </div>
       <nav class="actions web-help-topics" aria-label="웹 가이드 목차">
-        <a href="#spaces">온라인 공간</a><a href="#records">업무 기록</a><a href="#kanban">칸반</a>
+        <a href="#spaces">워크스페이스</a><a href="#records">업무 기록</a><a href="#kanban">칸반</a>
         <a href="#materials">자료와 연결</a><a href="#settings">웹 설정</a>
       </nav>
       <section class="web-settings-section" id="spaces">
-        <h2>온라인 공간 열기</h2>
+        <h2>워크스페이스 열기</h2>
         <ol>
           <li>등록된 이메일로 인증번호를 받은 뒤 로그인합니다.</li>
-          <li>온라인 워크스페이스를 선택합니다. 다른 공간을 열려면 상단 공간 이름을 누릅니다.</li>
+          <li>워크스페이스를 선택합니다. 다른 워크스페이스를 열려면 상단 워크스페이스 이름을 누릅니다.</li>
         </ol>
         <details class="web-help-example">
-          <summary>공간 선택 예시</summary>
-          <p>공간 목록에서 예시 공간인 ‘운영팀’을 누릅니다. 열린 화면 상단에 ‘운영팀’이 표시됩니다.</p>
+          <summary>워크스페이스 선택 예시</summary>
+          <p>워크스페이스 목록에서 예시 공간인 ‘운영팀’을 누릅니다. 열린 화면 상단에 ‘운영팀’이 표시됩니다.</p>
         </details>
       </section>
       <section class="web-settings-section" id="records">
@@ -967,6 +1016,7 @@ function helpPage(layout) {
         <ol>
           <li><strong>오늘</strong>이나 <strong>주간</strong>에서 날짜를 선택하고 <strong>기록 추가</strong>를 누릅니다.</li>
           <li>업무와 내용을 입력한 뒤 저장합니다. 본문을 여러 줄로 쓰면 줄마다 본 항목으로 추가되며, 한 번에 20개까지 저장할 수 있습니다.</li>
+          <li><strong>기록 추가</strong>에서 본 항목을 입력하고 필요하면 <strong>세부 항목 추가</strong>를 누릅니다. 업무 이름 아래에서 연결 태그를 확인할 수 있습니다.</li>
           <li>기록을 누르면 상세에서 [기록 편집]·[완료]·중요 표시를 하고, [옮기기·정리]에서 기록 정리·일괄 상태 변경·다른 날짜로 옮기기·날짜 지정 복제를 엽니다.</li>
         </ol>
         <details class="web-help-example">
@@ -986,13 +1036,14 @@ function helpPage(layout) {
         </details>
       </section>
       <section class="web-settings-section" id="materials">
-        <h2>메모·자료·연결 찾기</h2>
+        <h2>메모·Cabi.NET·연결 찾기</h2>
         <p><strong>더 보기</strong>에서 주간 메모, Cabi.NET, Universe를 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
+        <p>Universe에서 은하 또는 포커스를 고르고 2D와 3D를 전환합니다. 3D에서는 지도를 드래그하거나 자동 회전을 켤 수 있습니다. 같은 항목을 목록에서도 열 수 있습니다.</p>
         <p>Cabi.NET에서 링크를 등록할 때 제목을 비워 두면 사이트 이름을 씁니다. [링크 순서]에서는 손잡이를 끌거나 위·아래 단추로 순서를 바꿉니다.</p>
       </section>
       <section class="web-settings-section" id="settings">
         <h2>웹 설정과 도움 받기</h2>
-        <p><a href="/settings/web">웹 설정</a>에서 테마와 공간 시작 화면을 선택합니다. 연결 문제가 있으면 <strong>연결 확인</strong>을 눌러 상태를 보고, 필요하면 진단을 복사해 운영 문의에 첨부할 수 있습니다.</p>
+        <p><a href="/settings/web">웹 설정</a>에서 테마와 워크스페이스 시작 화면을 선택합니다. 연결 문제가 있으면 <strong>연결 확인</strong>을 눌러 상태를 보고, 필요하면 진단을 복사해 운영 문의에 첨부할 수 있습니다.</p>
         <div class="actions"><a class="journal-tool-link" href="${teaser}guide/">데스크탑 이용 가이드</a></div>
       </section>
     </main>

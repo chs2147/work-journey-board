@@ -1,4 +1,5 @@
 /* global document, URL */
+import { iconLabel } from "/assets/web-icons.js";
 import { enableCardReordering } from "/assets/kanban.js";
 import { mountSyncSave } from "/assets/sync-save.js";
 
@@ -126,8 +127,12 @@ export function mountCabinetTools({ current, send, reload, recover, select }) {
       grip.setAttribute("data-cabinet-grip", "");
       grip.setAttribute("aria-label", name.textContent + " 순서 이동");
       grip.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
-      const up = button("↑", () => move(entry.key, links[index - 1]?.key, false));
-      const down = button("↓", () => move(entry.key, links[index + 1]?.key, true));
+      const up = button("", () => move(entry.key, links[index - 1]?.key, false));
+      const down = button("", () => move(entry.key, links[index + 1]?.key, true));
+      up.classList.add("web-order-icon");
+      down.classList.add("web-order-icon");
+      up.innerHTML = iconLabel("up", "");
+      down.innerHTML = iconLabel("down", "");
       up.setAttribute("aria-label", name.textContent + " 위로");
       down.setAttribute("aria-label", name.textContent + " 아래로");
       up.dataset.edge = String(index === 0);

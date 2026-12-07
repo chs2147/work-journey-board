@@ -2,12 +2,16 @@
 import { recentWorkspace, startView, storeStartView } from "/assets/web-preferences.js";
 
 const pick = (name) => document.getElementById("web-" + name);
-const start = pick("start");
-start.value = startView();
-start.disabled = false;
-start.addEventListener("change", () => {
-  const saved = storeStartView(start.value);
-  if (!saved) start.value = startView();
+const startChoices = pick("start");
+function selectStartView() {
+  const choice = startView();
+  for (const input of startChoices.querySelectorAll("input")) input.checked = input.value === choice;
+}
+selectStartView();
+startChoices.disabled = false;
+startChoices.addEventListener("change", ({ target }) => {
+  const saved = storeStartView(target.value);
+  if (!saved) selectStartView();
   pick("start-status").textContent =
     saved === "local"
       ? "시작 화면을 저장했습니다."
@@ -52,8 +56,8 @@ async function diagnose() {
 
   const entries = [
     ["server", "웹 서비스", serverOk ? "연결됨" : "연결 확인 필요"],
-    ["account", "온라인 공간 목록", accountOk ? "조회됨" : "조회 실패"],
-    ["sync", "마지막 공간 동기화", formatted && sync ? `${sync} · ${formatted}` : "확인 기록 없음"],
+    ["account", "워크스페이스 목록", accountOk ? "조회됨" : "조회 실패"],
+    ["sync", "마지막 워크스페이스 동기화", formatted && sync ? `${sync} · ${formatted}` : "확인 기록 없음"],
   ];
   for (const [id, , value] of entries) pick(id).textContent = value;
   report = [

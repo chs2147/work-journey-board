@@ -39,6 +39,7 @@ const assets = new Map(
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
     ["/assets/universe.js", ["text/javascript; charset=utf-8", "./public/universe.js"]],
+    ["/assets/universe-map.js", ["text/javascript; charset=utf-8", "./public/universe-map.js"]],
     ["/assets/universe-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/universe-data.js"]],
     ["/assets/search.js", ["text/javascript; charset=utf-8", "./public/search.js"]],
     ["/assets/search-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/search-data.js"]],
@@ -106,6 +107,7 @@ assets.set("/assets/workspace-palette.css", {
 });
 assets.set("/assets/workspace-icons.svg", { type: "image/svg+xml", body: workspaceSprite });
 const exportAssets = new Map([
+  ["/assets/universe-scene.js", "./.vercel/generated/universe-scene.js"],
   ["/assets/export-worker.js", "./.vercel/generated/export-worker.js"],
   ["/assets/export-excel.js", "./.vercel/generated/export-excel.js"],
   ["/assets/summary-data.js", "./.vercel/generated/summary-data.js"],

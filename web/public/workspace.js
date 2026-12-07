@@ -48,6 +48,7 @@ const universeData = ["universe", "knowledge"].includes(view)
   ? await import("/assets/universe-data.js")
   : null;
 const universeUi = universeData ? await import("/assets/universe.js") : null;
+const universeMapUi = view === "universe" ? await import("/assets/universe-map.js") : null;
 const showSearchUi = fromSearch || view === "search" || view === "knowledge";
 const searchUi = showSearchUi ? await import("/assets/search.js") : null;
 const searchData = view === "search" ? await import("/assets/search-data.js") : null;
@@ -99,6 +100,8 @@ let universeSnapshot;
 let universeGraph;
 let universeListSize = 40;
 let universeWorkToRestore;
+let universeMap;
+const universeView = { mode: "galaxy", dimension: "2d", motion: "drift", rotate: false, list: false };
 let boardCardLinks = new Map();
 if (universeKind) {
   pick("universe-filters").open = matchMedia("(min-width: 600px)").matches;
@@ -108,6 +111,25 @@ if (universeKind) {
     universeKind.append(option);
   }
   restoreUniverseFilters();
+  const tools = pick("universe-map-tools");
+  tools.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.universeMode) universeView.mode = button.dataset.universeMode;
+    if (button.dataset.universeDimension) {
+      universeView.dimension = button.dataset.universeDimension;
+      if (universeView.dimension === "2d") universeView.rotate = false;
+      pick("universe-map-status").hidden = true;
+    }
+    if (button.id === "universe-list-toggle") universeView.list = !universeView.list;
+    if (button.id === "universe-rotate") universeView.rotate = !universeView.rotate;
+    render();
+  });
+  pick("universe-motion").addEventListener("change", (event) => {
+    universeView.motion = event.target.value;
+    universeMap?.refresh();
+  });
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => render());
 }
 let searchNavigation;
 let searchScope;
@@ -306,7 +328,7 @@ async function showSpaces() {
   if (spacePicker.open) return;
   const started = ++spaceRequest;
   spacePickerList.replaceChildren();
-  spaceStatus.textContent = "공간을 불러오는 중입니다.";
+  spaceStatus.textContent = "워크스페이스를 불러오는 중입니다.";
   spacePicker.showModal();
   try {
     const { spaces, orderScope } = await fetchJson("/api/spaces");
@@ -318,7 +340,7 @@ async function showSpaces() {
       displaySpaceMark(mark, space);
       row.append(mark);
       if (space.id === id) {
-        const current = element("button", space.name + " · 현재 공간", "quiet");
+        const current = element("button", space.name + " · 현재 워크스페이스", "quiet");
         current.type = "button";
         current.addEventListener("click", () => spacePicker.close());
         row.append(current);
@@ -329,11 +351,13 @@ async function showSpaces() {
       }
       spacePickerList.append(row);
     }
-    spaceStatus.textContent = spaces.length ? "" : "온라인 공간이 없습니다.";
+    spaceStatus.textContent = spaces.length ? "" : "워크스페이스가 없습니다.";
   } catch (error) {
     if (started !== spaceRequest || !spacePicker.open) return;
     if (error.status === 401) recover(error);
-    else spaceStatus.textContent = "공간을 불러오지 못했습니다. 공간 목록에서 다시 시도해 주세요.";
+    else
+      spaceStatus.textContent =
+        "워크스페이스를 불러오지 못했습니다. 워크스페이스 목록에서 다시 시도해 주세요.";
   }
 }
 
@@ -430,7 +454,7 @@ function recover(error) {
     toneStatus(
       status,
       error.message === "UNSUPPORTED_SCHEMA"
-        ? "이 온라인 공간을 열려면 최신 웹 버전이 필요합니다."
+        ? "이 워크스페이스를 열려면 최신 웹 버전이 필요합니다."
         : "기록을 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.",
     );
   }
@@ -479,8 +503,8 @@ async function loadSnapshot(full) {
   const snapshot = { records: fromBeginning ? new Map() : keys, cursor: fromBeginning ? "0" : cursor };
   let nextHeader = active;
   if (fromBeginning) {
-    status.textContent = "동기화 중";
-    setSyncState("동기화 중");
+    status.textContent = "불러오는 중…";
+    setSyncState("불러오는 중…");
   } else status.textContent = "";
   try {
     if (fromBeginning) {
@@ -1187,6 +1211,28 @@ function appendWorkStatus(label, state) {
     label.append(element("small", state === "ended" ? "종료" : "기간 밖 기록", "week-work-status"));
 }
 
+function appendWorkTags(label, names) {
+  if (!names?.length) return;
+  const tags = element("div", "", "week-work-tags");
+  const chips = names.map((name) => element("span", name, "week-work-tag"));
+  tags.append(...chips);
+  if (chips.length > 2) {
+    const extra = chips.slice(2);
+    const toggle = element("button", `+${extra.length}`, "quiet week-work-tag-toggle");
+    toggle.type = "button";
+    const show = (expanded) => {
+      for (const chip of extra) chip.hidden = !expanded;
+      toggle.textContent = expanded ? "접기" : `+${extra.length}`;
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.setAttribute("aria-label", expanded ? "업무 태그 접기" : `업무 태그 ${extra.length}개 더 보기`);
+    };
+    show(false);
+    toggle.addEventListener("click", () => show(toggle.getAttribute("aria-expanded") === "false"));
+    tags.append(toggle);
+  }
+  label.append(tags);
+}
+
 function canShowEmpty(state) {
   return state === "active" || state === "ended";
 }
@@ -1228,7 +1274,7 @@ function appendBoardRecords(cell, items, date, categoryKey) {
   }
 }
 
-function renderWeekGrid(week, groups, memos, writable, marks) {
+function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork) {
   const table = element("table", "", "week-grid");
   table.setAttribute("aria-label", "업무와 요일별 주간 기록");
   const head = table.createTHead().insertRow();
@@ -1252,9 +1298,16 @@ function renderWeekGrid(week, groups, memos, writable, marks) {
     const row = body.insertRow();
     const label = element("th", "", "week-category work-stripe");
     label.scope = "row";
+    label.setAttribute(
+      "aria-label",
+      [category.name, state === "ended" ? "종료" : state === "records-only" ? "기간 밖 기록" : ""]
+        .filter(Boolean)
+        .join(" "),
+    );
     label.dataset.workColor = category.color;
     label.append(element("span", category.name, "week-category-label"));
     appendWorkStatus(label, state);
+    appendWorkTags(label, tagsByWork.get(category.id));
     row.append(label);
     for (const [index, date] of week.entries()) {
       const cell = row.insertCell();
@@ -1303,7 +1356,7 @@ function weekDayClass(date, index) {
   return index >= 5 ? "week-is-weekend" : "";
 }
 
-function renderDayList(week, groups, memoText, writable, marks) {
+function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
   const date = selectedDate();
   const row = element("div", "", "week-days");
   row.setAttribute("role", "group");
@@ -1326,6 +1379,7 @@ function renderDayList(week, groups, memoText, writable, marks) {
     const label = element("header", "", "week-work-heading");
     label.append(element("h2", category.name));
     appendWorkStatus(label, state);
+    appendWorkTags(label, tagsByWork.get(category.id));
     section.append(label);
     appendBoardRecords(section, items, date, writable.get(category.id));
     if (!items.length && writable.has(category.id))
@@ -1933,12 +1987,62 @@ function renderUniverse(categories) {
     work: workFilter.value,
     query: universeQuery.value,
   });
-  universeUi.renderUniverseList(content, sorted, selectedRecordKey, viewRecord, categories, {
-    size: universeListSize,
-    expanded: (size) => {
-      universeListSize = size;
-    },
-  });
+  const rotate = pick("universe-rotate");
+  const listToggle = pick("universe-list-toggle");
+  const mapTools = pick("universe-map-tools");
+  for (const button of mapTools.querySelectorAll("[data-universe-mode], [data-universe-dimension]")) {
+    button.disabled = universeView.list;
+    button.setAttribute(
+      "aria-pressed",
+      String(
+        button.dataset.universeMode === universeView.mode ||
+          button.dataset.universeDimension === universeView.dimension,
+      ),
+    );
+  }
+  const motionDisabled =
+    universeView.list ||
+    universeView.dimension !== "3d" ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  rotate.disabled = motionDisabled;
+  pick("universe-motion").disabled = motionDisabled;
+  rotate.setAttribute("aria-pressed", String(!motionDisabled && universeView.rotate));
+  rotate.textContent = !motionDisabled && universeView.rotate ? "회전 중지" : "자동 회전";
+  listToggle.setAttribute("aria-pressed", String(universeView.list));
+  listToggle.textContent = universeView.list ? "지도" : "목록";
+  if (universeView.list || !sorted.length) {
+    if (universeMap) {
+      universeMap.host.hidden = true;
+      universeMap.refresh();
+    }
+    universeUi.renderUniverseList(content, sorted, selectedRecordKey, viewRecord, categories, {
+      size: universeListSize,
+      expanded: (size) => {
+        universeListSize = size;
+      },
+    });
+  } else {
+    if (!universeMap) {
+      const host = element("div", "", "universe-map-view");
+      host.setAttribute("role", "group");
+      host.setAttribute("aria-label", "Universe 연결 지도");
+      host.tabIndex = 0;
+      universeMap = {
+        host,
+        ...universeMapUi.mountUniverseMap(host, universeView, viewRecord, () => {
+          universeView.dimension = "2d";
+          universeView.rotate = false;
+          const message = pick("universe-map-status");
+          message.textContent = "이 브라우저에서 3D를 열 수 없어 2D 지도로 전환했습니다.";
+          message.hidden = false;
+          render();
+        }),
+      };
+    }
+    universeMap.host.hidden = false;
+    content.append(universeMap.host);
+    universeMap.update(sorted, graph, selectedRecordKey);
+  }
   const selected = groups.get(selectedRecordKey) ?? graph.nodes.get(selectedRecordKey);
   if (!selected) return closePanel();
   const restoreFocus = preview.contains(document.activeElement);
@@ -2174,12 +2278,23 @@ function render() {
     return;
   }
 
+  const tagsByWork = new Map();
   if (tagFilter) {
-    tagFilter.update(
-      active.tagFilterScope,
-      tagRows().map(({ value }) => value),
-      records("category_tag").map(({ value }) => value),
-    );
+    const tags = tagRows().map(({ value }) => value);
+    const links = records("category_tag").map(({ value }) => value);
+    const rank = new Map(tags.map(({ id, name }, index) => [id, { index, name }]));
+    for (const { category_id, tag_id } of links) {
+      const tag = rank.get(tag_id);
+      if (!tag) continue;
+      if (!tagsByWork.has(category_id)) tagsByWork.set(category_id, []);
+      tagsByWork.get(category_id).push(tag);
+    }
+    for (const [id, values] of tagsByWork)
+      tagsByWork.set(
+        id,
+        values.sort((a, b) => a.index - b.index).map(({ name }) => name),
+      );
+    tagFilter.update(active.tagFilterScope, tags, links);
   }
   const openedCategory = fromOriginalLink
     ? keys.get("entry_item:" + selectedRecordKey)?.value.category_id
@@ -2203,8 +2318,8 @@ function render() {
   renderDayMarkTools(marks.get(date), date);
   updateRecordedOnly(groups, date);
   if (view === "week" && journal.dataset.layout === "wide") {
-    renderWeekGrid(week, groups, memos, writable, marks);
-  } else renderDayList(week, groups, memos.get(date), writable, marks);
+    renderWeekGrid(week, groups, memos, writable, marks, tagsByWork);
+  } else renderDayList(week, groups, memos.get(date), writable, marks, tagsByWork);
   if (moveModeButton) moveModeButton.hidden = !content.querySelector("[data-board-grip]");
   if (fromSearch && view === "day" && location.hash === "#day-memo") {
     const memo = pick("day-memo");
@@ -2232,7 +2347,7 @@ const moreGroups = [
     ],
   ],
   [
-    "자료",
+    "탐색",
     [
       ["search", "search", "검색"],
       ["cabinet", "folder", "Cabi.NET"],
@@ -2242,8 +2357,8 @@ const moreGroups = [
   [
     "설정",
     [
-      ["settings", "space", "공간 설정"],
-      ["/spaces", "list", "온라인 워크스페이스"],
+      ["settings", "space", "워크스페이스 설정"],
+      ["/spaces", "list", "워크스페이스"],
       ["/settings/account", "account", "계정 설정"],
       ["/settings/web", "gear", "웹 설정"],
     ],
@@ -2318,7 +2433,7 @@ async function saveKanbanMove(attempt) {
     toneStatus(
       status,
       error.message === "SPACE_LIMIT"
-        ? "온라인 저장 한도에 도달해 카드를 이동할 수 없습니다."
+        ? "저장 한도에 도달해 카드를 이동할 수 없습니다."
         : ["ENTRY_CONFLICT", "SPACE_CHANGED"].includes(error.message)
           ? "카드나 섹션이 바뀌었습니다. 새로고침 후 다시 이동해 주세요."
           : error.message === "READ_ONLY"
@@ -2394,6 +2509,7 @@ function showPanel() {
     else dialog.show();
   }
   dialog.closest(".journal-columns").classList.add("has-detail");
+  universeMap?.refresh();
 }
 
 function closePanel() {
@@ -2401,6 +2517,7 @@ function closePanel() {
   dialog.closest(".journal-columns").classList.remove("has-detail");
   preview.replaceChildren();
   preview.hidden = true;
+  universeMap?.refresh();
 }
 
 /* U3: 옮기기·정리 작업은 펼침 메뉴로 묶는다(주 작업 = 기록 편집·완료) */
@@ -2492,7 +2609,7 @@ async function saveRecordState(item, action) {
         error.message === "READ_ONLY"
           ? "지금은 이 기록을 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
-            ? "온라인 저장 한도에 도달했습니다."
+            ? "저장 한도에 도달했습니다."
             : "저장을 확인하지 못했습니다. 다시 시도할 수 있습니다.",
       );
     }

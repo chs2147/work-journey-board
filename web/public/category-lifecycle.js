@@ -26,7 +26,7 @@ const messages = {
   CATEGORY_NOT_EMPTY: "기록이나 연결 자료가 있는 업무는 삭제할 수 없습니다.",
   CATEGORY_DATE_INVALID: "기기의 날짜를 확인한 뒤 다시 시도해 주세요.",
   READ_ONLY: "지금은 업무를 읽기만 할 수 있습니다.",
-  SPACE_LIMIT: "온라인 저장 한도에 도달했습니다.",
+  SPACE_LIMIT: "저장 한도에 도달했습니다.",
 };
 
 export function mountCategoryLifecycle(panel, { send, reload, recover, today }) {
@@ -39,7 +39,7 @@ export function mountCategoryLifecycle(panel, { send, reload, recover, today }) 
   const description = form.querySelector("#category-lifecycle-description");
   const feedback = form.querySelector(".status");
   const submit = form.querySelector('[type="submit"]');
-  const cancel = form.querySelector("#category-lifecycle-cancel");
+  const cancel = dialog.querySelector("#category-lifecycle-cancel");
   const trash = panel.querySelector("template");
   let rows;
   let head;

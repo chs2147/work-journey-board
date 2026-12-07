@@ -1,4 +1,5 @@
 /* global document, crypto, confirm */
+import { iconLabel } from "/assets/web-icons.js";
 import { normalizeTagName, tagNameProblem } from "/assets/tag-data.js";
 import { toneStatus } from "/assets/status-tone.js";
 
@@ -15,7 +16,7 @@ const labels = { create: "태그 추가", rename: "태그 이름 변경", delete
 const messages = {
   TAG_NAME_EXISTS: "같은 이름의 태그가 이미 있습니다.",
   READ_ONLY: "지금은 태그를 읽기만 할 수 있습니다.",
-  SPACE_LIMIT: "온라인 저장 한도에 도달했습니다.",
+  SPACE_LIMIT: "저장 한도에 도달했습니다.",
   INVALID_REQUEST: "태그 이름과 선택을 확인해 주세요.",
 };
 
@@ -34,7 +35,7 @@ export function mountTagManagement(panel, { send, reload, recover }) {
   const status = form.querySelector('[role="status"]');
   const submit = form.querySelector('[type="submit"]');
   const refresh = form.querySelector("#tag-reload");
-  const cancel = form.querySelector("#tag-cancel");
+  const cancel = dialog.querySelector("#tag-cancel");
   let rows = [];
   let head;
   let draft;
@@ -115,7 +116,9 @@ export function mountTagManagement(panel, { send, reload, recover }) {
           ["up", "위로", index === 0],
           ["down", "아래로", index === rows.length - 1],
         ]) {
-          const move = button(label, tag.name + " " + label);
+          const move = button("", tag.name + " " + label);
+          move.classList.add("web-order-icon");
+          move.innerHTML = iconLabel(direction, "");
           move.dataset.tagDirection = direction;
           move.disabled = disabled;
           move.addEventListener("click", () =>

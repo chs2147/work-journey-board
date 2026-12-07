@@ -58,7 +58,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   }
 
   function canLeave() {
-    return !saving && (!dirty() || confirm("저장하지 않은 공간 설정을 버릴까요?"));
+    return !saving && (!dirty() || confirm("저장하지 않은 워크스페이스 설정을 버릴까요?"));
   }
 
   form.addEventListener("input", () => {
@@ -93,25 +93,25 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
       opId: crypto.randomUUID(),
     };
     saving = true;
-    status.textContent = "공간 설정을 저장하는 중입니다.";
+    status.textContent = "워크스페이스 설정을 저장하는 중입니다.";
     render();
     try {
       const { record } = await request("/appearance", pending);
       if (stopped) return;
       applyRecord(record);
       adopt(latest);
-      status.textContent = "공간 설정을 저장했습니다.";
+      status.textContent = "워크스페이스 설정을 저장했습니다.";
     } catch (error) {
       if (stopped) return;
       if (error.status === 401 || error.status === 404) recover(error);
       else if (error.message === "APPEARANCE_CONFLICT") {
         pending = undefined;
         status.textContent =
-          "다른 기기에서 공간 설정을 변경했습니다. 입력한 값은 그대로 유지했습니다. 최신 설정을 불러온 뒤 다시 저장해 주세요.";
+          "다른 기기에서 워크스페이스 설정을 변경했습니다. 입력한 값은 그대로 유지했습니다. 최신 설정을 불러온 뒤 다시 저장해 주세요.";
       } else {
         status.textContent =
           error.message === "READ_ONLY"
-            ? "이 공간은 현재 설정을 저장할 수 없습니다."
+            ? "이 워크스페이스는 현재 설정을 저장할 수 없습니다."
             : "설정을 저장하지 못했습니다. 입력을 유지한 채 다시 시도할 수 있습니다.";
       }
     } finally {
@@ -126,7 +126,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
       if (!base || (!saving && !dirty())) adopt(next);
       else render();
       if (!next.writable && !status.textContent)
-        toneStatus(status, "이 공간은 현재 설정을 저장할 수 없습니다.", "warn");
+        toneStatus(status, "이 워크스페이스는 현재 설정을 저장할 수 없습니다.", "warn");
     },
     canLeave,
     reset() {

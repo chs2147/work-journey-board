@@ -18,13 +18,13 @@ export function mountCategorySettings(dialog, { categories, tagsFor, send, reloa
   const choose = form.querySelector("#category-choice");
   const fields = form.querySelector("fieldset");
   const name = form.querySelector("#category-name");
-  const color = form.querySelector("#category-color");
+  const color = form.elements.namedItem("category-color");
   const tags = form.querySelector(".category-tags .tag-filter-options");
   const tagsEmpty = form.querySelector("#category-tags-empty");
   const status = form.querySelector('[role="status"]');
   const save = form.querySelector('[type="submit"]');
   const refresh = form.querySelector("#category-refresh");
-  const cancel = form.querySelector("#category-cancel");
+  const cancel = dialog.querySelector("#category-cancel");
   let base;
   let pending;
   let busy = false;
@@ -170,7 +170,7 @@ export function mountCategorySettings(dialog, { categories, tagsFor, send, reloa
         : error.message === "READ_ONLY"
           ? "지금은 업무를 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
-            ? "온라인 저장 한도에 도달했습니다."
+            ? "저장 한도에 도달했습니다."
             : error.status === 400
               ? "업무 이름, 색상과 선택한 태그를 확인해 주세요."
               : "저장을 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.";

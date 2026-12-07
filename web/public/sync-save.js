@@ -61,7 +61,7 @@ export function mountSyncSave(dialog, { send, reload, recover, lock, saved, conf
             : "최신 내용을 불러오지 못했습니다. 연결을 확인해 주세요."
           : (errors[error.message] ??
               (error.message === "SPACE_LIMIT"
-                ? "온라인 저장 한도에 도달했습니다."
+                ? "저장 한도에 도달했습니다."
                 : pending
                   ? "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다."
                   : "입력한 내용을 확인해 주세요.")),

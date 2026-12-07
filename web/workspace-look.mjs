@@ -16,10 +16,7 @@ export const colorOptions = CATEGORY_COLOR_KEYS.map((color) => [color, CATEGORY_
 
 export function workspaceLook(source) {
   return {
-    name:
-      typeof source?.name === "string" && source.name.trim()
-        ? source.name.slice(0, 80)
-        : "온라인 워크스페이스",
+    name: typeof source?.name === "string" && source.name.trim() ? source.name.slice(0, 80) : "워크스페이스",
     color: isColor(source?.color) ? source.color : FIRST_WORKSPACE.color,
     icon: isIcon(source?.icon) ? source.icon : FIRST_WORKSPACE.icon,
   };

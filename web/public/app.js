@@ -9,7 +9,7 @@ const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
   CONSENT_REQUIRED: "이용약관 및 개인정보 처리방침 동의가 필요합니다.",
   INVALID_EMAIL: "이메일 주소를 확인해 주세요.",
-  SIGN_OUT_FIRST: "이미 로그인되어 있습니다. 공간 목록을 열어 주세요.",
+  SIGN_OUT_FIRST: "이미 로그인되어 있습니다. 워크스페이스 목록을 열어 주세요.",
   DEVICE_LIMIT: "등록 가능한 기기 수에 도달했습니다. 운영자에게 문의해 주세요.",
   DEVICE_REVOKED: "이 브라우저의 이용 권한이 회수되었습니다. 운영자에게 문의해 주세요.",
   TRY_LATER: "요청이 많습니다. 잠시 뒤 다시 시도해 주세요.",
@@ -135,7 +135,7 @@ function renderUsage({ used, limits }) {
   }
   return [
     ["images", "이미지 용량", bytes],
-    ["spaces", "온라인 워크스페이스", (n) => count.format(n) + "개"],
+    ["spaces", "워크스페이스", (n) => count.format(n) + "개"],
     ["records", "기록 용량", bytes],
   ].map(([key, label, format]) => {
     const item = document.createElement("li");
@@ -226,13 +226,13 @@ if (list || usageList) {
   }
   function renderSpaces() {
     orderButton.hidden = shown.length < 2;
-    orderButton.textContent = ordering ? "순서 편집 닫기" : "목록 순서";
+    orderButton.querySelector(".web-label").textContent = ordering ? "순서 편집 닫기" : "목록 순서";
     orderButton.setAttribute("aria-pressed", String(ordering));
     const recentId = recentWorkspace(orderScope)?.id;
     const recent = shown.find(({ id }) => id === recentId);
     recentLink.hidden = !recent;
     recentLink.href = recent ? spaceStart(recent.id) : "/spaces";
-    recentLink.textContent = recent ? "최근 공간 열기 · " + recent.name : "";
+    recentLink.textContent = recent ? "최근 워크스페이스 열기 · " + recent.name : "";
     list.replaceChildren(
       ...shown.map((space, index) => {
         const item = document.createElement("li");
@@ -255,8 +255,13 @@ if (list || usageList) {
             const move = document.createElement("button");
             const next = index + direction;
             move.type = "button";
-            move.className = "quiet";
-            move.textContent = label;
+            move.className = "quiet web-order-icon";
+            move.append(
+              document
+                .querySelector(direction < 0 ? "#space-order-up" : "#space-order-down")
+                .content.cloneNode(true),
+            );
+            move.title = label;
             move.setAttribute("aria-label", space.name + " " + label);
             move.dataset.direction = String(direction);
             move.disabled = next < 0 || next >= shown.length;
@@ -268,8 +273,8 @@ if (list || usageList) {
               const selector = `[data-direction="${direction}"]:not(:disabled)`;
               (row.querySelector(selector) ?? row.querySelector("button:not(:disabled)"))?.focus();
               status.textContent = remembered
-                ? "이 브라우저의 공간 순서를 저장했습니다."
-                : "현재 화면에 공간 순서를 적용했습니다.";
+                ? "이 브라우저의 워크스페이스 순서를 저장했습니다."
+                : "현재 화면에 워크스페이스 순서를 적용했습니다.";
             });
             actions.append(move);
           }
@@ -278,8 +283,8 @@ if (list || usageList) {
           const settings = document.createElement("a");
           settings.href = `/app/${space.id}/settings`;
           settings.className = "journal-tool-link";
-          settings.textContent = "공간 설정";
-          settings.setAttribute("aria-label", space.name + " 공간 설정");
+          settings.textContent = "워크스페이스 설정";
+          settings.setAttribute("aria-label", space.name + " 워크스페이스 설정");
           item.append(settings);
         }
         return item;
@@ -296,7 +301,7 @@ if (list || usageList) {
     const current = ++requestNumber;
     reload.hidden = true;
     reload.disabled = true;
-    status.textContent = list ? "공간을 불러오는 중입니다." : "사용량을 불러오는 중입니다.";
+    status.textContent = list ? "워크스페이스를 불러오는 중입니다." : "사용량을 불러오는 중입니다.";
     try {
       const data = await api(list ? "/api/spaces" : "/api/account");
       if (current !== requestNumber) return;
@@ -312,7 +317,7 @@ if (list || usageList) {
       shown = orderSpaces(data.spaces, orderScope);
       renderSpaces();
       if (showFirstHelp()) welcome.hidden = false;
-      status.textContent = notice === "space-removed" ? "온라인 공간을 삭제했습니다." : "";
+      status.textContent = notice === "space-removed" ? "워크스페이스를 삭제했습니다." : "";
     } catch (error) {
       if (current !== requestNumber) return;
       if (error.status === 401 || error.status === 403) return returnToLogin();

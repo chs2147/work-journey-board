@@ -143,7 +143,7 @@ export function mountDayMark(dialog, { sourceFor, send, reload, recover, saved }
       status.textContent = stale
         ? "다른 기기에서 이 날짜를 바꿨습니다. 최신 표시를 불러와 주세요."
         : error.message === "SPACE_LIMIT"
-          ? "온라인 저장 한도에 도달했습니다."
+          ? "저장 한도에 도달했습니다."
           : error.message === "READ_ONLY"
             ? "지금은 휴가를 읽기만 할 수 있습니다."
             : pending

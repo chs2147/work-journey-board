@@ -23,13 +23,15 @@ export function mountQuickEntry(
   const select = form.querySelector("#quick-entry-work");
   const fields = form.querySelector(".quick-entry-new-work");
   const name = form.querySelector("#quick-entry-work-name");
-  const color = form.querySelector("#quick-entry-color");
+  const color = form.elements.namedItem("quick-entry-color");
   const tagsHint = form.querySelector("#quick-entry-tags");
-  const text = form.querySelector("textarea");
+  const groups = form.querySelector("#quick-entry-groups");
+  const groupTemplate = form.querySelector("#quick-entry-group-template");
+  const addParent = form.querySelector("#quick-entry-add-parent");
   const status = form.querySelector('[role="status"]');
   const submit = form.querySelector('[type="submit"]');
   const refresh = form.querySelector("#quick-entry-refresh");
-  const cancel = form.querySelector("#quick-entry-cancel");
+  const cancel = dialog.querySelector("#quick-entry-cancel");
   let options = [];
   let tags = [];
   let date;
@@ -37,11 +39,66 @@ export function mountQuickEntry(
   let busy = false;
   let stale = false;
   let composing = false;
+  let text;
+
+  const linesOf = (value) =>
+    value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const hasDraft = () =>
+    [...groups.querySelectorAll("textarea")].some(({ value }) => value.trim()) || name.value.trim();
+
+  function addGroup(first = false) {
+    const group = groupTemplate.content.firstElementChild.cloneNode(true);
+    const parent = group.querySelector("[data-entry-parent]");
+    const children = group.querySelector(".quick-entry-children");
+    const remove = group.querySelector("[data-remove-parent]");
+    group.querySelector("[data-add-child]").addEventListener("click", () => {
+      const row = document.createElement("div");
+      row.className = "quick-entry-child";
+      const label = document.createElement("label");
+      const input = document.createElement("textarea");
+      input.rows = 1;
+      input.dataset.entryChild = "";
+      label.append("세부 항목 ", input);
+      const removeChild = document.createElement("button");
+      removeChild.type = "button";
+      removeChild.className = "quiet";
+      removeChild.textContent = "제거";
+      removeChild.setAttribute("aria-label", "세부 항목 제거");
+      removeChild.addEventListener("click", () => {
+        row.remove();
+        group.querySelector("[data-add-child]").focus();
+      });
+      row.append(label, removeChild);
+      children.append(row);
+      input.focus();
+    });
+    remove.hidden = first;
+    remove.addEventListener("click", () => {
+      group.remove();
+      addParent.focus();
+    });
+    groups.append(group);
+    if (first) {
+      parent.id = "quick-entry-text";
+      text = parent;
+    } else parent.focus();
+  }
 
   function render() {
     fields.hidden = select.value !== newWork;
     name.required = !fields.hidden;
-    for (const control of [select, name, color, text]) control.disabled = busy || Boolean(payload);
+    const locked = busy || Boolean(payload);
+    for (const control of [
+      select,
+      name,
+      addParent,
+      ...groups.children,
+      ...fields.querySelectorAll("fieldset"),
+    ])
+      control.disabled = locked;
     submit.disabled = busy || stale;
     submit.textContent = payload && !busy ? "같은 요청 다시 시도" : "저장";
     refresh.hidden = !stale;
@@ -77,7 +134,7 @@ export function mountQuickEntry(
 
   function dismiss() {
     if (busy) return;
-    if ((text.value.trim() || name.value.trim()) && !confirm("입력한 내용을 닫을까요?")) return;
+    if (hasDraft() && !confirm("입력한 내용을 닫을까요?")) return;
     reset();
   }
 
@@ -87,14 +144,15 @@ export function mountQuickEntry(
     dismiss();
   });
   form.addEventListener("input", () => {
-    if (text.value || name.value) addEventListener("beforeunload", warn);
+    if (hasDraft()) addEventListener("beforeunload", warn);
     else removeEventListener("beforeunload", warn);
   });
   select.addEventListener("change", render);
-  text.addEventListener("compositionstart", () => {
+  addParent.addEventListener("click", () => addGroup());
+  form.addEventListener("compositionstart", () => {
     composing = true;
   });
-  text.addEventListener("compositionend", () => {
+  form.addEventListener("compositionend", () => {
     composing = false;
   });
   refresh.addEventListener("click", async () => {
@@ -112,11 +170,22 @@ export function mountQuickEntry(
     event.preventDefault();
     if (busy || stale || composing) return;
     if (!payload) {
-      const lines = text.value
-        .split(/\r?\n/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-      if (!lines.length || lines.length > 20 || lines.some((line) => [...line].length > 2000)) {
+      const entries = [];
+      for (const group of groups.children) {
+        const parent = group.querySelector("[data-entry-parent]");
+        const parents = linesOf(parent.value);
+        const children = [...group.querySelectorAll("[data-entry-child]")].flatMap(({ value }) =>
+          linesOf(value),
+        );
+        if (!parents.length || (parents.length > 1 && children.length)) {
+          status.textContent = "세부 항목을 넣으려면 연결할 본 항목을 한 줄로 입력해 주세요.";
+          parent.focus();
+          return;
+        }
+        for (const line of parents) entries.push({ text: line, depth: 0 });
+        for (const line of children) entries.push({ text: line, depth: 1 });
+      }
+      if (!entries.length || entries.length > 20 || entries.some(({ text }) => [...text].length > 2000)) {
         status.textContent = "1~20개 항목을 입력해 주세요. 한 줄에 최대 2000자까지 입력할 수 있습니다.";
         text.focus();
         return;
@@ -130,7 +199,7 @@ export function mountQuickEntry(
         editedAt: new Date().toISOString(),
         date,
         startSeq: addingWork ? 1 : nextSequence(date, select.value),
-        entries: lines.map((line) => ({ id: crypto.randomUUID(), text: line })),
+        entries: entries.map((entry) => ({ id: crypto.randomUUID(), ...entry })),
         ...(addingWork
           ? {
               category: {
@@ -161,9 +230,9 @@ export function mountQuickEntry(
       status.textContent = stale
         ? "다른 기기에서 업무가 바뀌었습니다. 업무를 다시 불러와 주세요."
         : error.message === "READ_ONLY"
-          ? "이 공간은 현재 기록을 읽기만 할 수 있습니다."
+          ? "이 워크스페이스는 현재 기록을 읽기만 할 수 있습니다."
           : error.message === "SPACE_LIMIT"
-            ? "온라인 저장 한도에 도달했습니다."
+            ? "저장 한도에 도달했습니다."
             : error.status === 400
               ? "업무 이름과 본문을 확인해 주세요."
               : "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.";
@@ -177,6 +246,8 @@ export function mountQuickEntry(
     open(day, preferred) {
       if (dialog.open) return;
       form.reset();
+      groups.replaceChildren();
+      addGroup(true);
       date = day;
       dateLabel.textContent = day;
       status.textContent = "";

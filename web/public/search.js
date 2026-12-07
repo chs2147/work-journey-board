@@ -166,7 +166,7 @@ export function renderSearchResults(
 
 export function renderKnowledgeCard(host, row, works) {
   if (!row) {
-    host.append(element("p", "이 공간에서 지식 카드를 찾을 수 없습니다.", "week-empty"));
+    host.append(element("p", "이 워크스페이스에서 지식 카드를 찾을 수 없습니다.", "week-empty"));
     return;
   }
   const value = row.value;
