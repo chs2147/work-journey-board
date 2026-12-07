@@ -1,6 +1,7 @@
 /* global URL */
 // 웹 디자인 레이어와 데스크탑의 경계(docs/web-design-layer.md). 먼저 `npm run build --prefix web`.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { classify, desktopImpact, webImpact } from "../scripts/channel-report.mjs";
@@ -89,6 +90,19 @@ test("the build manifest lists the desktop files the web consumes and nothing fr
     assert.ok(inputs.includes(path), path);
   }
   assert.ok(inputs.every((path) => !path.startsWith("web/") && !path.startsWith("..")));
+});
+
+test("Vercel includes every shared file consumed by the web build", () => {
+  const inputs = JSON.parse(read("web/.vercel/generated/desktop-inputs.json"));
+  const ignored = execFileSync("git", ["ls-files", "--cached", "--ignored", "--exclude-from=.vercelignore"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  const excluded = new Set(ignored.split("\n"));
+  assert.deepEqual(
+    inputs.filter((path) => excluded.has(path)),
+    [],
+  );
 });
 
 test("channel report separates web-only work from changes that reach the desktop", () => {

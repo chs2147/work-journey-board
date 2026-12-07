@@ -6,6 +6,7 @@
 !/public/licenses/
 /public/licenses/*
 !/public/licenses/GowunDodum-OFL-1.1.txt
+!/public/licenses/Pretendard-OFL-1.1.txt
 !/public/licenses/FluentEmoji-MIT.txt
 /scripts/
 /site/guide/
@@ -24,6 +25,16 @@
 /src/ui/common/*
 !/src/ui/common/workspaceIcons.tsx
 !/src/ui/common/WorkspaceMark.module.css
+!/src/ui/cabinet/
+/src/ui/cabinet/*
+!/src/ui/cabinet/cabiBlockMoves.ts
+!/src/ui/cabinet/cabiDocumentExtensions.ts
+!/src/ui/cabinet/cabiNumbering.ts
+!/src/ui/cabinet/Cabi.module.css
+!/src/ui/note/
+/src/ui/note/*
+!/src/ui/note/prosemirror.css
+!/src/ui/note/richTextExtensions.ts
 !/src/shared/
 /src/shared/*
 !/src/shared/palette.ts
