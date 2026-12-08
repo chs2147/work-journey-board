@@ -612,7 +612,7 @@ export function pageFor(path, version, workspace, release) {
     return layout(
       "데스크톱 앱 다운로드",
       `
-      <main class="web-settings-page">
+      <main class="spaces card web-help">
         <section class="web-settings-section">
           <h1>데스크톱 앱 다운로드</h1>
           ${
