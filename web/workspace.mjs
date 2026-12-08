@@ -121,7 +121,7 @@ const maxSummary = 20_000;
 
 export const workspaceIdPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 export const workspaceViews =
-  "day|week|kanban|important|search|summary|notes|cabinet|knowledge|universe|export|settings|more";
+  "day|week|kanban|insights|important|search|summary|notes|cabinet|knowledge|universe|export|settings|more";
 const invalid = () => new WebError("INVALID_REQUEST", 400);
 const invalidUpstream = () => new WebError("WORKSPACE_UNAVAILABLE", 503);
 
@@ -203,6 +203,8 @@ export function createWorkspaceAccess(upstream, secret) {
           : null;
       return projectUniverseRecord(record, card, view === "knowledge", mask);
     }
+    if (view === "search" && record.table === "category_period")
+      return project(record, session, id, null, null);
     if (view === "search" || (view === "knowledge" && record.table === "app_meta")) {
       const { table, value, key } = record;
       if (table === "knowledge_card" || table === "knowledge_card_category") {
@@ -233,6 +235,8 @@ export function createWorkspaceAccess(upstream, secret) {
         : null;
     }
     if (view === "board") {
+      if (["week_note", "note_asset"].includes(record.table))
+        return project(record, session, id, null, "notes");
       if (record.table === "knowledge_card" || record.table === "knowledge_card_source") {
         const row = projectUniverseRecord(record, null, false);
         if (!row?.value) return row;
@@ -342,6 +346,18 @@ export function createWorkspaceAccess(upstream, secret) {
     }
     if (record.table === "cabi_asset") {
       const value = record.value;
+      if (value.owner_kind === "board" && view === "cabinet") {
+        const image = cabiNoteImage({ ...value, owner_kind: "note" });
+        if (image) {
+          const { objectId, bytes, mime } = image;
+          result.value = {
+            id: image.id,
+            boardId: value.owner_id,
+            token: seal(session, id, { objectId, bytes, mime }, "/note-image"),
+          };
+        }
+        return result;
+      }
       if (value.owner_kind !== "note" || typeof value.id !== "string" || typeof value.owner_id !== "string")
         return result;
       const image = cabiNoteImage(record.value);

@@ -1,7 +1,7 @@
 /* global document, innerWidth, localStorage, matchMedia, addEventListener */
 const rail = document.querySelector(".journal-nav");
 const layout = rail?.closest(".journal");
-if (layout) {
+if (layout && !layout.classList.contains("workbench")) {
   const wide = matchMedia("(min-width: 1160px) and (pointer: fine)");
   const handle = document.createElement("div");
   handle.className = "web-rail-resize";

@@ -1,6 +1,15 @@
 import { basisText, buildWeeklySummary, finalVersion } from "../src/domain/aggregate";
 import { dayMarkLine } from "../src/domain/dayMark";
-import { buildTimeline, timelineCounts, timelineMarkdown } from "../src/domain/insights";
+import {
+  buildTimeline,
+  timelineCounts,
+  timelineMarkdown,
+  heatColumns,
+  heatGrid,
+  heatRange,
+  journeyMap,
+  defaultMapUnit,
+} from "../src/domain/insights";
 import { addDays, weekIdOf, weekTitle } from "../src/domain/week";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 import { journalData } from "./journal-data.mjs";
@@ -86,6 +95,18 @@ export function progressData(rows, { date, from, to, categoryId }) {
         id,
         name,
         timeline,
+        journey: journeyMap(
+          [
+            ...records.reduce(
+              (counts, item) => counts.set(item.date, (counts.get(item.date) ?? 0) + 1),
+              new Map(),
+            ),
+          ].map(([date, items]) => ({ date, items })),
+          categoryPeriods,
+          span,
+          date,
+          defaultMapUnit(span),
+        ),
         counts: timelineCounts(timeline),
         markdown: timelineMarkdown(timeline, { ...meta, exportedOn: date }),
       };
@@ -94,3 +115,46 @@ export function progressData(rows, { date, from, to, categoryId }) {
 }
 
 export const progressStart = (date) => addDays(date, -27);
+
+export function activityData(rows, today, unit, anchor, categoryId) {
+  const activity = new Map(),
+    periods = [],
+    categories = [],
+    marks = {};
+  let first = null;
+  for (const { table, value } of rows) {
+    if (!value) continue;
+    if (table === "category" && (!categoryId || value.id === categoryId)) categories.push(value);
+    if (table === "day_mark") marks[value.date] = value.kind;
+    if (table === "category_period")
+      periods.push({ categoryId: value.category_id, startDate: value.start_date, endDate: value.end_date });
+    if (table !== "entry_item") continue;
+    const key = value.category_id + "|" + value.date;
+    first = first && first < value.date ? first : value.date;
+    const row = activity.get(key) ?? {
+      categoryId: value.category_id,
+      date: value.date,
+      mains: 0,
+      subs: 0,
+      firstText: null,
+    };
+    if (value.depth) {
+      row.subs++;
+    } else {
+      row.mains++;
+      row.firstText ??= value.text;
+    }
+    activity.set(key, row);
+  }
+  categories.sort((a, b) => a.sort_order - b.sort_order);
+  const range = heatRange(unit, anchor, today, first);
+  const columns = heatColumns(range, today, marks);
+  const grid = heatGrid(
+    [...activity.values()],
+    categories.map((c) => c.id),
+    periods,
+    columns,
+    unit,
+  );
+  return { range, columns, grid, names: new Map(categories.map((c) => [c.id, c.name])) };
+}

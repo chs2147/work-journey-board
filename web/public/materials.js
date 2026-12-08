@@ -131,18 +131,58 @@ export function noteMarkdown(week, note, memos) {
   return parts.length ? `# ${week} 주간 메모\n\n${parts.join("\n\n")}\n` : "";
 }
 
-export function renderNotes(weekId, note, memos, images, related) {
+export function renderNotes(
+  weekId,
+  note,
+  memos,
+  images,
+  related,
+  { board = false, noteLinks, canvas = false } = {},
+) {
   const host = element("section", "", "note-cards");
-  host.setAttribute("aria-label", weekId + " 주간 메모");
+  host.setAttribute("aria-label", board ? "업무 메모보드" : weekId + " 주간 메모");
   if (note && note.boxes === null) {
     host.append(element("p", "이 형식의 메모는 데스크탑 앱에서 확인할 수 있습니다.", "week-empty"));
     return host;
   }
   const boxes = noteBoxes(note, memos);
   const boxesById = new Map(boxes.filter(({ id }) => id).map((box) => [box.id, box]));
-  if (!boxes.length) host.append(element("p", "이번 주에 표시할 메모가 없습니다.", "week-empty"));
+  if (!boxes.length)
+    host.append(
+      element(
+        "p",
+        board ? "이 업무의 메모보드가 비어 있습니다." : "이번 주에 표시할 메모가 없습니다.",
+        "week-empty",
+      ),
+    );
+  const positioned = canvas && boxes.length && boxes.every((box) => box.position);
+  if (positioned) {
+    host.classList.add("memo-spatial");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("memo-connections");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("width", Math.ceil(Math.max(...boxes.map(({ position: p }) => p.x + p.w))));
+    svg.setAttribute("height", Math.ceil(Math.max(...boxes.map(({ position: p }) => p.y + 40))));
+    for (const { from, to } of note?.edges ?? []) {
+      const a = boxesById.get(from)?.position;
+      const b = boxesById.get(to)?.position;
+      if (!a || !b) continue;
+      const line = document.createElementNS(svg.namespaceURI, "line");
+      line.setAttribute("x1", a.x + a.w / 2);
+      line.setAttribute("y1", a.y + 20);
+      line.setAttribute("x2", b.x + b.w / 2);
+      line.setAttribute("y2", b.y + 20);
+      svg.append(line);
+    }
+    if (svg.childElementCount) host.append(svg);
+  }
   for (const box of boxes) {
     const card = element("article", "", "note-card");
+    if (positioned) {
+      card.style.setProperty("--memo-x", box.position.x + "px");
+      card.style.setProperty("--memo-y", box.position.y + "px");
+      card.style.setProperty("--memo-w", box.position.w + "px");
+    }
     if (box.id) {
       card.id = noteAnchor(box.id);
       card.tabIndex = -1;
@@ -162,6 +202,11 @@ export function renderNotes(weekId, note, memos, images, related) {
       card.append(title);
       noteImage(card, images.get(box.imageId), box.caption);
       if (box.caption) card.append(element("p", box.caption, "summary-text"));
+    } else if (noteLinks?.has(box.noteId)) {
+      const source = noteLinks.get(box.noteId);
+      const link = element("a", source.title || "업무노트 열기", "journal-tool-link");
+      link.href = source.href;
+      card.append(link);
     } else {
       if (box.body) card.append(element("p", box.body, "summary-text"));
       card.append(element("p", "이 메모 객체는 데스크탑 앱에서 볼 수 있습니다.", "record-meta"));
@@ -175,9 +220,9 @@ export function renderNotes(weekId, note, memos, images, related) {
   return host;
 }
 
-const kinds = { note: "업무노트", folder: "폴더", link: "링크" };
+const kinds = { note: "업무노트", board: "업무 메모보드", folder: "폴더", link: "링크" };
 
-export function cabinetEntries({ notes, materials, bindings, categories }) {
+export function cabinetEntries({ notes, boards = [], materials, bindings, categories }) {
   const noteItems = notes.map((row) => ({
     ...row,
     kind: "note",
@@ -193,14 +238,23 @@ export function cabinetEntries({ notes, materials, bindings, categories }) {
   const resources = materials
     .filter(({ value }) => value.kind === "folder" || value.kind === "link")
     .map((row) => ({ ...row, kind: row.value.kind, categories: [...(linked.get(row.value.id) ?? [])] }));
-  return [...noteItems, ...resources];
+  return [
+    ...noteItems,
+    ...boards.map((row) => ({
+      ...row,
+      kind: "board",
+      categories: [categories.get(row.value.category_id)].filter(Boolean),
+    })),
+    ...resources,
+  ];
 }
 
 export function renderCabinet(entries, key, select) {
   const list = element("div", "", "material-list");
   for (const [name, groupEntries] of [
     ["업무노트", entries.filter((item) => item.kind === "note")],
-    ["폴더·링크", entries.filter((item) => item.kind !== "note")],
+    ["업무 메모보드", entries.filter((item) => item.kind === "board")],
+    ["폴더·링크", entries.filter((item) => item.kind === "folder" || item.kind === "link")],
   ]) {
     if (!groupEntries.length) continue;
     const group = element("section", "", "material-group");
@@ -252,6 +306,8 @@ export function renderMaterial(
     const date = value.updated_at?.slice(0, 10);
     if (date) detail.append(element("p", "최근 수정 · " + date, "record-meta"));
     detail.append(notePreview ?? element("p", value.text || "표시할 본문이 없습니다.", "summary-text"));
+  } else if (kind === "board") {
+    detail.append(notePreview);
   } else if (kind === "folder") {
     detail.append(element("p", "연결된 폴더는 해당 데스크탑 앱에서 열 수 있습니다.", "material-notice"));
   } else if (value.url) detail.append(externalLink(value.url));

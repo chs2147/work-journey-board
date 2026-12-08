@@ -1,0 +1,1146 @@
+@font-face {
+  font-family: "Gowun Dodum";
+  src: url("../../../site/gowun-dodum.woff2");
+}
+:root {
+  --card: var(--surface-card);
+  --sub: var(--surface-sub);
+  --ink: var(--text-1);
+  --muted: var(--text-2);
+  --paper: var(--surface-page);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  line-height: 1.5;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[contenteditable]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4,
+strong,
+b {
+  font-weight: var(--fw-bold);
+}
+h1 {
+  font-size: 21px;
+}
+h2 {
+  font-size: 18px;
+}
+h3 {
+  font-size: 16px;
+}
+small,
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+a {
+  color: var(--accent);
+}
+img {
+  vertical-align: middle;
+}
+button,
+.key,
+select,
+input,
+textarea {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  border-radius: 5px;
+  padding: 4px 9px;
+  min-height: 31px;
+}
+.key {
+  display: inline-flex;
+  align-items: center;
+}
+.quiet,
+.icon {
+  border: 0;
+  background: transparent;
+}
+.icon {
+  width: 40px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.icon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.on,
+button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.major {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+#app {
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr) 40px;
+  height: 100dvh;
+}
+.head,
+footer,
+.bar,
+.row,
+.sectionhead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.head,
+footer {
+  padding: 4px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line-strong);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.brand img:first-child {
+  width: 26px;
+}
+.brand img:last-child {
+  width: 144px;
+}
+.space {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.space i {
+  display: inline-grid;
+  place-items: center;
+  background: #1b8864;
+  color: white;
+  border-radius: 5px;
+  width: 22px;
+  height: 22px;
+  font-style: normal;
+}
+.push {
+  margin-left: auto;
+}
+.sync {
+  color: var(--ok);
+}
+footer {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 16px;
+}
+footer img {
+  height: 31px;
+}
+.workspace {
+  display: flex;
+  min-height: 0;
+}
+.rail {
+  width: 52px;
+  flex: none;
+  background: var(--surface-chrome, var(--sub));
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 0;
+}
+.rail hr {
+  width: 28px;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+}
+.rail .active {
+  background: var(--accent-soft);
+  box-shadow: -4px 0 var(--accent);
+  border-radius: 0 5px 5px 0;
+}
+.rail .bottom {
+  margin-top: auto;
+}
+main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+  background: var(--paper);
+}
+.bar,
+.sectionhead {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  padding: 7px 12px;
+  flex-wrap: wrap;
+}
+.bar h1 {
+  font-size: 17px;
+}
+.bar .icon {
+  width: 32px;
+  height: 32px;
+}
+.sectionhead {
+  justify-content: space-between;
+}
+.segment,
+.wrap,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.segment {
+  gap: 0;
+}
+.segment button {
+  border-radius: 0;
+}
+.segment button + button {
+  border-left: 0;
+}
+.label,
+.chip,
+.due {
+  display: inline-block;
+  padding: 1px 6px;
+  background: var(--sub);
+  color: var(--muted);
+  font-size: 12px;
+  border-radius: 3px;
+}
+.due {
+  background: var(--due-today-bg);
+  color: var(--due-today);
+}
+.soon {
+  background: var(--due-soon-bg);
+  color: var(--due-soon);
+}
+.late {
+  background: var(--due-late-bg);
+  color: var(--due-late);
+}
+.sheet,
+.document,
+.panel,
+.listbox {
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.sheet,
+.listbox {
+  padding: 14px;
+}
+.stack {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.pad {
+  padding: 14px;
+}
+.line {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 5px;
+}
+.line:hover,
+.icon:hover,
+.quiet:hover {
+  background: var(--sub);
+}
+.picked {
+  background: var(--accent-soft);
+}
+.flat {
+  border-left: 4px solid var(--c);
+  border-radius: 0;
+}
+.record {
+  display: block;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 3px 4px;
+  min-height: 24px;
+  width: 100%;
+}
+.record:hover {
+  background: var(--accent-soft);
+}
+.subitem {
+  margin-left: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.star {
+  color: #865600;
+  background: #f5e9c9;
+}
+.boardscroll {
+  overflow-x: auto;
+  background: var(--card);
+}
+.weekgrid {
+  display: grid;
+  grid-template-columns: minmax(122px, 1.2fr) repeat(7, minmax(90px, 1fr));
+  min-width: 810px;
+}
+.weekgrid > * {
+  padding: 9px 7px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.weekgrid .cat,
+.corner {
+  position: sticky;
+  left: 0;
+  background: var(--card);
+  z-index: 1;
+}
+.cat {
+  min-height: 76px;
+}
+.dayhead,
+.corner {
+  background: var(--sub);
+  text-align: center;
+}
+.selectedday {
+  background: var(--accent-soft);
+}
+.entrybox {
+  min-height: 78px;
+}
+.activecell {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cards {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.taskcard {
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--c);
+  border-radius: 0;
+}
+.taskcard h3 {
+  margin-bottom: 7px;
+}
+.previous {
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.split,
+.daylayout,
+.dual,
+.boardpanes {
+  display: flex;
+  min-height: 100%;
+  align-items: stretch;
+}
+.base,
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.side {
+  width: 218px;
+  flex: none;
+  border-right: 1px solid var(--line-strong);
+  background: var(--sub);
+  padding: 12px;
+}
+.panel {
+  width: 290px;
+  max-width: 100%;
+  flex: none;
+  border: 0;
+  border-right: 1px solid var(--line-strong);
+  padding: 12px;
+}
+.rightpanel {
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+}
+.panel h2,
+.side h2 {
+  margin: 4px 0 12px;
+}
+.panel h3 {
+  background: var(--sub);
+  padding: 5px 8px;
+  margin: 14px 0 2px;
+}
+.daymemo {
+  width: 34%;
+  border-right: 6px double var(--line-strong);
+  background: var(--card);
+}
+.memocanvas {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-height: 200px;
+  padding: 24px 18px;
+  background-color: var(--sub);
+  background-image: radial-gradient(var(--line-strong) 0.7px, transparent 0.7px);
+  background-size: 12px 12px;
+}
+.memocard {
+  width: min(250px, 100%);
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  padding: 13px;
+  box-shadow: 0 2px 5px #45331c0d;
+}
+.memocard p {
+  margin: 6px 0;
+}
+.memocard:nth-child(2) {
+  margin-top: 24px;
+}
+.daymemo .memocanvas {
+  height: calc(100% - 48px);
+}
+.weekmemo {
+  border-top: 5px double var(--line-strong);
+}
+.weekmemo .memocanvas {
+  min-height: 164px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: var(--card);
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.kanban {
+  display: flex;
+  gap: 9px;
+  padding: 12px;
+  overflow-x: auto;
+  min-height: 460px;
+}
+.lane {
+  flex: 1;
+  min-width: 210px;
+  background: var(--sub);
+  border-top: 4px solid var(--kanban-section);
+  padding: 8px;
+}
+.lane:last-child {
+  border-color: var(--kanban-done);
+}
+.lane h3 {
+  margin-bottom: 6px;
+}
+.kcard {
+  display: block;
+  text-align: left;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--c);
+  border-radius: 0;
+  margin: 8px 0;
+  padding: 10px;
+}
+.kcard small {
+  display: block;
+}
+.journey {
+  display: flex;
+  gap: 0;
+  padding: 18px 0;
+}
+.journey span {
+  flex: 1;
+  text-align: center;
+  position: relative;
+  background: linear-gradient(transparent 8px, var(--line-strong) 8px 10px, transparent 10px);
+}
+.journey i {
+  display: block;
+  margin: 3px auto 7px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.timeline {
+  padding: 10px 14px;
+}
+.timeline h3 {
+  border-bottom: 1px solid var(--timeline-divider);
+  padding: 9px 0;
+}
+.event {
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  gap: 8px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.heat {
+  display: grid;
+  grid-template-columns: 100px repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+.heat i,
+.heat button {
+  height: 23px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: #e8dfd4;
+}
+.heat .l1 {
+  background: #e2cba9;
+}
+.heat .l2 {
+  background: #c6a479;
+}
+.heat .l3 {
+  background: #866849;
+}
+.mapwrap {
+  background: #101927;
+  color: #f3efe9;
+  position: relative;
+  min-height: 345px;
+}
+.mapwrap canvas {
+  width: 100%;
+  height: 350px;
+  display: block;
+}
+.maplegend {
+  position: absolute;
+  bottom: 8px;
+  left: 12px;
+  color: #c7d6e8;
+}
+.docwrap {
+  padding: 22px clamp(18px, 6%, 96px);
+  min-height: 480px;
+  background: var(--card);
+}
+.document {
+  border: 0;
+  max-width: 830px;
+  margin: auto;
+}
+.document h1 {
+  font-size: 29px;
+  margin: 12px 0 20px;
+}
+.document p,
+.document h2,
+.document ul,
+.document blockquote {
+  margin: 12px 0;
+}
+.document blockquote {
+  padding: 6px 12px;
+  border-left: 3px solid var(--line-strong);
+  background: var(--sub);
+}
+.document hr {
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  margin: 20px 0;
+}
+.document table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.document td,
+.document th {
+  border: 1px solid var(--line-strong);
+  padding: 7px;
+  text-align: left;
+}
+.document th {
+  background: var(--sub);
+}
+.document strong {
+  font-weight: bold;
+}
+.noteedit {
+  outline: 1px solid var(--line-strong);
+  outline-offset: 8px;
+}
+.form {
+  display: grid;
+  gap: 12px;
+}
+.form label {
+  display: grid;
+  gap: 4px;
+}
+.form input,
+.form select,
+.form textarea {
+  width: 100%;
+}
+.form textarea {
+  height: 88px;
+}
+.modalbg {
+  position: relative;
+  isolation: isolate;
+}
+.modalbg > .underlay {
+  max-height: calc(100dvh - 88px);
+  overflow: hidden;
+  opacity: 0.48;
+  pointer-events: none;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: #45372025;
+  display: grid;
+  place-items: start center;
+  padding: 24px;
+  overflow: auto;
+}
+.dialog {
+  width: min(490px, 100%);
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px #31251528;
+}
+.dialog h2 {
+  margin-bottom: 12px;
+}
+.mobileonly,
+.foldonly,
+.phoneboard,
+.phonelist,
+.touchmemo {
+  display: none;
+}
+.errorbox {
+  background: var(--warn-soft);
+  padding: 9px;
+}
+.emptybox {
+  padding: 18px;
+  color: var(--muted);
+}
+.format {
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+.datepick,
+.lanepick {
+  display: flex;
+  gap: 3px;
+  overflow: auto;
+}
+.datepick button,
+.lanepick button {
+  flex: 1;
+  white-space: nowrap;
+}
+.boardpanes .boardscroll {
+  max-width: 100%;
+}
+@media (max-width: 1099px) {
+  .daymemo {
+    display: none;
+  }
+  .touchmemo,
+  .foldonly {
+    display: block;
+  }
+  .bar .optional,
+  .head .optional {
+    display: none;
+  }
+  .side {
+    width: 160px;
+  }
+  .panel {
+    width: 245px;
+  }
+  .boardpanes .base {
+    overflow: hidden;
+  }
+  .docwrap {
+    padding: 18px 24px;
+  }
+  .kanban {
+    min-height: 520px;
+  }
+  .wideonly {
+    display: none;
+  }
+  .bar,
+  .toolbar {
+    padding: 6px 9px;
+  }
+  .rail button,
+  .bar button,
+  .toolbar button,
+  .line,
+  .wrap button,
+  .segment button {
+    min-height: 44px;
+  }
+  .rail .icon {
+    width: 44px;
+  }
+  .memocard:nth-child(2) {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 639px) {
+  #app {
+    grid-template-rows: 48px minmax(0, 1fr) auto;
+  }
+  .workspace {
+    flex-direction: column-reverse;
+  }
+  .rail {
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 0;
+    padding: 2px 0 max(2px, env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--line);
+    width: 100%;
+  }
+  .rail .icon {
+    width: 44px;
+  }
+  .rail .active {
+    border-radius: 0;
+    box-shadow: inset 0 2px var(--accent);
+  }
+  .rail hr,
+  .rail .bottom {
+    display: none;
+  }
+  .head {
+    gap: 5px;
+    padding: 4px 8px;
+  }
+  .brand img:last-child {
+    display: none;
+  }
+  .head .space {
+    max-width: 60vw;
+  }
+  .head .sync {
+    font-size: 12px;
+  }
+  footer {
+    display: none;
+  }
+  main {
+    width: 100%;
+  }
+  .bar,
+  .toolbar {
+    gap: 4px;
+  }
+  .bar h1 {
+    font-size: 16px;
+  }
+  .bar .optional,
+  .bar .minor,
+  .head .optional,
+  .wideonly,
+  .noPhone {
+    display: none;
+  }
+  .mobileonly,
+  .phoneboard,
+  .phonelist {
+    display: block;
+  }
+  .weekview > .boardscroll {
+    display: none;
+  }
+  .cards,
+  .pad,
+  .timeline {
+    padding: 10px;
+  }
+  .touchmemo {
+    width: 100%;
+    text-align: left;
+  }
+  .dual {
+    display: block;
+  }
+  .dual > .side {
+    width: auto;
+    border: 0;
+    padding: 8px;
+  }
+  .dual > .side .desktoplist {
+    display: none;
+  }
+  .boardpanes .base {
+    display: none;
+  }
+  .panel,
+  .rightpanel {
+    width: 100%;
+    min-height: 100%;
+    border: 0;
+  }
+  .daylayout {
+    min-height: 0;
+  }
+  .memo-short {
+    min-height: 0;
+  }
+  .weekmemo .memocanvas {
+    display: none;
+  }
+  .kanban {
+    display: block;
+    padding: 8px;
+  }
+  .lane {
+    display: none;
+  }
+  .lane.chosen {
+    display: block;
+  }
+  .lanepick {
+    padding: 6px 8px;
+  }
+  .lanepick button {
+    flex: none;
+  }
+  .mapwrap canvas {
+    height: 280px;
+  }
+  .event {
+    grid-template-columns: 54px 1fr;
+  }
+  .event small:last-child {
+    grid-column: 2;
+  }
+  .overlay {
+    padding: 0;
+    background: var(--card);
+  }
+  .dialog {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 14px;
+  }
+  .form input,
+  .form select,
+  .form textarea {
+    font-size: 16px;
+  }
+  .docwrap {
+    padding: 16px;
+  }
+  .docwrap h1 {
+    font-size: 24px;
+  }
+  .document {
+    overflow-wrap: anywhere;
+  }
+  .record,
+  .kcard,
+  .touchmemo,
+  .datepick button,
+  .lanepick button,
+  .row button,
+  .form button {
+    min-height: 44px;
+  }
+  .heat {
+    grid-template-columns: 72px repeat(12, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .memocanvas {
+    display: block;
+    min-height: 0;
+    padding: 12px;
+  }
+  .memocard {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+  .format.mobiletools {
+    position: sticky;
+    bottom: 0;
+  }
+  .boardpanes > .panel .mobileonly {
+    margin-bottom: 6px;
+  }
+  .dialog .row {
+    flex-wrap: wrap;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+.heat {
+  grid-template-columns: minmax(85px, 1.5fr) repeat(var(--columns), minmax(0, 1fr));
+  gap: 2px;
+}
+.heat button {
+  min-width: 0;
+}
+.cabstage {
+  position: relative;
+  min-height: 100%;
+}
+.cabunder {
+  height: calc(100dvh - 88px);
+  overflow: hidden;
+}
+.cabwindow {
+  position: absolute;
+  inset: 24px 6% auto;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: 0 8px 22px #362b202a;
+  overflow: auto;
+  max-height: calc(100dvh - 154px);
+}
+.cabwindow .dual {
+  min-height: 410px;
+}
+.weekperiod {
+  font-variant-numeric: tabular-nums;
+}
+.mobiletools {
+  position: sticky;
+  bottom: 0;
+}
+.cardtext {
+  line-height: 1.6;
+}
+.heat button:focus-visible {
+  outline-offset: 0;
+}
+.heat button:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+@media (max-width: 1099px) {
+  .cabwindow {
+    inset: 8px 2% auto;
+  }
+  .heat {
+    gap: 1px;
+  }
+}
+@media (max-width: 639px) {
+  .cabunder {
+    display: none;
+  }
+  .cabwindow {
+    position: static;
+    max-height: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .heat {
+    grid-template-columns: 64px repeat(var(--columns), minmax(0, 1fr));
+    gap: 0;
+  }
+  .heat button {
+    border-radius: 0;
+  }
+  .bar .weekperiod {
+    font-size: 12px;
+  }
+}
+#app {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace,
+.modalbg,
+.weekview,
+.underlay,
+.dual,
+.rail,
+.datepick {
+  min-width: 0;
+}
+.panel input,
+.panel textarea {
+  max-width: 100%;
+}
+.panel label {
+  display: grid;
+}
+.weekgrid .todayhead {
+  background: var(--day-today-bg);
+  color: var(--day-today-fg);
+}
+.todayhead .chip {
+  background: var(--card);
+}
+.selectedday.entrybox {
+  background: var(--cell-today-bg);
+}
+.cellinput {
+  min-height: 54px;
+  background: var(--card);
+  padding: 5px;
+  outline: 2px solid var(--accent);
+}
+.celltools,
+.heat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.editingcell {
+  background: var(--surface-focus);
+}
+.heat-head {
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px;
+}
+.heat-head span:first-child {
+  width: 76px;
+}
+.memocanvas {
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
+}
+footer img {
+  height: 40px;
+}
+.weekmemo .memocanvas {
+  min-height: 200px;
+}
+@media (max-width: 639px) {
+  .mobiletools {
+    position: fixed;
+    bottom: 49px;
+    left: 0;
+    right: 0;
+    z-index: 2;
+  }
+  .dialog .datepick button,
+  .datepick button {
+    white-space: normal;
+    padding: 4px;
+    min-width: 0;
+  }
+  .heat-head {
+    font-size: 12px;
+  }
+}
+.panel label {
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel input {
+  width: 100%;
+  min-width: 0;
+}
+.mobilefoot {
+  display: none;
+}
+#resourceFilter {
+  margin-left: 6px;
+}
+@media (max-width: 639px) {
+  .mobilefoot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px;
+    margin-top: 18px;
+  }
+  .mobilefoot .push {
+    margin-left: auto;
+  }
+  .mobilefoot img {
+    height: 32px;
+  }
+}

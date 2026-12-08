@@ -1,0 +1,16 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Work Journey Board · 웹 v2 시안 검토</title>
+<style>
+@font-face{font-family:Gowun;src:url('../../../site/gowun-dodum.woff2')}*{box-sizing:border-box}body{margin:0;color:#332d28;background:#efede8;font:15px Gowun,sans-serif}header{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:10px 18px;background:#fbf8f3;border-bottom:1px solid #d7cbbb}h1{font-size:18px;margin:0 auto 0 0}button,select,a{font:inherit;color:inherit}button,select,.ref{padding:6px 9px;border:1px solid #c8bbac;border-radius:4px;background:#fff;text-decoration:none}label{display:flex;align-items:center;gap:5px}.stage{margin:12px auto;background:white;box-shadow:0 2px 12px #53463325;max-width:100%}iframe{border:0;width:100%;height:100%;display:block}p{margin:8px 16px;text-align:center}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #75491f}small{color:#655b50}@media(max-width:650px){header{gap:6px;padding:8px}h1{width:100%}.stage{margin-top:6px}p{text-align:left}}
+</style>
+<header><h1>Work Journey Board · 웹 v2 시안 검토</h1><label>화면 <select id="scene"></select></label><label>보기 <select id="mode"><option value="desktop">데스크톱 웹</option><option value="fold">펼친 폴드</option><option value="phone">모바일 세로</option></select></label><a class="ref" id="reference" target="_blank" rel="noopener">데스크톱 앱 원본 ↗</a></header>
+<p id="caption"></p><div class="stage"><iframe title="선택한 화면 시안"></iframe></div><p><small>가상 예시 공간 · 장면 안에서 연결된 화면을 열 수 있습니다. 화면 크기는 CSS 뷰포트 기준입니다.</small></p>
+<script src="scenes.js"></script><script>
+const pick=document.querySelector('#scene'),mode=document.querySelector('#mode'),frame=document.querySelector('iframe'),stage=document.querySelector('.stage');
+const sizes={desktop:[1440,880],fold:[768,900],phone:[390,844]};
+Object.entries(scenes).forEach(([id,[name]])=>pick.add(new Option(name,id)));
+function update(){let [id,device]=location.hash.slice(1).split('/');if(!Object.hasOwn(scenes,id))id='week';if(!Object.hasOwn(sizes,device))device='desktop';pick.value=id;mode.value=device;
+const [w,h]=sizes[device],idx=Object.keys(sizes).indexOf(device),s=scenes[id];const url='scene.html#'+id;if(frame.getAttribute('src')!==url)frame.src=url;
+const scale=Math.min(1,document.documentElement.clientWidth/w);Object.assign(stage.style,{width:w*scale+'px',height:h*scale+'px',overflow:'hidden'});Object.assign(frame.style,{width:w+'px',height:h+'px',transformOrigin:'top left',transform:'scale('+scale+')'});
+document.querySelector('#caption').textContent=w+' × '+h+'  ·  '+s[2+idx];document.querySelector('#reference').href=s[1]==='today'?'desktop-today.png':s[1]==='kanban-add'?'../../../site/shots/kanban-add.webp':'../../../site/guide/shots/'+s[1]+'.png';}
+function select(){location.hash=pick.value+'/'+mode.value}pick.onchange=mode.onchange=select;addEventListener('hashchange',update);addEventListener('resize',update);addEventListener('message',e=>{if(e.source===frame.contentWindow && Object.hasOwn(scenes,e.data?.scene))location.hash=e.data.scene+'/'+mode.value});update();
+</script></html>

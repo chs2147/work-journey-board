@@ -25,6 +25,7 @@ test("web pages load desktop tokens first, then the web layer, then web screens"
     "/assets/workspace-palette.css",
     "/assets/web-design.css",
     "/assets/workspace.css",
+    "/assets/workbench.css",
   ].map((href) => pages.indexOf(`href="${href}"`));
   assert.ok(
     order.every((i) => i >= 0),
@@ -63,6 +64,13 @@ test("the web layer and the fixed desktop-token copy are served from web/", () =
       `${file} never writes desktop sources`,
     );
   }
+});
+
+test("Vercel ships the workspace stylesheet rendered after login", () => {
+  assert.equal(
+    read("web/.vercel/output/functions/web.func/web/public/workbench.css"),
+    read("web/public/workbench.css"),
+  );
 });
 
 test("desktop code, styles and shell never load anything from web/", () => {

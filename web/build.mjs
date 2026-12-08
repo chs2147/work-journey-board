@@ -22,6 +22,7 @@ const runtimeFiles = [
   "public/web-settings.js",
   "public/style.css",
   "public/workspace.css",
+  "public/workbench.css",
   "public/web-design.css",
   "public/desktop-tokens.css",
   "workspace.mjs",

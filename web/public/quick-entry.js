@@ -40,6 +40,7 @@ export function mountQuickEntry(
   let stale = false;
   let composing = false;
   let text;
+  let origin;
 
   const linesOf = (value) =>
     value
@@ -127,6 +128,9 @@ export function mountQuickEntry(
 
   function reset() {
     if (dialog.open) dialog.close();
+    origin = null;
+    delete dialog.dataset.cellEntry;
+    for (const name of ["--entry-left", "--entry-top"]) dialog.style.removeProperty(name);
     form.reset();
     payload = undefined;
     busy = stale = composing = false;
@@ -156,6 +160,52 @@ export function mountQuickEntry(
   form.addEventListener("compositionend", () => {
     composing = false;
   });
+  // 칸에서 빠르게 입력할 때만 문서 편집 키를 사용한다.
+  groups.addEventListener("keydown", (event) => {
+    const input = event.target;
+    if (!origin || composing || event.isComposing || busy || payload || !input.matches("textarea")) return;
+    const group = input.closest("fieldset");
+    const child = input.hasAttribute("data-entry-child");
+    if (event.key === "Enter" && !event.shiftKey && input.value.trim()) {
+      event.preventDefault();
+      if (child) {
+        group.querySelector("[data-add-child]").click();
+        const current = input.closest(".quick-entry-child");
+        current.after(group.querySelector(".quick-entry-child:last-child"));
+      } else {
+        addGroup();
+        const next = groups.lastElementChild;
+        group.after(next);
+        next.querySelector("[data-entry-parent]").focus();
+      }
+    } else if (
+      event.key === "Tab" &&
+      !event.shiftKey &&
+      !child &&
+      group.previousElementSibling &&
+      !group.querySelector("[data-entry-child]") &&
+      group.previousElementSibling.querySelector("[data-entry-parent]").value.trim()
+    ) {
+      event.preventDefault();
+      const previous = group.previousElementSibling;
+      previous.querySelector("[data-add-child]").click();
+      previous.querySelector(".quick-entry-child:last-child textarea").value = input.value;
+      group.remove();
+    } else if (
+      event.key === "Tab" &&
+      event.shiftKey &&
+      child &&
+      !input.closest(".quick-entry-child").nextElementSibling
+    ) {
+      event.preventDefault();
+      addGroup();
+      const next = groups.lastElementChild;
+      next.querySelector("[data-entry-parent]").value = input.value;
+      group.after(next);
+      input.closest(".quick-entry-child").remove();
+    }
+  });
+
   refresh.addEventListener("click", async () => {
     busy = true;
     render();
@@ -244,7 +294,7 @@ export function mountQuickEntry(
   });
 
   return {
-    open(day, preferred) {
+    open(day, preferred, cellButton) {
       if (dialog.open) return;
       form.reset();
       groups.replaceChildren();
@@ -253,6 +303,13 @@ export function mountQuickEntry(
       dateLabel.textContent = day;
       status.textContent = "";
       populate(preferred);
+      origin = cellButton;
+      if (origin) {
+        const bounds = origin.closest("td, section").getBoundingClientRect();
+        dialog.dataset.cellEntry = "";
+        dialog.style.setProperty("--entry-top", Math.max(8, bounds.top) + "px");
+        dialog.style.setProperty("--entry-left", Math.max(8, bounds.left) + "px");
+      }
       dialog.showModal();
       if (select.value === newWork) name.focus();
       else if (select.value) text.focus();

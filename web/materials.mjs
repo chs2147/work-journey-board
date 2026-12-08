@@ -3,7 +3,16 @@ import { EDGE_MAX } from "./.vercel/generated/note-text.mjs";
 
 const libraryTables = {
   notes: new Set(["week_note", "day_memo", "note_asset", "note_entry_link", "entry_item", "category"]),
-  cabinet: new Set(["category", "cabi_note", "cabi_asset", "cabinet_item", "cabinet_link", "entry_item"]),
+  cabinet: new Set([
+    "category",
+    "cabi_note",
+    "cabi_board",
+    "cabi_entry_link",
+    "cabi_asset",
+    "cabinet_item",
+    "cabinet_link",
+    "entry_item",
+  ]),
 };
 const backgrounds = new Set(["yellow", "blue", "green", "pink"]);
 const blockNodes = new Set(["paragraph", "heading", "listItem", "taskItem", "tableRow"]);
@@ -92,6 +101,19 @@ function weekDocument(source) {
       if (box.widget || box.resource) return [{ id, kind: "desktop", body }];
       return body ? [{ id, kind: "text", body, background: backgrounds.has(box.bg) ? box.bg : null }] : [];
     });
+  const layout = new Map(doc.boxes.filter((b) => b && typeof b.id === "string").map((b) => [b.id, b]));
+  for (const item of boxes) {
+    const box = layout.get(item.id);
+    if (!box) continue;
+    if (Number.isFinite(box.x) && Number.isFinite(box.y)) {
+      item.position = {
+        x: Math.max(0, Math.min(16000, box.x)),
+        y: Math.max(0, Math.min(16000, box.y)),
+        w: Math.max(120, Math.min(1200, Number(box.w) || 260)),
+      };
+    }
+    if (box.resource?.kind === "note" && typeof box.resource.id === "string") item.noteId = box.resource.id;
+  }
   const ids = new Set(boxes.map(({ id }) => id).filter(Boolean));
   const edges = Array.isArray(doc.edges)
     ? doc.edges
@@ -108,6 +130,15 @@ function weekDocument(source) {
 }
 
 export function projectLibraryRecord(table, value) {
+  if (table === "cabi_board")
+    return {
+      id: value.id,
+      category_id: value.category_id,
+      title: "업무 메모보드",
+      ...weekDocument(value.doc),
+    };
+  if (table === "cabi_entry_link")
+    return { board_id: value.board_id, box_id: value.box_id, entry_id: value.entry_id };
   if (table === "week_note") return { week_id: value.week_id, ...weekDocument(value.doc) };
   if (table === "note_entry_link")
     return { note_week_id: value.note_week_id, box_id: value.box_id, entry_id: value.entry_id };

@@ -78,6 +78,7 @@ const assets = new Map(
     ["/assets/tag-management.js", ["text/javascript; charset=utf-8", "./public/tag-management.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/cabi-document.css", ["text/css; charset=utf-8", "./.vercel/generated/cabi-document.css"]],
+    ["/assets/workbench.css", ["text/css; charset=utf-8", "./public/workbench.css"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "./public/desktop-tokens.css"]],
     ["/assets/gowun-dodum.woff2", ["font/woff2", "../src/shared/fonts/GowunDodum-Regular.woff2"]],
@@ -525,6 +526,11 @@ export function createWebHandler({
           if (path === "/" || (webPage && !view && !protectedEntry))
             return redirect(res, active ? "/spaces" : "/login");
           if ((view || protectedEntry) && !active) return redirect(res, "/login");
+          if (view?.[2] === "summary" && searchParams.get("tab") === "progress") {
+            searchParams.delete("tab");
+            const query = searchParams.toString();
+            return redirect(res, `/app/${view[1]}/insights${query ? "?" + query : ""}`);
+          }
           if (path === "/spaces" && !active) return redirect(res, "/login");
           if (path === "/login" && active) return redirect(res, "/spaces");
         }

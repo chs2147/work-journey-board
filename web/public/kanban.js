@@ -119,20 +119,38 @@ export function enableCardReordering(
   crossLane,
 ) {
   let drag = null;
+  let dragged = false;
   const rowSelector = `[${row}]`;
   const handleSelector = `[${grip}]`;
   const keyOf = (item) => item.getAttribute(row);
 
   list.addEventListener("pointerdown", (event) => {
-    const handle = event.target.closest(handleSelector);
-    if (!handle || drag || !event.isPrimary || event.button !== 0) return;
-    const card = handle.closest(rowSelector);
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    dragged = false;
+    const card = event.target.closest(rowSelector);
+    if (!card || card.parentElement !== list) return;
+    const grip = event.target.closest(handleSelector);
+    const wholeCard =
+      row === "data-kanban-card" && event.pointerType === "mouse" && card.querySelector(handleSelector);
+    if (!grip && !wholeCard) return;
+    const handle = grip || event.target;
     drag = { pointer: event.pointerId, handle, card, x: event.clientX, y: event.clientY };
     handle.setPointerCapture(event.pointerId);
   });
+  list.addEventListener(
+    "click",
+    (event) => {
+      if (!dragged || !event.detail) return;
+      dragged = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
   list.addEventListener("pointermove", (event) => {
     if (!drag || drag.pointer !== event.pointerId) return;
     if (!drag.card.dataset.dragging && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+    dragged = true;
     drag.card.dataset.dragging = "true";
     drag.target?.removeAttribute("data-drop-edge");
     drag.destination?.removeAttribute("data-kanban-drop");

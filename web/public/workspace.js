@@ -67,21 +67,24 @@ const sectionWorkColors = { violet: "c7", amber: "c4", teal: "c3", rose: "c5" };
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || ["important", "search", "cabinet", "universe"].includes(view);
 const selectionParam = { cabinet: "material", universe: "node" }[view] ?? "record";
-const projection = hasCalendar
-  ? "board"
-  : [
-        "notes",
-        "cabinet",
-        "export",
-        "summary",
-        "settings",
-        "kanban",
-        "search",
-        "knowledge",
-        "universe",
-      ].includes(view)
-    ? view
-    : null;
+const projection =
+  view === "insights"
+    ? "export"
+    : hasCalendar
+      ? "board"
+      : [
+            "notes",
+            "cabinet",
+            "export",
+            "summary",
+            "settings",
+            "kanban",
+            "search",
+            "knowledge",
+            "universe",
+          ].includes(view)
+        ? view
+        : null;
 const mountWeeklySummary =
   view === "summary" ? (await import("/assets/weekly-summary.js")).mountWeeklySummary : null;
 const base = "/api/spaces/" + id;
@@ -104,7 +107,13 @@ let universeGraph;
 let universeListSize = 40;
 let universeWorkToRestore;
 let universeMap;
-const universeView = { mode: "galaxy", dimension: "2d", motion: "drift", rotate: false, list: false };
+const universeView = {
+  mode: "galaxy",
+  dimension: "2d",
+  motion: "drift",
+  rotate: false,
+  list: matchMedia("(max-width:639px)").matches,
+};
 let boardCardLinks = new Map();
 if (universeKind) {
   pick("universe-filters").open = matchMedia("(min-width: 600px)").matches;
@@ -154,6 +163,8 @@ const spacePickerList = pick("space-picker-list");
 const spaceStatus = pick("space-picker-status");
 const editorContext = pick("record-context");
 const editorStatus = pick("record-status");
+const editorHome = editor.parentElement;
+const inlineEditor = () => editor.parentElement !== editorHome;
 const textInput = pick("record-text");
 const startTimeInput = pick("record-start-time");
 const dueDateInput = pick("record-due-date");
@@ -210,6 +221,7 @@ const shift = (date, amount) => {
 const sessionEvents = typeof BroadcastChannel === "function" ? new BroadcastChannel("wj-web-session") : null;
 let keys = new Map();
 let active = null;
+let suspendedEdit;
 let cursor = "0";
 let syncHead;
 let loading = false;
@@ -227,7 +239,9 @@ let kanbanPreferences = openKanbanPreferences(kanbanScope);
 let spaceRequest = 0;
 let exportForm;
 let progressPanel;
-const progressTab = new URLSearchParams(location.search).get("tab") === "progress";
+const contextHost = pick("board-context");
+const boardMode = address.get("board") === "day" ? "day" : "week";
+let memoExpanded;
 let summaryPanel;
 let loadJob;
 let focusedMemo;
@@ -297,9 +311,11 @@ function updateLayout() {
       : width >= 648
         ? "split"
         : "single";
-  if (journal.dataset.layout === next) return;
+  const boardWidth = matchMedia("(min-width:640px)").matches ? "grid" : "list";
+  if (journal.dataset.layout === next && journal.dataset.boardWidth === boardWidth) return;
+  journal.dataset.boardWidth = boardWidth;
   journal.dataset.layout = next;
-  if (core) render();
+  if (core && !inlineEditor()) render();
   else if (dialog.open) showPanel();
 }
 
@@ -370,8 +386,13 @@ async function showSpaces() {
 
 function reset({ preserveSearch = false } = {}) {
   generation++;
+  suspendedEdit?.dialog.remove();
+  suspendedEdit = undefined;
   exportForm?.cancel();
   exportForm = undefined;
+  progressPanel = undefined;
+  contextHost?.replaceChildren();
+  pick("cabinet-categories")?.remove();
   summaryPanel?.reset();
   summaryPanel = undefined;
   loadJob = undefined;
@@ -450,8 +471,100 @@ function setSyncState(text, state = "") {
   syncIndicator.dataset.state = state;
 }
 
+function suspendExpiredEditor() {
+  const scope = active?.startScope;
+  if (!scope || !changed()) return false;
+  const saved = {
+    scope,
+    key: draft.key,
+    original: draft.original,
+    changes: editorChanges(),
+    dialog: element("dialog", "", "record-dialog"),
+  };
+  reset();
+  suspendedEdit = saved;
+  const modal = saved.dialog;
+  modal.setAttribute("aria-label", "로그인 후 편집 계속");
+  const message = element(
+    "p",
+    "로그인 시간이 만료됐습니다. 새 탭에서 로그인한 뒤 이 탭에서 편집을 계속할 수 있습니다.",
+  );
+  message.setAttribute("role", "status");
+  const login = element("a", "새 탭에서 로그인", "journal-tool-link");
+  login.href = "/login";
+  login.target = "_blank";
+  login.rel = "noopener";
+  const resume = element("button", "로그인 확인", "primary");
+  const close = element("button", "초안 닫기", "quiet");
+  close.onclick = () => {
+    reset();
+    location.replace("/login");
+  };
+  modal.addEventListener("cancel", (e) => {
+    e.preventDefault();
+  });
+  resume.onclick = async () => {
+    resume.disabled = true;
+    try {
+      if (!(await load(true, saved)) || suspendedEdit !== saved) {
+        if (suspendedEdit === saved)
+          message.textContent = "로그인과 연결 상태를 확인한 뒤 다시 시도해 주세요.";
+        return;
+      }
+      suspendedEdit = undefined;
+      modal.remove();
+      const row = keys.get("entry_item:" + saved.key);
+      if (!editable(row) || !row.value) {
+        status.textContent = "원본 기록의 편집 권한을 확인할 수 없습니다.";
+        return;
+      }
+      selectedRecordKey = row.key;
+      updateAddress();
+      render();
+      openEditor(
+        row,
+        workCategory(new Map(records("category").map((r) => [r.value.id, r.value])), row.value.category_id)
+          .name,
+      );
+      const latest = draft.original;
+      for (const [field, input] of [
+        ["text", textInput],
+        ["startTime", startTimeInput],
+        ["dueDate", dueDateInput],
+      ]) {
+        if (Object.hasOwn(saved.changes, field)) input.value = saved.changes[field] ?? "";
+      }
+      if (Object.keys(latest).some((k) => latest[k] !== saved.original[k])) {
+        draft.conflict = true;
+        await compareRecord(draft);
+      } else editorStatus.textContent = "로그인 전 입력한 내용을 복구했습니다.";
+      syncDraftControls();
+    } catch (error) {
+      if (suspendedEdit !== saved) return;
+      if (error.status === 404) {
+        reset();
+        location.replace("/spaces");
+        return;
+      }
+      message.textContent =
+        error.status === 401
+          ? "새 탭에서 로그인을 완료한 뒤 다시 확인해 주세요."
+          : "연결을 확인한 뒤 다시 시도해 주세요.";
+    } finally {
+      resume.disabled = false;
+    }
+  };
+  const actions = element("div", "", "actions");
+  actions.append(login, resume, close);
+  modal.append(message, actions);
+  journal.append(modal);
+  modal.showModal();
+  return true;
+}
+
 function recover(error) {
   if (error.status === 401) {
+    if (suspendedEdit || suspendExpiredEditor()) return;
     reset();
     location.replace("/login");
   } else if (error.status === 404) {
@@ -493,17 +606,17 @@ async function sync(steps, snapshot) {
   } while (more);
 }
 
-function load(full = false) {
+function load(full = false, resume) {
   if (loadJob) return loadJob;
-  const job = loadSnapshot(full).finally(() => {
+  const job = loadSnapshot(full, resume).finally(() => {
     if (loadJob === job) loadJob = undefined;
   });
   loadJob = job;
   return job;
 }
 
-async function loadSnapshot(full) {
-  if (loading || draft || changingStatus) return;
+async function loadSnapshot(full, resume) {
+  if (loading || draft || changingStatus || (suspendedEdit && suspendedEdit !== resume)) return;
   loading = true;
   refresh.disabled = true;
   const started = ++generation;
@@ -522,6 +635,11 @@ async function loadSnapshot(full) {
       if (showSearchUi) params.set("navigation", "search");
       nextHeader = await request("/header" + (params.size ? "?" + params : ""));
       if (started !== generation) return;
+      if (resume && nextHeader.startScope !== resume.scope) {
+        reset();
+        location.replace("/spaces");
+        return;
+      }
       let next;
       while (view !== "more") {
         const params = new URLSearchParams({ manifest: nextHeader.manifest });
@@ -994,10 +1112,10 @@ if (addWorkButton) {
   });
 }
 
-function beginEntry(date, work) {
+function beginEntry(date, work, cellButton) {
   if (active?.schema !== 20 || !canLeaveRecord()) return;
   discardPanelSelection();
-  quickEntry.open(date, work);
+  quickEntry.open(date, work, cellButton);
 }
 
 addEntryButton?.addEventListener("click", () => beginEntry(selectedDate()));
@@ -1006,7 +1124,7 @@ function cellAddButton(category, date, text = "+") {
   const button = element("button", text, "quiet cell-add-entry");
   button.type = "button";
   button.setAttribute("aria-label", `${category.name} ${date} 기록 추가`);
-  button.addEventListener("click", () => beginEntry(date, category.id));
+  button.addEventListener("click", () => beginEntry(date, category.id, button));
   return button;
 }
 
@@ -1309,9 +1427,42 @@ function hasRecordedText(items = []) {
   return items.some(({ value }) => typeof value.text === "string" && value.text.trim());
 }
 
+function boardRecord(item) {
+  const open = recordControl(item);
+  if (!editable(item)) return open;
+  const row = element("div", "", "board-record");
+  const edit = element("button", "", "board-edit");
+  edit.type = "button";
+  edit.title = "이 자리에서 편집 (F2)";
+  edit.setAttribute("aria-label", "이 자리에서 편집");
+  edit.insertAdjacentHTML("afterbegin", iconLabel("edit", "편집"));
+  const begin = () => {
+    if (!draft && !loading && !changingStatus)
+      openEditor(
+        item,
+        workCategory(new Map(records("category").map((r) => [r.value.id, r.value])), item.value.category_id)
+          .name,
+        row,
+      );
+  };
+  edit.addEventListener("click", begin);
+  open.addEventListener("contextmenu", (event) => {
+    if (!matchMedia("(pointer:fine)").matches) return;
+    event.preventDefault();
+    viewRecord(item.key);
+  });
+  open.addEventListener("keydown", (e) => {
+    if (e.key === "F2") {
+      e.preventDefault();
+      begin();
+    }
+  });
+  row.append(open, edit);
+  return row;
+}
 function appendBoardRecords(cell, items, date, categoryKey) {
   if (!boardDrag || !active.canUseBoardTools || !active.canOrganizeEntries) {
-    for (const item of items) cell.append(recordControl(item));
+    for (const item of items) cell.append(boardRecord(item));
     return;
   }
   if (categoryKey) {
@@ -1321,7 +1472,7 @@ function appendBoardRecords(cell, items, date, categoryKey) {
   for (const item of items) {
     const row = element("div", "", "board-entry-row");
     row.dataset.boardRow = item.key;
-    row.append(recordControl(item));
+    row.append(boardRecord(item));
     if (editable(item)) {
       const grip = element("button", "⠿", "quiet board-entry-grip");
       grip.type = "button";
@@ -1342,7 +1493,7 @@ function appendBoardRecords(cell, items, date, categoryKey) {
   }
 }
 
-function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork) {
+function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host = content) {
   const table = element("table", "", "week-grid");
   table.setAttribute("aria-label", "업무와 요일별 주간 기록");
   const head = table.createTHead().insertRow();
@@ -1358,9 +1509,25 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork) {
     cell.className = weekDayClass(date, index);
     // U3: 기록 없는 주말(오늘·고른 날 제외) 열은 좁게
     if (cell.className === "week-is-weekend" && !recordedDays.has(date)) cell.dataset.weekNarrow = "";
-    cell.append(weekDayButton(date, index, marks.get(date)));
+    if (host === content) cell.append(weekDayButton(date, index, marks.get(date)));
+    else cell.append(boardLink("day", date, weekdayLabels[index] + " " + shortDate(date)));
     head.append(cell);
   }
+  if (host === content)
+    table.addEventListener("keydown", (event) => {
+      const steps = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+      if (!Object.hasOwn(steps, event.key) || !event.target.matches(".week-entry-control, .cell-add-entry"))
+        return;
+      const current = event.target.closest("td");
+      const [dy, dx] = steps[event.key];
+      const next = table.rows[current.parentElement.rowIndex + dy]?.cells[
+        current.cellIndex + dx
+      ]?.querySelector(".week-entry-control, .cell-add-entry, .week-day");
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    });
   const body = table.createTBody();
   for (const { category, dates, state } of groups) {
     const row = body.insertRow();
@@ -1380,7 +1547,10 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork) {
     for (const [index, date] of week.entries()) {
       const cell = row.insertCell();
       cell.className = weekDayClass(date, index);
-      appendBoardRecords(cell, dates.get(date) ?? [], date, writable.get(category.id));
+      if (host === content) appendBoardRecords(cell, dates.get(date) ?? [], date, writable.get(category.id));
+      else
+        for (const entry of dates.get(date) ?? [])
+          cell.append(boardLink("week", date, entry.value.text, entry.key, entry.value.depth));
       if (writable.has(category.id)) cell.append(cellAddButton(category, date));
     }
   }
@@ -1395,7 +1565,10 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork) {
       if (memos.get(date)) cell.append(element("p", memos.get(date), "summary-text"));
     }
   }
-  content.append(table);
+  const scroll = element("div", "", "board-grid-scroll");
+  scroll.append(table);
+  host.append(scroll);
+  if (host !== content) return;
   if (!groups.length && (tagFilter?.active || !body.rows.length))
     content.append(
       element(
@@ -1408,6 +1581,67 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork) {
 }
 
 // U4: 빈 보드에는 다음 행동 — 업무가 없으면 [첫 업무 만들기], 있으면 [기록 추가]
+function boardLink(mode, date, label, key, depth) {
+  const link = element("a", label, depth ? "context-entry sub-record" : "context-entry");
+  const params = new URLSearchParams({ date });
+  if (key) params.set("record", key);
+  link.href = `/app/${id}/${mode}?${params}`;
+  return link;
+}
+function renderBoardContext(categories) {
+  if (!contextHost) return;
+  if (!matchMedia("(min-width:1100px)").matches) {
+    contextHost.replaceChildren();
+    return;
+  }
+  const week = days(),
+    date = selectedDate();
+  const rows = records("entry_item")
+    .filter((row) => row.value.date >= week[0] && row.value.date <= week[6])
+    .sort(itemSort);
+  const groups = groupByWork(rows, categories, week[0], week[6]);
+  const top = element("header", "", "context-heading");
+  top.append(
+    boardLink(boardMode, date, boardMode === "day" ? "데일리 보드" : "주간 보드"),
+    element("span", week[0] + " – " + week[6]),
+  );
+  contextHost.replaceChildren(top);
+  if (boardMode === "week") {
+    const memos = new Map(records("day_memo").map(({ value }) => [value.date, value.text]));
+    renderWeekGrid(week, groups, memos, new Map(), new Map(), new Map(), contextHost);
+  } else {
+    for (const { category, dates } of groups) {
+      const box = element("section", "", "week-work-group work-stripe");
+      box.dataset.workColor = category.color;
+      box.append(element("h2", category.name));
+      for (const row of dates.get(date) ?? [])
+        box.append(boardLink("day", date, row.value.text, row.key, row.value.depth));
+      contextHost.append(box);
+    }
+  }
+}
+function boardMemo(categories) {
+  const week = weekId(),
+    date = selectedDate();
+  const note = records("week_note").find((r) => r.value.week_id === week)?.value;
+  const images = new Map(
+    records("note_asset")
+      .filter((r) => r.value.weekId === week)
+      .map((r) => [r.value.id, base + "/note-image/" + r.value.token]),
+  );
+  const memo = element("details", "", "board-memo");
+  memo.open = memoExpanded ?? matchMedia("(min-width:1100px)").matches;
+  memo.addEventListener("toggle", () => {
+    if (memo.isConnected) memoExpanded = memo.open;
+  });
+  const open = boardLink("notes", date, "크게 보기 ↗");
+  memo.append(
+    element("summary", "주간 메모"),
+    open,
+    renderNotes(week, note, [], images, memoRecords(week, categories), { canvas: true }),
+  );
+  return memo;
+}
 function emptyActions() {
   if (tagFilter?.active || active?.schema !== 20) return [];
   const actions = element("div", "", "actions week-empty-actions");
@@ -1432,6 +1666,16 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
   for (const [index, day] of week.entries()) row.append(weekDayButton(day, index, marks.get(day)));
   content.append(row);
   const list = element("div", "", "week-work-list");
+  const previous = new Map();
+  if (view === "day") {
+    for (const row of records("entry_item")) {
+      const { date: day, category_id: work, text } = row.value;
+      if (day >= date || !text?.trim()) continue;
+      const latest = previous.get(work);
+      if (!latest || latest[0].value.date < day) previous.set(work, [row]);
+      else if (latest[0].value.date === day) latest.push(row);
+    }
+  }
   for (const { category, dates, state } of groups) {
     const items = dates.get(date) ?? [];
     if (
@@ -1452,6 +1696,14 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
     appendBoardRecords(section, items, date, writable.get(category.id));
     if (!items.length && writable.has(category.id))
       section.append(cellAddButton(category, date, "기록 추가"));
+    const prior = previous.get(category.id);
+    if (prior) {
+      const history = element("details", "", "previous-records");
+      history.append(element("summary", "이전 기록 · " + prior[0].value.date));
+      for (const entry of prior.sort(itemSort))
+        history.append(boardLink("day", entry.value.date, entry.value.text, entry.key, entry.value.depth));
+      section.append(history);
+    }
     list.append(section);
   }
   if (!list.firstElementChild) {
@@ -1704,6 +1956,7 @@ const openCabiNote =
 
 function showCabinet(categories) {
   const entries = cabinetEntries({
+    boards: records("cabi_board"),
     notes: records("cabi_note").sort((a, b) =>
       String(b.value.updated_at).localeCompare(String(a.value.updated_at)),
     ),
@@ -1719,6 +1972,25 @@ function showCabinet(categories) {
   cabinetLinks = entries.filter(({ kind }) => kind === "link");
   cabinetTools.update();
   cabiNoteManagement.update();
+  let chooser = pick("cabinet-categories");
+  if (!chooser) {
+    chooser = element("nav", "", "cabinet-categories");
+    chooser.id = "cabinet-categories";
+    chooser.setAttribute("aria-label", "자료 업무 선택");
+    content.before(chooser);
+  }
+  chooser.replaceChildren(
+    ...[...workFilter.options].map((option) => {
+      const button = element("button", option.textContent, "quiet");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(option.selected));
+      button.onclick = () => {
+        workFilter.value = option.value;
+        updateResults();
+      };
+      return button;
+    }),
+  );
   const needle = cabinetQuery.value.trim().toLocaleLowerCase();
   const matches = entries.filter(
     ({ kind, value, categories }) =>
@@ -1759,7 +2031,36 @@ function showCabinet(categories) {
   const noteSource = selected.kind === "note" ? cabiNoteSource(selected.key) : null;
   const notePreview = noteSource ? element("div", "", "cabi-note-preview") : null;
   if (notePreview) notePreview.append(element("p", "업무노트를 불러오는 중입니다.", "status"));
-  preview.replaceChildren(renderMaterial(selected, related, siblings, viewRecord, notePreview));
+  let boardPreview = null;
+  if (selected.kind === "board") {
+    const relatedEntries = new Map(),
+      byId = entriesById();
+    for (const { value } of records("cabi_entry_link")) {
+      if (value.board_id !== selected.value.id) continue;
+      const source = recordSource(byId.get(value.entry_id), categories);
+      if (!source) continue;
+      if (!relatedEntries.has(value.box_id)) relatedEntries.set(value.box_id, []);
+      relatedEntries.get(value.box_id).push(source);
+    }
+    const images = new Map(
+      records("cabi_asset")
+        .filter((r) => r.value.boardId === selected.value.id)
+        .map((r) => [r.value.id, base + "/note-image/" + r.value.token]),
+    );
+    const noteLinks = new Map(
+      entries
+        .filter((e) => e.kind === "note")
+        .map((e) => [e.value.id, { title: e.value.title, href: `/app/${id}/cabinet?material=${e.key}` }]),
+    );
+    boardPreview = renderNotes("", selected.value, [], images, relatedEntries, {
+      board: true,
+      canvas: true,
+      noteLinks,
+    });
+  }
+  preview.replaceChildren(
+    renderMaterial(selected, related, siblings, viewRecord, notePreview ?? boardPreview),
+  );
   if (notePreview) {
     const open = element("button", "업무노트 열기", "primary");
     open.type = "button";
@@ -2175,7 +2476,7 @@ function renderUniverse(categories) {
 }
 
 function render() {
-  if (!complete || !active) return;
+  if (!complete || !active || inlineEditor()) return;
   if (fromSearch) searchNavigation?.renderTrail(searchTrail);
   const categories = new Map(records("category").map(({ value }) => [value.id, value]));
   if (hasCalendar) {
@@ -2194,8 +2495,24 @@ function render() {
   content.className = `journal-${view}`;
   for (const link of journal.querySelectorAll("[data-view-link]")) {
     const target = new URL(link.href);
+    if (contextHost && link.hasAttribute("data-web-back")) target.pathname = "/app/" + id + "/" + boardMode;
     target.searchParams.set("date", selectedDate());
+    if (["important", "summary", "search", "export", "cabinet"].includes(link.dataset.viewLink)) {
+      if ((hasCalendar ? view : boardMode) === "day") target.searchParams.set("board", "day");
+      else target.searchParams.delete("board");
+    }
     link.href = target.pathname + target.search;
+  }
+  renderBoardContext(categories);
+  if (view === "insights") {
+    progressPanel ??= mountProgressSummary(content, {
+      date: selectedDate(),
+      today: localDate(),
+      download: downloadMarkdown,
+      space: id,
+    });
+    progressPanel.update([...keys.values()]);
+    return;
   }
   if (view === "export") {
     exportForm ??= mountJournalExport(content, selectedDate(), () => ({
@@ -2209,24 +2526,7 @@ function render() {
     const week = days();
     pick("period-range").textContent =
       `${week[0].slice(0, 4)}. ${shortDate(week[0])} – ${shortDate(week[6])}`;
-    for (const link of journal.querySelectorAll("[data-summary-tab]")) {
-      if ((link.dataset.summaryTab === "progress") === progressTab) link.setAttribute("aria-current", "page");
-    }
-    if (progressTab) {
-      pick("journal-title").textContent = "업무별 진행경과";
-      dateInput?.closest(".journal-period")?.setAttribute("hidden", "");
-      for (const id of ["journal-copy", "journal-download"]) {
-        const button = pick(id);
-        if (button) button.hidden = true;
-      }
-      progressPanel ??= mountProgressSummary(content, {
-        date: selectedDate(),
-        today: localDate(),
-        download: downloadMarkdown,
-      });
-      progressPanel.update([...keys.values()]);
-      return;
-    }
+    journal.querySelector('[data-summary-tab="weekly"]').setAttribute("aria-current", "page");
     summaryPanel ??= mountWeeklySummary(content, {
       request,
       recover,
@@ -2387,7 +2687,9 @@ function render() {
     );
     currentNoteMarkdown = noteMarkdown(week, note, oldMemos);
     notesDownload.disabled = !currentNoteMarkdown;
-    content.append(renderNotes(week, note, oldMemos, images, memoRecords(week, categories)));
+    content.append(
+      renderNotes(week, note, oldMemos, images, memoRecords(week, categories), { canvas: true }),
+    );
     if (location.hash.startsWith("#memo-")) {
       const target = [...content.querySelectorAll(".note-card[id]")].find(
         ({ id }) => "#" + encodeURIComponent(id) === location.hash,
@@ -2449,9 +2751,12 @@ function render() {
   );
   renderDayMarkTools(marks.get(date), date);
   updateRecordedOnly(groups, date);
-  if (view === "week" && journal.dataset.layout === "wide") {
+  if (view === "week" && matchMedia("(min-width:640px)").matches) {
     renderWeekGrid(week, groups, memos, writable, marks, tagsByWork);
   } else renderDayList(week, groups, memos.get(date), writable, marks, tagsByWork);
+  const daily = element("div", "", "board-records");
+  daily.append(...content.childNodes);
+  content.append(daily, boardMemo(categories));
   if (moveModeButton) moveModeButton.hidden = !content.querySelector("[data-board-grip]");
   if (fromSearch && view === "day" && location.hash === "#day-memo") {
     const memo = pick("day-memo");
@@ -2792,7 +3097,7 @@ function renderRecordPanel(categories, query) {
   )
     return;
   if (draft || changingStatus) {
-    showPanel();
+    if (!inlineEditor()) showPanel();
     return;
   }
   const item = keys.get("entry_item:" + selectedRecordKey);
@@ -2951,6 +3256,7 @@ function editorChanges() {
 const changed = () => draft && Object.keys(editorChanges()).length > 0;
 
 function syncDraftControls() {
+  editor.querySelector('[type="submit"]').disabled = Boolean(draft?.conflict || textInput.disabled);
   for (const button of timingButtons)
     button.disabled = textInput.disabled || !pick(button.dataset.clearField).value;
   if (changed()) addEventListener("beforeunload", warnBeforeLeaving);
@@ -2999,7 +3305,7 @@ function changeDate(date) {
   return true;
 }
 
-function openEditor(item, category) {
+function openEditor(item, category, cell) {
   if (draft || changingStatus) return;
   editorContext.textContent = category ? `${category} · ${item.value.date}` : "";
   editorContext.hidden = !category;
@@ -3018,10 +3324,18 @@ function openEditor(item, category) {
   preview.hidden = true;
   editor.hidden = false;
   if (view === "search") tools.inert = true;
-  showPanel();
+  if (cell && matchMedia("(min-width:640px)").matches) {
+    if (dialog.open) closePanel();
+    cell.append(editor);
+    editor.classList.add("board-inline-editor");
+  } else showPanel();
   textInput.focus();
 }
 function closeEditor() {
+  if (inlineEditor()) {
+    editorHome.append(editor);
+    editor.classList.remove("board-inline-editor");
+  }
   draft = null;
   composing = false;
   textInput.value = "";
@@ -3040,6 +3354,20 @@ textInput.addEventListener("compositionend", () => {
   composing = false;
 });
 editor.addEventListener("input", syncDraftControls);
+textInput.addEventListener("keydown", (event) => {
+  if (composing || event.isComposing || !inlineEditor() || textInput.disabled) return;
+  if (event.key === "Escape" && canLeaveRecord()) {
+    event.preventDefault();
+    const key = draft.key;
+    closeEditor();
+    render();
+    focusRecord(key);
+  }
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    editor.requestSubmit();
+  }
+});
 for (const button of timingButtons) {
   button.addEventListener("click", () => {
     const input = pick(button.dataset.clearField);
@@ -3048,9 +3376,65 @@ for (const button of timingButtons) {
     input.focus();
   });
 }
+async function compareRecord(current) {
+  editorStatus.replaceChildren(element("p", "다른 기기에서 수정했습니다. 최신 기록을 확인하는 중입니다."));
+  const snapshot = { records: new Map(keys), cursor };
+  try {
+    await sync(generation, snapshot);
+    if (draft !== current) return;
+    const latest = snapshot.records.get("entry_item:" + current.key);
+    if (!editable(latest) || !latest.value) {
+      editorStatus.textContent = "이 기록을 더 이상 편집할 수 없습니다. 입력한 본문을 복사한 뒤 닫아 주세요.";
+      return;
+    }
+    editorStatus.replaceChildren(
+      element("strong", "다른 기기에서 수정한 기록"),
+      element("p", latest.value.text),
+      element(
+        "small",
+        `시작 ${latest.value.start_time ?? "미지정"} · 마감 ${latest.value.due_date ?? "미지정"}`,
+      ),
+    );
+    const again = element("button", "내 입력으로 다시 편집", "quiet");
+    again.type = "button";
+    again.onclick = () => {
+      const changes = editorChanges();
+      current.edit = latest.edit;
+      current.payload = null;
+      current.conflict = false;
+      current.original = {
+        text: latest.value.text,
+        startTime: latest.value.start_time ?? "",
+        dueDate: latest.value.due_date ?? "",
+      };
+      if (!Object.hasOwn(changes, "text")) textInput.value = current.original.text;
+      if (!Object.hasOwn(changes, "startTime")) startTimeInput.value = current.original.startTime;
+      if (!Object.hasOwn(changes, "dueDate")) dueDateInput.value = current.original.dueDate;
+      editorStatus.textContent = "저장할 내용을 확인해 주세요.";
+      syncDraftControls();
+      textInput.focus();
+    };
+    const server = element("button", "최신 기록 보기", "quiet");
+    server.type = "button";
+    server.onclick = async () => {
+      closeEditor();
+      dirty = true;
+      await load(true);
+      render();
+    };
+    editorStatus.append(again, server);
+  } catch (error) {
+    if (draft !== current) return;
+    if (error.status === 401 || error.status === 404) return recover(error);
+    const retry = element("button", "최신 기록 다시 확인", "quiet");
+    retry.type = "button";
+    retry.onclick = () => compareRecord(current);
+    editorStatus.replaceChildren(retry);
+  }
+}
 editor.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!draft || composing || textInput.disabled) return;
+  if (!draft || composing || textInput.disabled || draft.conflict) return;
   const current = draft;
   const changes = editorChanges();
   if (!Object.keys(changes).length) {
@@ -3088,13 +3472,16 @@ editor.addEventListener("submit", async (event) => {
   } catch (error) {
     if (draft !== current) return;
     if (error.status === 401 || error.status === 404) return recover(error);
+    if (error.message === "ENTRY_CONFLICT") {
+      current.conflict = true;
+      await compareRecord(current);
+      return;
+    }
     toneStatus(
       editorStatus,
-      error.message === "ENTRY_CONFLICT"
-        ? "다른 기기에서 기록을 수정했습니다. 입력한 내용을 보관한 뒤 화면을 새로고침해 주세요."
-        : error.message === "READ_ONLY"
-          ? "지금은 이 기록을 읽기만 할 수 있습니다."
-          : "저장을 확인하지 못했습니다. 입력한 내용으로 다시 시도할 수 있습니다.",
+      error.message === "READ_ONLY"
+        ? "지금은 이 기록을 읽기만 할 수 있습니다."
+        : "저장을 확인하지 못했습니다. 입력한 내용으로 다시 시도할 수 있습니다.",
     );
   } finally {
     controls.forEach((control) => {
@@ -3115,9 +3502,11 @@ spacePicker.addEventListener("close", () => {
 });
 pick("record-cancel").addEventListener("click", () => {
   if (!canLeaveRecord()) return;
+  const key = inlineEditor() && draft?.key;
   closeEditor();
   render();
-  heading.focus();
+  if (key) focusRecord(key);
+  else heading.focus();
 });
 dialog.addEventListener("cancel", (event) => {
   event.preventDefault();
@@ -3152,32 +3541,12 @@ dateInput?.addEventListener("change", () => {
 pick("journal-today")?.addEventListener("click", () => {
   changeDate(localDate());
 });
+matchMedia("(min-width:1100px)").addEventListener("change", () => {
+  if (contextHost && !draft) render();
+});
 if (hasRecordPanel) {
   updateLayout();
   new ResizeObserver(updateLayout).observe(content.closest(".journal-body"));
-}
-if (
-  [
-    "important",
-    "search",
-    "summary",
-    "notes",
-    "cabinet",
-    "knowledge",
-    "universe",
-    "export",
-    "settings",
-  ].includes(view)
-) {
-  const compactNav = matchMedia("(width < 600px)");
-  const more = journal.querySelector('.journal-nav [data-view-link="more"]');
-  const updateCurrent = () => {
-    const current = journal.querySelector(".workspace-nav [aria-current=page]");
-    if (compactNav.matches || !current) more.setAttribute("aria-current", "location");
-    else more.removeAttribute("aria-current");
-  };
-  compactNav.addEventListener("change", updateCurrent);
-  updateCurrent();
 }
 if (universePeriod) {
   function updateUniverseFilters() {
@@ -3321,8 +3690,13 @@ document.addEventListener("pointerdown", (event) => {
   for (const details of popoverFilters()) if (!details.contains(event.target)) details.open = false;
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  for (const details of popoverFilters()) {
+  if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+  const openFilters = popoverFilters();
+  if (!openFilters.length && contextHost && !draft && canLeaveRecord()) {
+    journal.querySelector(".journal-title [data-web-back]")?.click();
+    return;
+  }
+  for (const details of openFilters) {
     details.open = false;
     details.querySelector("summary")?.focus();
   }

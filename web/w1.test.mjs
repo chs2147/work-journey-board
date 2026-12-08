@@ -1644,9 +1644,22 @@ test("library views project authorized text and links without folder paths or do
   assert.doesNotMatch(JSON.stringify(journal), /fixture-private|delete_locked/);
   const notes = await (await request(path + "&view=notes", { cookies: owner })).json();
   assert.deepEqual(notes.records.find(({ key }) => key === noteKey).value.boxes, [
-    { id: "text-box", kind: "text", body: "주간 검토 메모", background: "yellow" },
-    { id: "image-box", kind: "image", caption: "검토 화면 캡처", imageId },
-    { id: "link-box", kind: "link", title: "검토 문서", body: "", url: "https://example.invalid/notes" },
+    {
+      id: "text-box",
+      kind: "text",
+      body: "주간 검토 메모",
+      background: "yellow",
+      position: { x: 0, y: 20, w: 260 },
+    },
+    { id: "image-box", kind: "image", caption: "검토 화면 캡처", imageId, position: { x: 0, y: 70, w: 260 } },
+    {
+      id: "link-box",
+      kind: "link",
+      title: "검토 문서",
+      body: "",
+      url: "https://example.invalid/notes",
+      position: { x: 0, y: 140, w: 260 },
+    },
   ]);
   assert.deepEqual(notes.records.find(({ key }) => key === noteKey).value.edges, [
     { from: "text-box", to: "link-box", label: "검토 근거", dir: "one" },
@@ -2344,12 +2357,12 @@ test(
     await other.getByRole("link", { name: "검증 일지", exact: true }).tap();
     await other.getByText("데스크탑 최신 기록").waitFor();
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 390);
-    assert.deepEqual(await other.locator(".journal-nav a:visible").allTextContents(), [
-      "오늘",
-      "주간",
-      "칸반",
-      "더 보기",
-    ]);
+    assert.deepEqual(
+      await other
+        .locator(".journal-nav a:visible")
+        .evaluateAll((links) => links.map((a) => a.getAttribute("aria-label"))),
+      ["업무 보드", "칸반", "인사이트", "Universe", "중요 업무", "Cabi.NET"],
+    );
     await other.locator("#journal-spaces").tap();
     const spacesPicker = other.getByRole("dialog", { name: "워크스페이스" });
     const currentSpace = spacesPicker.getByRole("link", { name: "검증 일지", exact: true });
@@ -2416,7 +2429,7 @@ test(
       const layout = width >= 1024 ? "wide" : width >= 768 ? "split" : "single";
       await other.locator(`.journal[data-layout="${layout}"]`).waitFor();
       const stripe = other
-        .locator(width >= 1024 ? ".week-grid .work-stripe" : ".week-work-group.work-stripe")
+        .locator(width >= 640 ? ".week-grid .work-stripe" : ".week-work-group.work-stripe")
         .first();
       await stripe.waitFor();
       assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), width);
@@ -2432,8 +2445,8 @@ test(
         }),
         ["4px", "0px", "0px", "rgb(42, 120, 214)"],
       );
-      if (width >= 600) {
-        const current = other.getByRole("link", { name: "주간", exact: true });
+      if (width >= 640) {
+        const current = other.getByRole("link", { name: "업무 보드", exact: true });
         assert.deepEqual(
           await current.evaluate((node) => {
             const stripe = getComputedStyle(node, "::before");
@@ -2578,12 +2591,12 @@ test(
       "true",
     );
     await other.setViewportSize({ width: 984, height: 844 });
-    assert.equal(await other.locator(".kanban-lane:visible").count(), 1);
+    assert.equal(await other.locator(".kanban-lane:visible").count(), 3);
     const rail = other.locator(".workspace-nav");
     const compactMenu = await rail
       .getByRole("link")
       .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label")));
-    assert.equal(compactMenu.length, 9);
+    assert.equal(compactMenu.length, 6);
     assert.equal(await rail.locator("a span:visible").count(), 0);
     await other.setViewportSize({ width: 1280, height: 844 });
     assert.deepEqual(
@@ -2592,12 +2605,12 @@ test(
         .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label"))),
       compactMenu,
     );
-    assert.equal(await rail.locator("a span:visible").count(), 9);
+    assert.equal(await rail.locator("a span:visible").count(), 0);
     await other.getByRole("heading", { name: "TODO", exact: true }).waitFor();
     assert.equal(await other.locator(".kanban-lane:visible").count(), 3);
     assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 1280);
     await other.setViewportSize({ width: 390, height: 844 });
-    await other.getByRole("link", { name: "주간", exact: true }).tap();
+    await other.getByRole("link", { name: "업무 보드", exact: true }).tap();
     await other.getByText("모바일에서 바꾼 기록").waitFor();
     await other.getByRole("link", { name: "더 보기", exact: true }).tap();
     await other.getByRole("link", { name: "검색", exact: true }).tap();
@@ -2644,7 +2657,7 @@ test(
     assert.equal(
       await other
         .locator(".workspace-nav")
-        .getByRole("link", { name: "검색", exact: true })
+        .getByRole("link", { name: "업무 보드", exact: true })
         .getAttribute("aria-current"),
       "page",
     );
@@ -2743,7 +2756,7 @@ test(
       const columns = await summary
         .locator(".summary-comparison")
         .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
-      assert.equal(columns, width === 1280 ? 2 : 1);
+      assert.equal(columns, 1); // 넓은 화면에서도 주간 요약은 보드 오른쪽 패널에 표시된다.
     }
     await other.setViewportSize({ width: 320, height: 844 });
     await summary.getByRole("button", { name: "기록 변경 확인" }).tap();
@@ -2807,7 +2820,7 @@ test(
     await sourceMemo.waitFor();
     assert.equal(await sourceMemo.evaluate((node) => node === document.activeElement), true);
     await other.setViewportSize({ width: 390, height: 844 });
-    await other.getByRole("link", { name: "Cabi.NET", exact: true }).tap();
+    await other.locator(".workspace-nav").getByRole("link", { name: "Cabi.NET", exact: true }).tap();
     assert.equal(new URL(other.url()).searchParams.get("date"), "2025-12-29");
     const materialSearch = other.getByRole("searchbox", { name: "자료 검색" });
     await materialSearch.fill("업무노트 본문");
@@ -4828,7 +4841,9 @@ test(
     await page.getByRole("button", { name: "로그인", exact: true }).tap();
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/more?date=${universeAnchor}`);
-    await page.getByRole("link", { name: "Universe", exact: true }).tap();
+    await page.locator(".workspace-nav").getByRole("link", { name: "Universe", exact: true }).tap();
+    await page.getByRole("region", { name: "Universe 연결 목록" }).waitFor();
+    await page.getByRole("button", { name: "지도", exact: true }).tap();
     await page.getByRole("group", { name: "Universe 연결 지도" }).waitFor();
     await page.getByRole("button", { name: "포커스", exact: true }).tap();
     await page.getByRole("button", { name: "3D", exact: true }).tap();
@@ -5044,5 +5059,121 @@ test(
     await page.getByText("워크스페이스가 없습니다", { exact: true }).waitFor();
     assert.equal(await page.getByRole("link", { name: /최근 워크스페이스 열기/ }).count(), 0);
     assert.doesNotMatch(await page.locator("main").textContent(), /검증 일지/);
+  },
+);
+
+test(
+  "Chromium keeps the v2 board context, editor draft and insight sources across responsive layouts",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const taskBoard = {
+      table: "cabi_board",
+      key: hash(["cabi_board", ["board-a"]]),
+      value: {
+        id: "board-a",
+        category_id: "category-a",
+        doc: libraryRows.find((r) => r.table === "week_note").value.doc,
+      },
+    };
+    const { origin, changeFromDesktop } = await fixture(t, {
+      weeklyLayout: true,
+      additionalBoardRecords: [
+        taskBoard,
+        {
+          table: "cabi_entry_link",
+          key: hash(["cabi_entry_link", ["board-a", "text-box", "entry-a"]]),
+          value: { board_id: "board-a", box_id: "text-box", entry_id: "entry-a" },
+        },
+      ],
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 880 } });
+    page.setDefaultTimeout(8000);
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).click();
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.waitForURL("**/spaces");
+    const route = (view) => origin + "/app/" + spaceId + "/" + view + "?date=" + fixtureDate;
+    await page.goto(route("week"));
+    const grid = page.getByRole("table", { name: "업무와 요일별 주간 기록" });
+    const entry = grid.locator('[data-record-key="' + itemKey + '"]');
+    await entry.press("F2");
+    const draft = page.locator(".board-inline-editor");
+    const text = draft.getByRole("textbox", { name: "본문", exact: true });
+    await text.fill("브라우저 수정본");
+    changeFromDesktop("동시에 바뀐 원본");
+    await text.press("Enter");
+    await draft.getByText("동시에 바뀐 원본", { exact: true }).waitFor();
+    assert.equal(await text.inputValue(), "브라우저 수정본");
+    await draft.getByRole("button", { name: "내 입력으로 다시 편집" }).click();
+    await text.press("Enter");
+    await entry.getByText("브라우저 수정본", { exact: true }).waitFor();
+    await entry.press("F2");
+    await text.fill("로그인 복귀 후 확인할 초안");
+    await page.route("**/text", (route) => route.fulfill({ status: 401, json: { error: "UNAUTHORIZED" } }), {
+      times: 1,
+    });
+    await text.press("Enter");
+    const reauth = page.getByRole("dialog", { name: "로그인 후 편집 계속" });
+    await reauth.waitFor();
+    assert.equal(await page.locator("#journal-content").textContent(), "");
+    await reauth.getByRole("button", { name: "로그인 확인" }).click();
+    const restored = page.locator("#record-dialog").getByRole("textbox", { name: "본문", exact: true });
+    assert.equal(await restored.inputValue(), "로그인 복귀 후 확인할 초안");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#record-close").click();
+    await page.locator("#record-dialog").waitFor({ state: "hidden" });
+    const add = grid.getByRole("button", { name: "프로젝트 " + fixtureDate + " 기록 추가", exact: true });
+    await add.click();
+    const quick = page.locator("#quick-entry");
+    await quick.locator("[data-entry-parent]").fill("본 항목");
+    await quick.locator("[data-entry-parent]").press("Enter");
+    await quick.locator("[data-entry-parent]").last().fill("세부 항목");
+    await quick.locator("[data-entry-parent]").last().press("Tab");
+    assert.equal(await quick.locator("[data-entry-child]").inputValue(), "세부 항목");
+    await quick.locator("[data-entry-child]").press("Shift+Tab");
+    assert.equal(await quick.locator("[data-entry-parent]").last().inputValue(), "세부 항목");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.keyboard.press("Escape");
+    await quick.waitFor({ state: "hidden" });
+    for (const width of [320, 390, 640, 768, 984, 1100, 1440]) {
+      await page.setViewportSize({ width, height: 880 });
+      await (width >= 640 ? grid : page.getByRole("group", { name: "요일 선택" })).waitFor();
+      assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
+    }
+    for (const view of ["important", "search", "summary", "cabinet", "export"]) {
+      await page.goto(route(view));
+      const board = page.locator("#board-context");
+      await board.getByText("브라우저 수정본", { exact: true }).waitFor();
+      const background = await board.boundingBox();
+      const panel = await page.locator(".workbench-surface").boundingBox();
+      if (view === "important") assert.ok(panel.x + panel.width <= background.x + 1);
+      else if (view === "cabinet" || view === "export")
+        assert.ok(
+          panel.x > background.x && panel.x < background.x + background.width && panel.y > background.y,
+        );
+      else assert.ok(background.x + background.width <= panel.x + 1);
+    }
+    await page.goto(route("cabinet") + "&material=" + taskBoard.key);
+    const boardPreview = page.getByRole("region", { name: "업무 메모보드" });
+    await boardPreview.locator("#memo-text-box").getByText("주간 검토 메모", { exact: true }).waitFor();
+    await boardPreview.getByRole("link", { name: "브라우저 수정본", exact: true }).waitFor();
+    assert.equal(await boardPreview.locator(".memo-connections line").count(), 1);
+    await page.goto(route("summary") + "&tab=progress&work=category-a");
+    await page.waitForURL("**/insights?**");
+    await page.getByRole("navigation", { name: "프로젝트 경과 지도" }).waitFor();
+    await page.getByRole("link", { name: "브라우저 수정본", exact: true }).waitFor();
+    await page.getByRole("button", { name: "활동", exact: true }).click();
+    await page.getByRole("table", { name: "업무별 기록 밀도" }).waitFor();
+    await page.getByText("기록이 있는 날짜 목록", { exact: true }).click();
+    const source = page.locator(".insight-fallback a").first();
+    assert.ok((await source.getAttribute("href")).includes("/day?date="));
+    await page.getByRole("button", { name: "연간 · 주별" }).click();
+    await page.getByRole("button", { name: "이전 기간" }).click();
+    assert.equal(await page.getByRole("button", { name: "다음 기간" }).isEnabled(), true);
   },
 );
