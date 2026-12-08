@@ -102,6 +102,9 @@ jobs:
       - name: Web production promote logic (scripts/web-promote.mjs)
         run: node --test scripts/web-promote.test.mjs
 
+      - name: Web ↔ desktop note compatibility (tests/web-compat)
+        run: npx vitest run --config tests/web-compat/vitest.config.ts
+
       - name: Channel impact report against main (information only)
         run: node scripts/channel-report.mjs origin/main
 
