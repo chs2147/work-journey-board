@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "productId": "work-journey-board",
   "name": "Work Journey Board",
-  "currentVersion": "1.56.5",
+  "currentVersion": "1.56.6",
   "upstream": null,
   "catalog": "catalog.json",
   "profiles": [

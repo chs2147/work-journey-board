@@ -1,10 +1,10 @@
-# 현재 Feature List — v1.56.5
+# 현재 Feature List — v1.56.6
 
-기준일 2026-12-07 · DB 구조 v20 · 활성 291개 · 제거/대체 3개 · 미제공/계획 3개
+기준일 2026-12-08 · DB 구조 v20 · 활성 291개 · 제거/대체 3개 · 미제공/계획 3개
 
 원본은 [catalog.json](catalog.json), 운영 규칙은 [README.md](README.md)입니다. 최초 제공 버전은 0.x 개발판을 포함한 비RC 출시 이력 기준이며 RC는 별도 필드입니다.
 
-[검토용 Excel](exports/work-journey-board/Work-Journey-Board-Feature-List-v1.56.5.xlsx) · [현재 스냅샷](releases/work-journey-board/v1.56.5.json)
+[검토용 Excel](exports/work-journey-board/Work-Journey-Board-Feature-List-v1.56.6.xlsx) · [현재 스냅샷](releases/work-journey-board/v1.56.6.json)
 
 ## 주간 보드·입력
 
@@ -232,7 +232,7 @@
 
 | Feature ID | 기능 | 최초 제공 | 최근 개선 | 현재 제공 범위 |
 |---|---|---|---|---|
-| WJB-CABINET-001 | 업무별 폴더·링크 등록 — 업무에 로컬 작업 폴더나 웹 링크를 등록해 모아 둔다. | 1.3.0 | 1.54.0 | windows / macos |
+| WJB-CABINET-001 | 업무별 폴더·링크 등록 — 업무에 로컬 작업 폴더나 웹 링크를 등록해 모아 둔다. | 1.3.0 | 1.56.6 | windows / macos |
 | WJB-CABINET-002 | 폴더 내용 탐색 — 연결한 폴더의 파일·하위 폴더를 보고 열기·상위 이동을 제공한다. | 1.3.0 | 1.20.0 | windows / macos |
 | WJB-CABINET-003 | 읽기·열기 중심 탐색 — Cabi.NET 안에서 원본 파일을 편집하거나 삭제하지 않는다. | 1.3.0 | 1.20.0 | windows / macos |
 | WJB-CABINET-004 | 별도 Cabi.NET 창 — Cabi.NET을 앱 밖 별도 창으로 열고 닫는다. | 1.4.0 | 1.20.0 | windows / macos |
@@ -246,8 +246,8 @@
 | WJB-CABINET-012 | Cabi.NET 목록 폭 조절 — 업무 목록 너비를 끌어 조절한다. | 1.5.0 | 1.20.0 | windows / macos |
 | WJB-CABINET-013 | 바로가기·긴 경로 안내 — Windows 바로가기와 긴 폴더 경로를 처리하고 드롭 실패 이유를 안내한다. | 1.5.0 | 1.20.0 | windows |
 | WJB-CABINET-014 | Finder 드롭·별칭 지원 — macOS 폴더 드롭·별칭·숨김 파일 처리에 대응한다. | 1.6.0 | 1.20.0 | macos |
-| WJB-CABINET-015 | 업무별 여러 노트·모달리스 창 — 기존 업무 분류당 여러 노트를 날짜와 무관하게 작성하며 같은 노트 창을 재사용한다. 주간·데일리 뷰 업무 이름 옆에서 기존 업무 메모보드를 바로 연다. | 1.20.0 | 1.54.0 | windows / macos |
-| WJB-CABINET-016 | 블록 단위 Markdown 노트 편집 — 제목·목록·체크·표·코드·인용·이미지·링크·글자색과 블록 이동·복제·삭제를 제공한다. | 1.20.0 | 1.56.5 | windows / macos |
+| WJB-CABINET-015 | 업무별 여러 노트·모달리스 창 — 기존 업무 분류당 여러 노트를 날짜와 무관하게 작성하며 같은 노트 창을 재사용한다. 주간·데일리 뷰 업무 이름 옆에서 기존 업무 메모보드를 바로 연다. | 1.20.0 | 1.56.6 | windows / macos |
+| WJB-CABINET-016 | 블록 단위 Markdown 노트 편집 — 제목·목록·체크·표·코드·인용·이미지·링크·글자색과 블록 이동·복제·삭제를 제공한다. | 1.20.0 | 1.56.6 | windows / macos |
 | WJB-CABINET-017 | Markdown 가져오기와 Markdown/PDF 내보내기 — 블록 구조·URL을 유지하고 선택한 상대 경로 이미지를 함께 가져온다. base64·실행 HTML·외부 이미지 자동 다운로드는 제외한다. 한글 PDF와 Markdown/이미지 묶음을 저장한다. | 1.20.0 | 1.52.1 | windows / macos |
 | WJB-CABINET-018 | 업무당 하나의 자유 메모보드 — 주차와 분리된 업무 보드를 모달리스 창에서 열고 기존 보드 엔진·접이식/폭 조절 자료함을 사용한다. | 1.20.0 | 1.23.0 | windows / macos |
 | WJB-CABINET-019 | 폴더·링크·노트 원본 참조 카드 — 기존 자료와 노트를 보드로 끌어 연결 카드로 배치한다. 업무노트는 제목만 보이는 바로가기로 놓는다. 카드 삭제는 원본을 삭제하지 않는다. | 1.20.0 | 1.52.0 | windows / macos |
@@ -269,7 +269,7 @@
 
 | Feature ID | 기능 | 최초 제공 | 최근 개선 | 현재 제공 범위 |
 |---|---|---|---|---|
-| WJB-SPACE-001 | 공간별 독립 일지 — 회사·개인 등 공간마다 폴더와 SQLite 일지 한 파일을 분리한다. | 1.8.0 | 1.56.5 | windows / macos |
+| WJB-SPACE-001 | 공간별 독립 일지 — 회사·개인 등 공간마다 폴더와 SQLite 일지 한 파일을 분리한다. | 1.8.0 | 1.56.6 | windows / macos |
 | WJB-SPACE-002 | 4단계 공간 만들기 — 이름·색·아이콘·용도, 저장 위치, 첫 업무, 설정 복사로 공간을 만든다. | 1.8.0 | 1.8.0 | windows / macos |
 | WJB-SPACE-003 | 레일 공간 선택기 — 모노그램 아이콘·색으로 공간을 구분해 전환한다. | 1.8.0 | 1.8.0 | windows / macos |
 | WJB-SPACE-004 | 공간 전환 단축키 — Ctrl/Command+Alt+1~9와 목록 단축키를 제공한다. | 1.8.0 | 1.8.0 | windows / macos |
