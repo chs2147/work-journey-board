@@ -17,7 +17,7 @@ export function mountCabiDocument(
   element: HTMLElement,
   content: JSONContent,
   imageUrls: ReadonlyMap<string, string>,
-  { onUpdate, onSelectionUpdate }: { onUpdate?: () => void; onSelectionUpdate?: () => void } = {},
+  { onUpdate }: { onUpdate?: () => void } = {},
 ) {
   const editor = new Editor({
     element,
@@ -61,8 +61,7 @@ export function mountCabiDocument(
         },
       },
     },
-    onUpdate,
-    onSelectionUpdate,
+    ...(onUpdate ? { onUpdate } : {}),
   });
   editor.setEditable(false, false);
   return editor;

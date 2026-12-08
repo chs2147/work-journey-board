@@ -23,8 +23,11 @@ function action(label, handler, symbol, color) {
     button.textContent = symbol.text;
     button.classList.add("web-icon-button");
   } else if (color) {
-    button.classList.add("web-icon-button", `note-c-${color}`);
-    button.dataset.noteColor = color;
+    button.classList.add("web-icon-button");
+    const swatch = document.createElement("span");
+    swatch.className = `note-swatch note-c-${color}`;
+    swatch.setAttribute("aria-hidden", "true");
+    button.append(swatch);
   } else button.textContent = label;
   button.addEventListener("click", handler);
   return button;

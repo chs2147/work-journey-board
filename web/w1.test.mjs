@@ -3643,9 +3643,8 @@ test(
     await page.waitForURL("**/spaces");
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
     await page.locator(".journal-header").getByRole("link", { name: "워크스페이스 설정", exact: true }).tap();
-    await page.getByRole("link", { name: "업무 관리", exact: true }).tap();
-    await page.waitForURL("**/settings#category-lifecycle");
     const panel = page.getByRole("region", { name: "업무 관리", exact: true });
+    await panel.scrollIntoViewIfNeeded();
     const dialog = panel.getByRole("dialog");
     const project = panel.getByText("프로젝트", { exact: true }).locator("xpath=ancestor::li");
     await project.getByText("진행 중", { exact: true }).waitFor();

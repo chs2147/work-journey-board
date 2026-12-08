@@ -2263,8 +2263,9 @@
   accent-color: var(--accent);
 }
 
-.journal[data-view="universe"] .journal-tools {
-  flex: 1 1 100%;
+.journal[data-view="universe"] .journal-tools:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
@@ -4137,8 +4138,7 @@ body.web-login {
   grid-column: span 3;
   min-width: 0;
 }
-.cabi-note-choices [data-note-color]::before {
-  content: "";
+.cabi-note-choices .note-swatch {
   width: 15px;
   height: 15px;
   background: currentColor;
