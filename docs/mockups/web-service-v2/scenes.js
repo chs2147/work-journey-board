@@ -1,5 +1,5 @@
 // 화면 ID, 검토 이름, 데스크톱 근거 화면, 보기별 검토 포인트.
-const scenes = {
+globalThis.scenes = {
   week: [
     "주간 보드",
     "02-daily",

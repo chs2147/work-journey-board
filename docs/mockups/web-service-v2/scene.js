@@ -1,3 +1,4 @@
+/* global document, matchMedia, devicePixelRatio, location, requestAnimationFrame, window, getSelection, addEventListener, scenes */
 // All records below belong to the fictional review workspace.
 const tasks = ["서비스 개편", "파트너 운영", "고객 피드백", "정기 보고"];
 const colors = ["#2a78d6", "#1baf7a", "#eb6834", "#6250d6"];
@@ -64,7 +65,7 @@ const stripe = (idx) => `style="--c:${colors[idx]}"`;
 const bar = (s, buttons = "") => `<div class="bar"><h1>${s}</h1><span class="push"></span>${buttons}</div>`;
 function chrome(body) {
   const foot =
-    '<span>웹 이용 가이드　 이용약관　 개인정보 처리방침</span><span class="push">Powered by</span><img src="../../../src/shared/brand/sanbonjini/m1-en-color.svg" alt="sanbonjini">';
+    '<span>웹 이용 가이드&emsp; 이용약관&emsp; 개인정보 처리방침</span><span class="push">Powered by</span><img src="../../../src/shared/brand/sanbonjini/m1-en-color.svg" alt="sanbonjini">';
   const active =
     {
       galaxy: "universe",
@@ -85,7 +86,7 @@ function chrome(body) {
   return `<header class="head"><span class="brand"><img src="../../../src/shared/brand/icon.svg" alt=""><img src="../../../src/shared/brand/wordmark.svg" alt="Work Journey Board"></span><span class="key space"><i>▣</i> 서비스 운영팀 ▾</span><span class="push sync">✓ 동기화됨</span><span class="optional">워크스페이스 설정</span></header><div class="workspace"><nav aria-label="핵심 기능" class="rail">${["week", "kanban", "insights", "universe", "important", "cabinet"].map((x) => icon(x, x === active)).join("")}</nav><main>${body}<footer class="mobilefoot">${foot}</footer></main></div><footer>${foot}</footer>`;
 }
 function boardTools() {
-  return `<div class="bar"><div class="segment">${go("day", "데일리", id === "day" ? "on" : "")}${go("week", "주간", id !== "day" ? "on" : "")}</div><span class="weekperiod"><span aria-hidden="true">◂　</span>2026-W50 · 12/7–13<span aria-hidden="true">　▸</span></span>${go("day", "오늘", "noPhone")}<span class="push"></span>${icon("search")}${icon("summary")}${icon("export")}<span class="key optional">태그 · 전체</span><span class="key optional">＋ 업무 추가</span></div>`;
+  return `<div class="bar"><div class="segment">${go("day", "데일리", id === "day" ? "on" : "")}${go("week", "주간", id !== "day" ? "on" : "")}</div><span class="weekperiod"><span aria-hidden="true">◂&emsp;</span>2026-W50 · 12/7–13<span aria-hidden="true">&emsp;▸</span></span>${go("day", "오늘", "noPhone")}<span class="push"></span>${icon("search")}${icon("summary")}${icon("export")}<span class="key optional">태그 · 전체</span><span class="key optional">＋ 업무 추가</span></div>`;
 }
 function record(text, index = 0) {
   return go(
@@ -95,7 +96,7 @@ function record(text, index = 0) {
   );
 }
 function cards() {
-  return `<div class="cards">${tasks.map((t, i) => (emptyHidden && !records[i][day].length ? "" : `<div class="taskcard" ${stripe(i)}><h3>${t} ${chip(["제품", "협력", "운영", "보고"][i])}</h3>${records[i][day].map(record).join("") || go("entry", "＋ 항목 입력", "record muted")}${i === 0 ? deadline() : ""}${i < 2 ? `<div class="previous">지난 기록　${records[i][0][0]}</div>` : ""}</div>`)).join("")}</div>`;
+  return `<div class="cards">${tasks.map((t, i) => (emptyHidden && !records[i][day].length ? "" : `<div class="taskcard" ${stripe(i)}><h3>${t} ${chip(["제품", "협력", "운영", "보고"][i])}</h3>${records[i][day].map(record).join("") || go("entry", "＋ 항목 입력", "record muted")}${i === 0 ? deadline() : ""}${i < 2 ? `<div class="previous">지난 기록&emsp;${records[i][0][0]}</div>` : ""}</div>`)).join("")}</div>`;
 }
 function weekday() {
   return `<div class="datepick">${days.map((d, i) => action("day" + i, `${d} ${7 + i}`, day === i ? "on" : "")).join("")}</div>`;
@@ -110,7 +111,7 @@ function daily() {
   return `${boardTools()}<div class="daylayout"><aside class="daymemo">${bar("주간 메모", go("memo", "크게 보기 ↗", "quiet"))}${memoCards()}</aside><section class="grow">${action("memoBand", (memoOpen ? "▾" : "▸") + " 주간 메모", "touchmemo")}${memoOpen ? '<div class="foldonly">' + memoCards() + "</div>" : ""}<div class="toolbar"><h2>12월 ${7 + day}일 ${days[day]}요일</h2>${chip("근무")}<span class="push"></span>${action("hide", "기록 있는 업무만", emptyHidden ? "on" : "")}</div>${cards()}</section></div>`;
 }
 function important() {
-  return `<div class="boardpanes"><aside class="panel"><h2>★ 중요 업무</h2><h3>마감일이 있는 업무</h3>${deadline()}　12/8${go("entry", "● 로그인 흐름 점검", "line")}<br>${deadline("D-2")}　12/10${go("entry", "● 계약 검토", "line")}<h3>오늘 · 12/8</h3>${go("entry", "10:00　주간 파트너 미팅", "line")}<h3>이 주 완료</h3>${go("entry", "✓ 보고 범위 합의", "line")}</aside><div class="base">${week()}</div></div>`;
+  return `<div class="boardpanes"><aside class="panel"><h2>★ 중요 업무</h2><h3>마감일이 있는 업무</h3>${deadline()}&emsp;12/8${go("entry", "● 로그인 흐름 점검", "line")}<br>${deadline("D-2")}&emsp;12/10${go("entry", "● 계약 검토", "line")}<h3>오늘 · 12/8</h3>${go("entry", "10:00&emsp;주간 파트너 미팅", "line")}<h3>이 주 완료</h3>${go("entry", "✓ 보고 범위 합의", "line")}</aside><div class="base">${week()}</div></div>`;
 }
 const laneCards = [
   [
@@ -122,7 +123,7 @@ const laneCards = [
   [[3, "보고 범위 합의", ""]],
 ];
 function kanban() {
-  return `${bar("칸반 보드", `${go("card", "＋ 카드 추가")}`)}<div class="toolbar">${chip("업무 · 전체")}${chip("기간 · 이번 주")}<span class="push"></span>${icon("search")} ${chip("태그 · 전체")}</div><div class="mobileonly"><div class="lanepick">${sections.map((s, i) => action("lane" + i, s, section === i ? "on" : "")).join("")}</div></div><div class="kanban">${sections.map((s, i) => `<section class="lane ${i === section ? "chosen" : ""}"><h3>${["▤", "◉", "▧", "☑"][i]}　${s}　<small>${laneCards[i].length}</small></h3>${i === 1 || i === 2 ? chip("기간 고정 · 전체") : chip("이번 주")}${laneCards[i].map(([t, title, d]) => `<button class="kcard" ${stripe(t)} data-go="entry"><small>${tasks[t]}</small>${title}<small>12/${i === 3 ? "7" : "8"} ${d ? deadline(d) : "　"}</small></button>`).join("")}${go("card", "＋ 카드 추가", "quiet")}</section>`).join("")}</div>`;
+  return `${bar("칸반 보드", `${go("card", "＋ 카드 추가")}`)}<div class="toolbar">${chip("업무 · 전체")}${chip("기간 · 이번 주")}<span class="push"></span>${icon("search")} ${chip("태그 · 전체")}</div><div class="mobileonly"><div class="lanepick">${sections.map((s, i) => action("lane" + i, s, section === i ? "on" : "")).join("")}</div></div><div class="kanban">${sections.map((s, i) => `<section class="lane ${i === section ? "chosen" : ""}"><h3>${["▤", "◉", "▧", "☑"][i]}&emsp;${s}&emsp;<small>${laneCards[i].length}</small></h3>${i === 1 || i === 2 ? chip("기간 고정 · 전체") : chip("이번 주")}${laneCards[i].map(([t, title, d]) => `<button class="kcard" ${stripe(t)} data-go="entry"><small>${tasks[t]}</small>${title}<small>12/${i === 3 ? "7" : "8"} ${d ? deadline(d) : "&emsp;"}</small></button>`).join("")}${go("card", "＋ 카드 추가", "quiet")}</section>`).join("")}</div>`;
 }
 function picker() {
   return `<aside class="side"><h2>업무</h2><div class="desktoplist">${tasks.map((t, i) => action("cat" + i, t, `line ${category === i ? "picked" : ""}`)).join("")}</div><select class="mobileonly" aria-label="업무 선택" data-choice="cat">${tasks.map((t, i) => `<option value="${i}" ${i === category ? "selected" : ""}>${t}</option>`).join("")}</select></aside>`;
@@ -140,7 +141,7 @@ function insights() {
         : [],
     )
     .join("");
-  return `${bar("인사이트", insightTabs())}<div class="dual">${picker()}<div class="grow pad stack"><div class="sheet"><small>경과 지도</small><h2>${tasks[category]}</h2><div class="journey">${["11월 2주", "11월 3주", "11월 4주", "12월 1주", "12월 2주"].map((t) => `<span><i></i>${t}</span>`).join("")}</div></div><section class="panelwide sheet"><div class="sectionhead"><h2>업무 타임라인</h2>${chip("기간 · 최근 12주")}</div><div class="timeline"><h3>2026년 12월</h3><h3>12/7 – 12/13　${chip("이번 주")}</h3>${events}<h3>11/30 – 12/6</h3><div class="event"><span>금 12/4</span><span>검토 범위와 담당자 합의</span></div></div></section></div></div>`;
+  return `${bar("인사이트", insightTabs())}<div class="dual">${picker()}<div class="grow pad stack"><div class="sheet"><small>경과 지도</small><h2>${tasks[category]}</h2><div class="journey">${["11월 2주", "11월 3주", "11월 4주", "12월 1주", "12월 2주"].map((t) => `<span><i></i>${t}</span>`).join("")}</div></div><section class="panelwide sheet"><div class="sectionhead"><h2>업무 타임라인</h2>${chip("기간 · 최근 12주")}</div><div class="timeline"><h3>2026년 12월</h3><h3>12/7 – 12/13&emsp;${chip("이번 주")}</h3>${events}<h3>11/30 – 12/6</h3><div class="event"><span>금 12/4</span><span>검토 범위와 담당자 합의</span></div></div></section></div></div>`;
 }
 function activity() {
   const count = range === "연간" ? 52 : 84;
@@ -159,12 +160,12 @@ function activity() {
           return `<button class="l${n}" aria-label="${t} ${period(j)} ${n}건" data-count="${t} · ${period(j)} · ${n}건"></button>`;
         }).join("")}`,
     )
-    .join("")}</div><small>${activityValue || "기록 밀도　낮음 ▫ ▪ 높음"}</small></section></div>`;
+    .join("")}</div><small>${activityValue || "기록 밀도&emsp;낮음 ▫ ▪ 높음"}</small></section></div>`;
 }
 function cabContent() {
   const r = (iconText, title, sub, to) =>
-    `<div class="sectionhead"><div><h3>${iconText}　${title}</h3><small>${sub}</small></div>${to ? go(to, "열기 ↗", "quiet") : chip("조회 전용")}</div>`;
-  return `${bar("Cabi.NET", go("week", "× 닫기", "quiet"))}<div class="dual">${picker()}<div class="pad grow stack"><div class="sheet"><div class="sectionhead"><h2>${tasks[category]}</h2><div class="wrap"><span class="key">＋ 새 노트</span><span class="key">＋ 링크</span></div></div><label class="row">자료 종류 <select id="resourceFilter"><option>전체</option><option>업무노트</option><option>업무 메모보드</option><option>폴더</option><option>링크</option></select></label></div><div class="listbox" id="resources">${category === 0 ? `${r("▤", "초대 정책 검토 노트", "업무노트 · 12/8 수정", "note")}${r("▦", "서비스 개편 메모보드", "업무 메모보드", "boardnote")}${r("▱", "운영 자료", "폴더 · 이 기기의 데스크톱 앱에서 열기", "")}<div class="sectionhead"><div><h3>↗　운영 가이드</h3><small>온라인 링크 · guide.example.com</small></div>${chip("외부 링크")}</div>` : `<p class="emptybox">이 업무에 연결된 자료가 없습니다.</p>`}</div></div></div>`;
+    `<div class="sectionhead"><div><h3>${iconText}&emsp;${title}</h3><small>${sub}</small></div>${to ? go(to, "열기 ↗", "quiet") : chip("조회 전용")}</div>`;
+  return `${bar("Cabi.NET", go("week", "× 닫기", "quiet"))}<div class="dual">${picker()}<div class="pad grow stack"><div class="sheet"><div class="sectionhead"><h2>${tasks[category]}</h2><div class="wrap"><span class="key">＋ 새 노트</span><span class="key">＋ 링크</span></div></div><label class="row">자료 종류 <select id="resourceFilter"><option>전체</option><option>업무노트</option><option>업무 메모보드</option><option>폴더</option><option>링크</option></select></label></div><div class="listbox" id="resources">${category === 0 ? `${r("▤", "초대 정책 검토 노트", "업무노트 · 12/8 수정", "note")}${r("▦", "서비스 개편 메모보드", "업무 메모보드", "boardnote")}${r("▱", "운영 자료", "폴더 · 이 기기의 데스크톱 앱에서 열기", "")}<div class="sectionhead"><div><h3>↗&emsp;운영 가이드</h3><small>온라인 링크 · guide.example.com</small></div>${chip("외부 링크")}</div>` : `<p class="emptybox">이 업무에 연결된 자료가 없습니다.</p>`}</div></div></div>`;
 }
 const nodes = [
   "로그인 흐름 점검",
@@ -185,15 +186,15 @@ function cab() {
 function universe() {
   const space = id === "galaxy";
   const graph = space || (graphMode ?? !phone());
-  return `${bar("Universe", `<div class="segment">${action("map", "지도", graph ? "on" : "")}${action("list", "목록", !graph ? "on" : "")}</div>`)}<div class="toolbar">${chip("은하")}${chip("초점")}${go("universe", "2D", space ? "" : "on")}${go("galaxy", "3D", space ? "on" : "")}<span class="push"></span>${chip("업무 · 서비스 개편")}</div><div class="dual"><div class="grow">${graph ? `<div class="mapwrap"><canvas aria-label="로그인 흐름 점검과 연결된 업무·기록·자료"></canvas><div class="maplegend">● 업무　● 본 항목　● 자료</div></div>` : `<div class="sheet"><h2>연결 목록</h2>${nodes.map((n, i) => action("node" + i, n, `line ${activeNode === i ? "picked" : ""}`)).join("")}</div>`}<div class="toolbar">기간　2026　›　12월　›　이번 주</div></div><aside class="panel rightpanel"><small>선택한 별</small><h2>${nodes[activeNode]}</h2><h3>왜 이어졌나</h3><p>${["같은 업무의 동명 본 항목을 묶었습니다.", "기록이 속한 업무입니다.", "검토 시 참고한 자료입니다.", "본 항목에 속한 세부 항목입니다.", "이 기록의 후속 업무입니다."][activeNode]}</p><h3>원본</h3>${go(activeNode === 2 ? "note" : activeNode === 1 ? "insights" : "entry", "12/8　원본 열기 ↗", "line")}${activeNode === 0 ? go("entry", "12/1　기록 보기 ↗", "line") : ""}${go("knowledge", "관련 지식 카드 ↗", "line")}</aside></div>`;
+  return `${bar("Universe", `<div class="segment">${action("map", "지도", graph ? "on" : "")}${action("list", "목록", !graph ? "on" : "")}</div>`)}<div class="toolbar">${chip("은하")}${chip("초점")}${go("universe", "2D", space ? "" : "on")}${go("galaxy", "3D", space ? "on" : "")}<span class="push"></span>${chip("업무 · 서비스 개편")}</div><div class="dual"><div class="grow">${graph ? `<div class="mapwrap"><canvas aria-label="로그인 흐름 점검과 연결된 업무·기록·자료"></canvas><div class="maplegend">● 업무&emsp;● 본 항목&emsp;● 자료</div></div>` : `<div class="sheet"><h2>연결 목록</h2>${nodes.map((n, i) => action("node" + i, n, `line ${activeNode === i ? "picked" : ""}`)).join("")}</div>`}<div class="toolbar">기간&emsp;2026&emsp;›&emsp;12월&emsp;›&emsp;이번 주</div></div><aside class="panel rightpanel"><small>선택한 별</small><h2>${nodes[activeNode]}</h2><h3>왜 이어졌나</h3><p>${["같은 업무의 동명 본 항목을 묶었습니다.", "기록이 속한 업무입니다.", "검토 시 참고한 자료입니다.", "본 항목에 속한 세부 항목입니다.", "이 기록의 후속 업무입니다."][activeNode]}</p><h3>원본</h3>${go(activeNode === 2 ? "note" : activeNode === 1 ? "insights" : "entry", "12/8&emsp;원본 열기 ↗", "line")}${activeNode === 0 ? go("entry", "12/1&emsp;기록 보기 ↗", "line") : ""}${go("knowledge", "관련 지식 카드 ↗", "line")}</aside></div>`;
 }
 function knowledge() {
-  return `${bar("지식 카드", go("universe", "← Universe"))}<div class="docwrap"><article class="document"><small>업무 길잡이 · 서비스 개편</small><h1>초대가 만료된 경우</h1><p>계정 등록 전에 링크가 만료되면 담당자에게 새 초대를 요청한다.</p><hr><h2>출처 2개</h2><details open><summary>로그인 흐름 점검　·　12/8</summary><blockquote>당시 발췌　“안내 문구를 확인한다.”</blockquote><p>현재 원문　“초대 만료 문구 확인”</p>${go("entry", "기록 원본 열기 ↗")}</details><details><summary>초대 정책 검토 노트</summary>${go("note", "업무노트 열기 ↗")}</details></article></div>`;
+  return `${bar("지식 카드", go("universe", "← Universe"))}<div class="docwrap"><article class="document"><small>업무 길잡이 · 서비스 개편</small><h1>초대가 만료된 경우</h1><p>계정 등록 전에 링크가 만료되면 담당자에게 새 초대를 요청한다.</p><hr><h2>출처 2개</h2><details open><summary>로그인 흐름 점검&emsp;·&emsp;12/8</summary><blockquote>당시 발췌&emsp;“안내 문구를 확인한다.”</blockquote><p>현재 원문&emsp;“초대 만료 문구 확인”</p>${go("entry", "기록 원본 열기 ↗")}</details><details><summary>초대 정책 검토 노트</summary>${go("note", "업무노트 열기 ↗")}</details></article></div>`;
 }
 function note() {
   editing = id === "noteedit";
-  const body = `<article class="document ${editing ? "noteedit" : ""}" ${editing ? 'contenteditable="true" aria-label="업무노트 편집"' : ""}>${noteDraft || `<small>서비스 개편　/　업무노트</small><h1>초대 정책 검토 노트</h1><p>초대 링크의 <strong>만료 안내</strong>와 <em>재발급 절차</em>를 확인했다.</p><hr><h2>결정 사항</h2><blockquote>사용자가 다음에 해야 할 행동을 한 문장으로 안내한다.</blockquote><table><thead><tr><th>상태</th><th>담당</th><th>조치</th></tr></thead><tbody><tr><td>만료</td><td>운영팀</td><td>재발급 안내</td></tr><tr><td>등록 완료</td><td>지원팀</td><td>공간 확인</td></tr></tbody></table><p>다음 확인일　2026. 12. 10.</p>`}</article>`;
-  const tools = '<div class="format"><span>＋</span>　Aa　 <b>B</b>　 <i>I</i>　 ≡　 ▦　 ↶</div>';
+  const body = `<article class="document ${editing ? "noteedit" : ""}" ${editing ? 'contenteditable="true" aria-label="업무노트 편집"' : ""}>${noteDraft || `<small>서비스 개편&emsp;/&emsp;업무노트</small><h1>초대 정책 검토 노트</h1><p>초대 링크의 <strong>만료 안내</strong>와 <em>재발급 절차</em>를 확인했다.</p><hr><h2>결정 사항</h2><blockquote>사용자가 다음에 해야 할 행동을 한 문장으로 안내한다.</blockquote><table><thead><tr><th>상태</th><th>담당</th><th>조치</th></tr></thead><tbody><tr><td>만료</td><td>운영팀</td><td>재발급 안내</td></tr><tr><td>등록 완료</td><td>지원팀</td><td>공간 확인</td></tr></tbody></table><p>다음 확인일&emsp;2026. 12. 10.</p>`}</article>`;
+  const tools = '<div class="format"><span>＋</span>&emsp;Aa&emsp; <b>B</b>&emsp; <i>I</i>&emsp; ≡&emsp; ▦&emsp; ↶</div>';
   return `${bar("업무노트", `${go("cabinet", "← 자료")}${go(editing ? "note" : "noteedit", editing ? "편집 마치기" : "✎ 편집")}`)}${editing ? '<div class="noPhone">' + tools + "</div>" : ""}<div class="docwrap">${body}</div>${editing ? '<div class="mobileonly mobiletools">' + tools + "</div>" : ""}`;
 }
 function memo(board = false) {
@@ -205,12 +206,12 @@ function panes(content) {
 }
 function search() {
   return panes(
-    `<h2>통합 검색</h2><label>검색어 <input value="초대" id="query" type="search"></label><h3>검색 결과</h3><div id="results">${go("entry", "기록　초대 만료 문구 확인", "line")}${go("note", "업무노트　초대 정책 검토 노트", "line")}${go("knowledge", "지식 카드　초대가 만료된 경우", "line")}</div><p id="nothing" hidden>일치하는 결과가 없습니다.</p>`,
+    `<h2>통합 검색</h2><label>검색어 <input value="초대" id="query" type="search"></label><h3>검색 결과</h3><div id="results">${go("entry", "기록&emsp;초대 만료 문구 확인", "line")}${go("note", "업무노트&emsp;초대 정책 검토 노트", "line")}${go("knowledge", "지식 카드&emsp;초대가 만료된 경우", "line")}</div><p id="nothing" hidden>일치하는 결과가 없습니다.</p>`,
   );
 }
 function summary() {
   return panes(
-    `<h2>주간 요약</h2><small>2026. 12/7 – 12/13</small><div class="segment">${action("auto", "자동 집계", !summaryEdit ? "on" : "")}${action("manual", "수정본", summaryEdit ? "on" : "")}</div><h3>${summaryEdit ? "수정본" : "서비스 개편"}</h3>${summaryEdit ? '<textarea aria-label="요약 수정본">초대 정책을 점검하고 후속 검토 일정을 정했다.</textarea>' : '<p>월　요구사항 검토</p><p>화　★ 로그인 흐름 점검</p><p class="subitem">◦ 초대 만료 문구 확인</p><h3>파트너 운영</h3><p>화　주간 파트너 미팅</p>'}<hr>${go("export", "내보내기 ↗")}`,
+    `<h2>주간 요약</h2><small>2026. 12/7 – 12/13</small><div class="segment">${action("auto", "자동 집계", !summaryEdit ? "on" : "")}${action("manual", "수정본", summaryEdit ? "on" : "")}</div><h3>${summaryEdit ? "수정본" : "서비스 개편"}</h3>${summaryEdit ? '<textarea aria-label="요약 수정본">초대 정책을 점검하고 후속 검토 일정을 정했다.</textarea>' : '<p>월&emsp;요구사항 검토</p><p>화&emsp;★ 로그인 흐름 점검</p><p class="subitem">◦ 초대 만료 문구 확인</p><h3>파트너 운영</h3><p>화&emsp;주간 파트너 미팅</p>'}<hr>${go("export", "내보내기 ↗")}`,
   );
 }
 function modal(title, fields, from) {
@@ -219,12 +220,12 @@ function modal(title, fields, from) {
 function entry() {
   const { task, date, text } = selectedRecord;
   const children = records[task][date].slice(1);
-  const edit = `<div class="taskcard" ${stripe(task)}><small>${tasks[task]}　·　12/${date + 7} ${days[date]}</small><h3>본 항목과 세부 항목</h3><div contenteditable="true" aria-label="기록 편집" class="sheet">${text === "로그인 흐름 점검" ? "★ " : "• "}${escapeText(text)}${children
+  const edit = `<div class="taskcard" ${stripe(task)}><small>${tasks[task]}&emsp;·&emsp;12/${date + 7} ${days[date]}</small><h3>본 항목과 세부 항목</h3><div contenteditable="true" aria-label="기록 편집" class="sheet">${text === "로그인 흐름 점검" ? "★ " : "• "}${escapeText(text)}${children
     .filter((sub) => sub !== text)
-    .map((sub) => "<br>　◦ " + sub)
+    .map((sub) => "<br>&emsp;◦ " + sub)
     .join(
       "",
-    )}</div><div class="wrap"><span class="key">↳ 들여쓰기</span><span class="key">＋ 항목</span></div></div><div class="wrap">${text === "로그인 흐름 점검" ? chip("★ 중요") + deadline() + "　10:00" : chip(tasks[task])}</div>`;
+    )}</div><div class="wrap"><span class="key">↳ 들여쓰기</span><span class="key">＋ 항목</span></div></div><div class="wrap">${text === "로그인 흐름 점검" ? chip("★ 중요") + deadline() + "&emsp;10:00" : chip(tasks[task])}</div>`;
   return phone()
     ? modal("기록 편집", edit, originView)
     : `${boardTools()}<div class="pad stack"><div class="sectionhead"><h2>12/${date + 7} ${days[date]} · 선택한 칸</h2>${go(originView, "← 돌아가기")}</div>${edit}<div>${go("universe", "Universe에서 연결 보기 ↗")}</div></div>`;
@@ -371,7 +372,7 @@ function render() {
       data
         .slice(1)
         .filter((x) => x !== selectedRecord.text)
-        .map((x) => "<br>　◦ " + escapeText(x))
+        .map((x) => "<br>&emsp;◦ " + escapeText(x))
         .join("") +
       '</div><div class="celltools">' +
       chip("편집 중") +

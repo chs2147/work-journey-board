@@ -48,6 +48,10 @@ if (["preview", "production"].includes(environment)) {
     const loginHtml = await login.text();
     assert.match(loginHtml, /인증번호 받기/);
     if (production) assert.match(loginHtml, /class="channel">Open Beta</);
+    const workbench = await request("/assets/workbench.css");
+    assert.equal(workbench.status, 200, "The workspace stylesheet must be available to browsers");
+    assert.match(workbench.headers.get("content-type") ?? "", /^text\/css/);
+    assert.match(await workbench.text(), /\.workbench\s*\{/);
     const health = await (await request("/healthz")).json();
     assert.equal(health.channel, production ? "open-beta" : "development");
     const wrongOrigin = await request("/api/auth/code", {
