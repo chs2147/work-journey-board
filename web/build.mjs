@@ -1,4 +1,4 @@
-/* global URL, process */
+/* global URL, process, fetch, AbortSignal */
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,8 +155,33 @@ await Promise.all(
 );
 copy(".vercel/generated/cabi-document.css", "web/.vercel/generated/cabi-document.css");
 const release = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+// 공개 웹 배포마다 main에서 게시한 공식 설치 파일 세트를 확인한다.
+let desktopVersion = null;
+if (process.env.VERCEL_ENV === "production") {
+  const repository = "https://api.github.com/repos/chs2147/work-journey-board";
+  const response = await fetch(repository + "/releases/latest", { signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error(`공식 데스크톱 릴리스를 확인하지 못했습니다 (${response.status}).`);
+  const latest = await response.json();
+  const version = /^v(\d+\.\d+\.\d+)$/.exec(latest.tag_name)?.[1];
+  const published = new Set(
+    latest.assets?.filter((asset) => asset.state === "uploaded" && asset.size > 0).map((asset) => asset.name),
+  );
+  if (
+    !version ||
+    latest.draft ||
+    latest.prerelease ||
+    ![`WorkJourneyBoard_${version}_setup.exe`, `WorkJourneyBoard_${version}_mac.dmg`, "SHA256SUMS.txt"].every(
+      (name) => published.has(name),
+    )
+  )
+    throw new Error("공식 데스크톱 릴리스에 Windows·macOS 설치 파일 또는 SHA256SUMS.txt가 없습니다.");
+  desktopVersion = version;
+}
 const releasePath = ".vercel/generated/release.json";
-writeFileSync(new URL(releasePath, import.meta.url), JSON.stringify({ version: release.version }));
+writeFileSync(
+  new URL(releasePath, import.meta.url),
+  JSON.stringify({ version: release.version, desktopVersion }),
+);
 copy(releasePath, "web/" + releasePath);
 for (const path of [
   "exceljs/LICENSE",

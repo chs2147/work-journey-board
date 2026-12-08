@@ -6,6 +6,7 @@ function serviceFooter() {
   return `<footer class="site-footer">
     <nav aria-label="서비스 정보">
       <a href="/help">웹 이용 가이드</a>
+      <a href="/download">데스크톱 앱 다운로드</a>
       <a href="/terms">이용약관</a>
       <a href="/privacy">개인정보 처리방침</a>
     </nav>
@@ -60,6 +61,7 @@ function renderLayout(
     </a>
     <nav aria-label="안내">
       <a href="${teaser}">소개 사이트</a>
+      <a href="/download">데스크톱 앱 다운로드</a>
     </nav>
   </header>`
   }
@@ -603,6 +605,34 @@ function categoryLifecycle() {
 export function pageFor(path, version, workspace, release) {
   const layout = (title, content, options) =>
     renderLayout(title, content, { ...options, openBeta: release.openBeta });
+  if (path === "/download") {
+    const releases = "https://github.com/chs2147/work-journey-board/releases";
+    const desktop = release.desktopVersion;
+    const files = desktop ? `${releases}/download/v${desktop}` : null;
+    return layout(
+      "데스크톱 앱 다운로드",
+      `
+      <main class="web-settings-page">
+        <section class="web-settings-section">
+          <h1>데스크톱 앱 다운로드</h1>
+          ${
+            files
+              ? `
+            <p>데스크톱 v${desktop}</p>
+            <div class="actions">
+              <a class="journal-tool-link" href="${files}/WorkJourneyBoard_${desktop}_setup.exe">Windows 설치 파일 (.exe)</a>
+              <a class="journal-tool-link" href="${files}/WorkJourneyBoard_${desktop}_mac.dmg">macOS 설치 파일 (.dmg)</a>
+            </div>
+            <p><a href="${files}/SHA256SUMS.txt">설치 파일 체크섬</a> · <a href="${releases}/tag/v${desktop}">릴리스 노트</a></p>
+          `
+              : `<p><a href="${releases}/latest">공식 Windows·macOS 설치 파일</a></p>`
+          }
+          <p><a href="${teaser}guide/#s01">설치 안내</a> · <a href="/login">웹 로그인</a></p>
+        </section>
+      </main>`,
+      { entry: true },
+    );
+  }
   if (workspace) {
     const [, id, view] = workspace;
     return layout(

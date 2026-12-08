@@ -15,7 +15,7 @@ import { workspaceSprite } from "./.vercel/generated/workspace-look.mjs";
 import { createSpace } from "./create-space.mjs";
 import { checkAccountParams } from "./.vercel/generated/account-validation.mjs";
 
-const { version: appVersion } = JSON.parse(
+const { version: appVersion, desktopVersion } = JSON.parse(
   readFileSync(new URL("./.vercel/generated/release.json", import.meta.url), "utf8"),
 );
 const termsVersion = "web-dev-2026-11-27";
@@ -534,7 +534,12 @@ export function createWebHandler({
           if (path === "/spaces" && !active) return redirect(res, "/login");
           if (path === "/login" && active) return redirect(res, "/spaces");
         }
-        const page = pageFor(path, termsVersion, view, { version: appVersion, revision, openBeta });
+        const page = pageFor(path, termsVersion, view, {
+          version: appVersion,
+          revision,
+          openBeta,
+          desktopVersion,
+        });
         if (page) {
           res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
           return res.end(page);

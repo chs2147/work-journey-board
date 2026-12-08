@@ -48,6 +48,15 @@ if (["preview", "production"].includes(environment)) {
     const loginHtml = await login.text();
     assert.match(loginHtml, /인증번호 받기/);
     if (production) assert.match(loginHtml, /class="channel">Open Beta</);
+    if (production) {
+      const downloads = await request("/download");
+      assert.equal(downloads.status, 200);
+      const page = await downloads.text();
+      const version = /WorkJourneyBoard_(\d+\.\d+\.\d+)_setup\.exe/.exec(page)?.[1];
+      assert.ok(version, "The public download page must offer a Windows installer");
+      assert.ok(page.includes(`WorkJourneyBoard_${version}_mac.dmg`));
+      assert.ok(page.includes(`/v${version}/SHA256SUMS.txt`));
+    }
     const workbench = await request("/assets/workbench.css");
     assert.equal(workbench.status, 200, "The workspace stylesheet must be available to browsers");
     assert.match(workbench.headers.get("content-type") ?? "", /^text\/css/);

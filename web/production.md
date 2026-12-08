@@ -21,6 +21,10 @@ Preview는 `wj_web_app`으로 `wj_web_preview`를 사용합니다. 공개 웹은
 3. Preview 배포가 준비되고 로그인 및 공간 조회를 확인하면 [기존 권한 회수](supabase/migrations/20261204054506_wj_web_session_role_isolation.sql)를 적용합니다. `wj_web_app`에 `wj_web` 접근 권한이 없고 `wj_web_live`에 `wj_web_preview` 접근 권한이 없는지 확인합니다. 두 SQL을 일괄 적용하면 전환 전 Preview 로그인이 중단될 수 있습니다.
 4. 같은 커밋의 CI가 통과하면 공개 브랜치에 적용합니다. 공개 웹은 계속 기존 테이블을 사용하므로 이전 공개 배포로 되돌릴 수 있습니다. 권한 회수 이후 Preview의 롤백 대상은 새 스키마를 사용하는 배포에서 선택합니다.
 
+## 데스크톱 설치 파일
+
+Vercel Production 빌드는 GitHub Releases에서 `main`의 최신 공개 데스크톱 릴리스를 확인합니다. Windows 설치 파일, macOS 설치 파일, SHA-256 체크섬이 모두 게시되어야 빌드가 완료됩니다. 해당 릴리스의 버전을 빌드에 기록하고 공개 `/download` 페이지에서 같은 버전의 파일을 직접 내려받도록 연결합니다. 설치 파일의 저장 위치는 GitHub Releases입니다. 공개 웹과 데스크톱 Open Beta의 버전이 다를 때는 다운로드 페이지에 실제 데스크톱 설치 파일 버전을 표시합니다. 로컬과 Preview에서는 GitHub의 최신 공식 릴리스 페이지로 연결합니다.
+
 ## 자동 승격(2026-12-01)
 
 `web-service-v1-production`에 푸시하면 GitHub Actions [Web production promote](../.github/workflows/web-promote.yml)가 [scripts/web-promote.mjs](../scripts/web-promote.mjs)로 다음을 차례로 확인하고, 모두 통과할 때만 승격합니다. 하나라도 실패하면 승격하지 않고 실패로 끝나며, 그때는 Vercel에서 직접 확인·승격합니다.
