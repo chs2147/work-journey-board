@@ -5012,9 +5012,14 @@ test(
     const footer = page.locator("footer");
     assert.deepEqual(await footer.getByRole("navigation").getByRole("link").allTextContents(), [
       "웹 이용 가이드",
+      "데스크톱 앱 다운로드",
       "이용약관",
       "개인정보 처리방침",
     ]);
+    assert.equal(
+      await footer.getByRole("link", { name: "데스크톱 앱 다운로드" }).getAttribute("href"),
+      "/download",
+    );
     assert.equal(
       await footer.locator(".site-maker-dark").evaluate((img) => img.getBoundingClientRect().height),
       40,
