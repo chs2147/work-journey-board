@@ -77,24 +77,22 @@ const sectionWorkColors = { violet: "c7", amber: "c4", teal: "c3", rose: "c5" };
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || ["important", "search", "cabinet", "universe"].includes(view);
 const selectionParam = { cabinet: "material", universe: "node" }[view] ?? "record";
-const projection =
-  view === "insights"
-    ? "export"
-    : hasCalendar
-      ? "board"
-      : [
-            "notes",
-            "cabinet",
-            "export",
-            "summary",
-            "settings",
-            "kanban",
-            "search",
-            "knowledge",
-            "universe",
-          ].includes(view)
-        ? view
-        : null;
+const projection = hasCalendar
+  ? "board"
+  : [
+        "notes",
+        "cabinet",
+        "export",
+        "summary",
+        "settings",
+        "kanban",
+        "search",
+        "knowledge",
+        "universe",
+        "insights",
+      ].includes(view)
+    ? view
+    : null;
 const mountWeeklySummary =
   view === "summary" ? (await import("/assets/weekly-summary.js")).mountWeeklySummary : null;
 const base = "/api/spaces/" + id;

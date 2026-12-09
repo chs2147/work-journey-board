@@ -20,6 +20,7 @@ import {
   clampLinkWidth,
   clampWidth,
   isSummaryWeek,
+  linkedMemoBoxes,
   makeLinkBox,
   LINK_TEXT_MAX,
   CAPTION_MAX,
@@ -122,7 +123,7 @@ const knowledgeFields = [
 const isProjection = (view) =>
   isReport(view) ||
   isLibraryView(view) ||
-  ["settings", "kanban", "board", "search", "knowledge", "universe"].includes(view);
+  ["settings", "kanban", "board", "search", "knowledge", "universe", "insights"].includes(view);
 const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
@@ -248,6 +249,20 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view, card = null) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
+    if (view === "insights") {
+      if (record.table === "note_entry_link") return project(record, session, id, null, null);
+      if (record.table === "week_note") {
+        return {
+          table: record.table,
+          key: record.key,
+          value: record.value && {
+            week_id: record.value.week_id,
+            boxes: linkedMemoBoxes(record.value.doc),
+          },
+        };
+      }
+      return project(record, session, id, rev, "export");
+    }
     if (view === "cabinet" && record.table === "app_meta") {
       if (record.key !== settingsKey || !upstream.cabinetManagementEnabled) return null;
       const settings = record.value === null ? {} : settingsOf(record.value);

@@ -1,5 +1,6 @@
 /* global URL */
 import { noteToText, parseNoteDoc } from "../src/domain/note";
+import { linkedMemoText } from "../src/domain/insights";
 import { weeksInIsoYear } from "../src/domain/week";
 export {
   BOX_DEFAULT_W,
@@ -25,6 +26,15 @@ export function weekMemoText(doc) {
     box.url = url.href;
   }
   return noteToText(note);
+}
+
+export function linkedMemoBoxes(doc) {
+  return parseNoteDoc(doc).boxes.map((box) => ({
+    id: box.id,
+    x: box.x,
+    y: box.y,
+    text: linkedMemoText(box),
+  }));
 }
 
 export function isSummaryWeek(value) {

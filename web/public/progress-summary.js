@@ -53,6 +53,7 @@ export function mountProgressSummary(content, { download, date, today, space }) 
   const address = new URL(location.href);
   const selectedWorks = new Set(address.searchParams.getAll("work"));
   const collapsedMonths = new Map();
+  const expandedMemos = new Set();
   const mapOptions = el("div");
   mapOptions.className = "insight-map-options";
   const mapUnit = control(mapOptions, "경과 지도 단위", "select");
@@ -295,6 +296,19 @@ export function mountProgressSummary(content, { download, date, today, space }) 
             }
             value.append(original);
             if (item.doneAt) value.append(el("small", "　완료 " + item.doneAt.slice(0, 10)));
+            if (item.memos.length) {
+              const memo = el("details");
+              memo.className = "insight-linked-memos";
+              memo.open = expandedMemos.has(item.id);
+              memo.append(el("summary", `연결된 메모 ${item.memos.length}개`));
+              for (const text of item.memos) memo.append(el("p", text));
+              memo.addEventListener("toggle", () => {
+                if (!memo.isConnected) return;
+                if (memo.open) expandedMemos.add(item.id);
+                else expandedMemos.delete(item.id);
+              });
+              value.append(memo);
+            }
             if (item.depth) value.className = "progress-child";
             list.append(value);
           }

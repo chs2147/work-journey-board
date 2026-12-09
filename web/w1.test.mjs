@@ -1736,6 +1736,17 @@ test("library views project authorized text and links without folder paths or do
     box_id: "text-box",
     entry_id: "entry-a",
   });
+  const insights = await (
+    await request(
+      `/api/spaces/${spaceId}/records?manifest=${manifest}&table=entry_item&key=${itemKey}&view=insights`,
+      {
+        cookies: owner,
+      },
+    )
+  ).json();
+  const insightMemo = insights.records.find(({ key }) => key === noteKey).value;
+  assert.equal(insightMemo.boxes.find(({ id }) => id === "text-box").text, "주간 검토 메모");
+  assert.doesNotMatch(JSON.stringify(insights), /"doc":|"content":|"token":|code-proxy|objectId/);
   assert.doesNotMatch(
     JSON.stringify(notes),
     new RegExp(`${imageObject}|${maxImageObject}|dataRef|sha256|"edit":`),
@@ -4116,6 +4127,7 @@ test(
     const cell = (key, day) => page.locator(`[data-board-category="${key}"][data-board-date="${day}"]`);
     const grip = page.locator(`[data-record-key="${parent}"]`);
     await page.setViewportSize({ width: 768, height: 900 });
+    await page.locator('#journal[data-layout]:not([data-layout="wide"])').waitFor();
     await grip.scrollIntoViewIfNeeded();
     const scroller = page.locator(".board-grid-scroll");
     const scrollBefore = await scroller.evaluate((element) => element.scrollLeft);
@@ -4133,6 +4145,7 @@ test(
     await page.mouse.up();
     assert.equal(await cell(categoryKey, fixtureDate).locator(`[data-record-key="${parent}"]`).count(), 1);
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('#journal[data-layout="wide"]').waitFor();
     const destination = cell(categoryBKey, fixtureDate);
     await grip.scrollIntoViewIfNeeded();
     await destination.scrollIntoViewIfNeeded();
@@ -5581,6 +5594,9 @@ test(
     await insightDivider.press("ArrowRight");
     assert.equal(Number(await insightDivider.getAttribute("aria-valuenow")), insightWidth + 10);
     await page.getByRole("link", { name: "브라우저 수정본", exact: true }).waitFor();
+    const linkedMemo = page.locator(".progress-results").getByText("연결된 메모 1개", { exact: true });
+    await linkedMemo.click();
+    await page.locator(".insight-linked-memos[open]").getByText("주간 검토 메모", { exact: true }).waitFor();
     await page.getByRole("button", { name: "활동", exact: true }).click();
     const activityGrid = page.getByRole("table", { name: "업무별 기록 밀도" });
     await activityGrid.waitFor();

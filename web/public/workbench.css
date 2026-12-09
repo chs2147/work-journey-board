@@ -229,6 +229,21 @@
   border-bottom: 1px solid var(--timeline-divider);
   padding: 8px 0;
 }
+
+.insight-linked-memos {
+  margin-block: 4px 8px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--line-strong);
+}
+.insight-linked-memos > summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.insight-linked-memos > p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .insight-multi > div {
   display: grid;
   max-height: 230px;

@@ -50,6 +50,22 @@ export function progressData(rows, { date, from, to, categoryId, categoryIds, ma
     .filter((row) => row.date >= from && row.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq);
   const periods = table("category_period");
+  const boxes = new Map();
+  for (const { week_id, boxes: values } of table("week_note")) {
+    if (Array.isArray(values)) boxes.set(week_id, new Map(values.map((value) => [value.id, value])));
+  }
+  const linked = new Map();
+  for (const { note_week_id, box_id, entry_id } of table("note_entry_link")) {
+    const box = boxes.get(note_week_id)?.get(box_id);
+    if (!box?.text.trim()) continue;
+    if (!linked.has(entry_id)) linked.set(entry_id, []);
+    linked.get(entry_id).push(box);
+  }
+  for (const [id, values] of linked)
+    linked.set(
+      id,
+      values.sort((a, b) => (Math.abs(a.y - b.y) <= 16 ? a.x - b.x : a.y - b.y)).map(({ text }) => text),
+    );
   const marks = Object.fromEntries(
     table("day_mark")
       .filter((row) => row.date >= from && row.date <= to)
@@ -87,6 +103,8 @@ export function progressData(rows, { date, from, to, categoryId, categoryIds, ma
         today: date,
         dayMarks: marks,
       });
+      for (const row of timeline)
+        if (row.kind === "week") for (const item of row.items) item.memos = linked.get(item.id) ?? [];
       const meta = {
         name,
         span,
