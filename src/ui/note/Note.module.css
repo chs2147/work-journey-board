@@ -744,20 +744,55 @@
 }
 
 .previewBody {
+  /* 확대·이동(improve-v29): 그림은 transform으로 놓고 칸은 넘치지 않게 */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: var(--sp-4);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
 }
 
-.previewBody > img,
+.previewPannable {
+  cursor: grab;
+}
+
+.previewDragging {
+  cursor: grabbing;
+}
+
 .previewBody > canvas {
-  flex: 0 0 auto;
   max-width: none;
   background: #fff;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.35);
+}
+
+.previewCaption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewTools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 0 0 auto;
+}
+
+/* 크게 보기 도구(improve-v30): 메모보드 도구와 같은 아이콘 단추·[− % +] 묶음 */
+.previewTools {
+  color: var(--text-1);
+}
+
+.previewLevel {
+  min-width: 52px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
 }
 
 .busy {

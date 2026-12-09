@@ -9,8 +9,10 @@ import { FolderWindowApp } from "./ui/cabinet/FolderWindowApp";
 import { CabinetWindowApp } from "./ui/cabinet/CabinetWindowApp";
 import { PreviewApp } from "./ui/preview/PreviewApp";
 import { loadAppProfile, setActiveProfile, type AppProfileInfo } from "./platform";
+import { installContextMenuPolicy } from "./ui/common/contextMenuPolicy";
 
 applyPaletteCssVars();
+installContextMenuPolicy();
 
 /** 별도 OS 창: folder = Cabinet 폴더 창, cabinet = Cabinet 창(improve-1102-spec C1) */
 const win = new URLSearchParams(location.search).get("win");

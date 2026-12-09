@@ -971,17 +971,14 @@ export async function saveImage(id: string) {
       await platform.ensureDir(dir);
     }
     const images = readingOrder(get().doc.boxes).filter((b) => b.kind === "image");
-    const ext = img.mime === "image/webp" ? "webp" : "png";
+    // 저장은 PNG·JPG로(improve-v30 — WebP는 다른 프로그램에서 못 여는 경우가 많다). JPEG로 저장된 그림만 기본 .jpg
+    const ext = img.mime === "image/jpeg" ? "jpg" : "png";
     const name = STR.note.imageFileName(get().weekId, images.findIndex((b) => b.id === id) + 1, ext);
-    const path = await platform.pickSaveFile(STR.note.saveImageTitle, platform.join(dir, name), "image");
+    const path = await platform.pickSaveFile(STR.note.saveImageTitle, platform.join(dir, name), "photo");
     if (!path) return;
-    const problem = exportPathProblem(path, j.dataDir, "image");
+    const problem = exportPathProblem(path, j.dataDir, "photo");
     if (problem) return toast(problem);
-    const bytes = await exportImageBytes(
-      img.mime,
-      img.data,
-      path.toLowerCase().endsWith(".webp") ? "webp" : "png",
-    );
+    const bytes = await exportImageBytes(img.mime, img.data, /\.jpe?g$/i.test(path) ? "jpeg" : "png");
     await platform.writeExport(path, bytes);
     await j.repo.updateSettings({ ui: { lastExportDir: dirOf(path) } });
     toast(STR.note.imageSaved(baseName(path)));

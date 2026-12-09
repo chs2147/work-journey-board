@@ -4,7 +4,7 @@
 //   ② <canvas>에 보이는 크기 × 화면 배율로만 그린다(원본 크기 캔버스를 만들지 않음)
 //   ③ 그림 데이터(base64)는 스토어에 들고 있지 않는다 — 그릴 때 한 장씩 읽고 버린다
 // 썸네일이 없는 예전 이미지는 처음 그릴 때 만들어 저장한다. CSP는 그대로(blob: 주소를 쓰지 않음).
-import { useEffect, useRef, useState, type CanvasHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type CanvasHTMLAttributes, type CSSProperties } from "react";
 import type { NoteRepository } from "./noteStore";
 import { decodeImage } from "./imageProcess";
 import { loadDisplayBitmap, peekBitmap } from "./imageCache";
@@ -104,12 +104,15 @@ export function FullImageCanvas({
   width,
   height,
   label,
+  style,
 }: {
   repo: NoteRepository | null;
   assetId: string;
   width: number;
   height: number;
   label: string;
+  /** 크게 보기 확대·이동(improve-v29) — transform */
+  style?: CSSProperties;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -136,6 +139,7 @@ export function FullImageCanvas({
       aria-label={label}
       width={width}
       height={height}
+      style={style}
       data-testid="note-image-full"
     />
   );

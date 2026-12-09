@@ -129,11 +129,13 @@ export interface FolderWindows {
 }
 
 /** 내보내기 종류 — 저장 대화상자의 파일 형식 거르개와 허용 확장자 */
-export type ExportKind = "xlsx" | "image" | "markdown" | "markdownImage" | "pdf";
+export type ExportKind = "xlsx" | "image" | "photo" | "markdown" | "markdownImage" | "pdf";
 export const EXPORT_EXTS: Record<ExportKind, readonly string[]> = {
   pdf: [".pdf"],
   xlsx: [".xlsx"],
   image: [".png", ".webp"],
+  /** 메모 그림 [이미지로 저장…](improve-v30-spec 1절) — PNG·JPG만(WebP 안 씀) */
+  photo: [".png", ".jpg", ".jpeg"],
   /** 메모 보드 마크다운(features-1102-spec F4) */
   markdown: [".md"],
   /** 마크다운 옆 `<문서 이름>_images` 폴더 안 원본 이미지 — 그 폴더 안에서만 */
@@ -685,9 +687,11 @@ export function exportPathProblem(path: string, dataDir: string, kind: ExportKin
       ? CABI.onlyPdf
       : kind === "image"
         ? STR.note.onlyImage
-        : kind === "xlsx"
-          ? STR.export.onlyXlsx
-          : STR.mdExport.onlyMd;
+        : kind === "photo"
+          ? STR.note.onlyPhoto
+          : kind === "xlsx"
+            ? STR.export.onlyXlsx
+            : STR.mdExport.onlyMd;
   if (kind === "markdownImage" && !baseName(dirOf(path)).toLowerCase().endsWith(MD_IMAGE_DIR_SUFFIX))
     return STR.mdExport.onlyMd;
   if (norm(dirOf(path)) === `${norm(dataDir)}\\backups`) return STR.export.notBackups;

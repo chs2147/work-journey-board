@@ -363,6 +363,7 @@ function Column({
         className={`${styles.colHead} ${styles.colHeadDrag}`}
         style={{ borderTopColor: color }}
         data-testid="kanban-col-head"
+        data-context-menu
         onPointerDown={freeMove}
         {...(!freeMove
           ? {
@@ -457,6 +458,7 @@ function Column({
             aria-haspopup="menu"
             aria-expanded={!!menu}
             data-testid="kanban-col-menu"
+            data-context-trigger
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               setMenu(menu ? null : { x: r.right - 210, y: r.bottom + 4 });

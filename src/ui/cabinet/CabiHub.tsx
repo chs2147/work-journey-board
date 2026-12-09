@@ -319,6 +319,7 @@ export function CabiHub({
                     noteMark?.id === n.id ? (noteMark.after ? styles.markAfter : styles.markBefore) : "",
                   ].join(" ")}
                   data-testid="cabi-note-row"
+                  data-context-menu
                   data-id={n.id}
                   onDragOver={(e) => noteOver(e, n.id)}
                   onDragLeave={(e) => {
@@ -400,6 +401,7 @@ export function CabiHub({
                       aria-label={CABI.more}
                       aria-haspopup="menu"
                       data-testid="cabi-note-more"
+                      data-context-trigger
                       onClick={(e) => {
                         const r = e.currentTarget.getBoundingClientRect();
                         setNoteMenu({ note: n, x: r.right, y: r.bottom });

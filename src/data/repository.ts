@@ -266,8 +266,8 @@ interface WeeklySummaryRow {
 
 /** 메모 문서 최대 크기(문자) — 이미지는 문서 밖(note_asset)에 둔다 */
 export const NOTE_MAX = 1_000_000;
-/** 메모 이미지 1장 최대(줄인 뒤 저장 크기). 긴 변 1600px WebP는 보통 100~250KB */
-export const NOTE_ASSET_MAX_BYTES = 5 * 1024 * 1024;
+/** 메모 이미지 1장 최대(줄인 뒤 저장 크기) — 온라인 서버 한도와 같은 10MB(hotfix 1.57.1, 예전 5MB). 보통 그림 WebP는 100~500KB */
+export const NOTE_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 
 /** 가져오기 기록 한 줄(설정 > 가져오기 기록) */
 export interface ImportBatchInfo {

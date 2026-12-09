@@ -380,6 +380,7 @@ function CabinetRow({ item, drag }: { item: CabinetItem; drag: RowDrag }) {
         drag.mark?.id === item.id ? (drag.mark.after ? styles.markAfter : styles.markBefore) : "",
       ].join(" ")}
       data-testid="cabinet-row"
+      data-context-menu
       data-kind={item.kind}
       data-id={item.id}
       draggable={!renaming}
@@ -501,6 +502,7 @@ function CabinetRow({ item, drag }: { item: CabinetItem; drag: RowDrag }) {
           aria-label={STR.cabinet.more}
           aria-haspopup="menu"
           data-testid="cabinet-row-more"
+          data-context-trigger
           onClick={(e) => {
             e.stopPropagation();
             openMenuAt(e.currentTarget);

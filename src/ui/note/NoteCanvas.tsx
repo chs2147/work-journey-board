@@ -38,6 +38,7 @@ import { useAppStore } from "../common/appStore";
 import { onSelectedBoxKey, startBoxDrag, startGroupDrag, useBoxFrame } from "./boxShared";
 import { noteExtensions } from "./editorExtensions";
 import { ImageBoxView, ImagePreview } from "./ImageBoxView";
+import { useBoxMenu } from "./useBoxMenu";
 import { Minimap } from "./Minimap";
 import { LinkBoxView } from "./LinkBoxView";
 import { LinkStrip } from "./LinkStrip";
@@ -654,7 +655,9 @@ function TextBoxView({
   const emitted = useRef<PMNode>(box.content);
   const focusRequest = useNote((s) => s.focusRequest);
   const pulse = useNote((s) => s.pulseId === box.id);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useBoxMenu(wrapRef, box.id);
+  const menuOpen = menu.open;
+  const setMenuOpen = menu.setOpen;
   const edges = useEdgeCount(box.id);
 
   const editor = useEditor(
@@ -772,6 +775,11 @@ function TextBoxView({
         if (editing) e.preventDefault();
         else selectBox(box.id);
       }}
+      onContextMenu={(e) => {
+        // 편집 중 글은 글 편집 메뉴(복사·붙여넣기) 그대로, 아니면 상자 메뉴
+        if (editing && (e.target as HTMLElement).closest("[contenteditable]")) return;
+        menu.onContextMenu(e);
+      }}
       onKeyDownCapture={onKeyDownCapture}
       onKeyDown={onKeyDown}
       onBlur={(e) => {
@@ -796,12 +804,19 @@ function TextBoxView({
         aria-expanded={menuOpen}
         tabIndex={-1}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => setMenuOpen((o) => !o)}
+        onClick={menu.toggle}
       >
         ⋯
       </button>
       {menuOpen && (
-        <div className={styles.menu} role="menu" onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          className={styles.menu}
+          role="menu"
+          data-testid="note-box-menu"
+          style={menu.style}
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <button type="button" role="menuitem" onClick={() => (setMenuOpen(false), duplicateBox(box.id))}>
             {STR.note.duplicate}
           </button>

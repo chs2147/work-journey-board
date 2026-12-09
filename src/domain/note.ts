@@ -138,8 +138,8 @@ export const IMAGE_MAX_W = 1600;
 export const IMAGE_FIRST_W = 480;
 /** 저장할 때 긴 변 최대(넘으면 줄인다) */
 export const IMAGE_MAX_SIDE = 1600;
-/** 받는 원본 파일 최대 크기 */
-export const IMAGE_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+/** 받는 원본 파일 최대 크기 — 고해상도 전체 페이지 캡처 PNG도 받게 50MB(hotfix 1.57.1, 예전 10MB). 저장은 줄인 크기 */
+export const IMAGE_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 export const CAPTION_MAX = 200;
 export const IMAGE_MIMES = ["image/webp", "image/png", "image/jpeg", "image/gif"] as const;
 export type ImageMime = (typeof IMAGE_MIMES)[number];
@@ -199,19 +199,24 @@ export function fitWithin(
 }
 
 /**
- * 온라인 공간 그림(docs/v2-design/96, 2026-11-17 사용자 지시): 그림 용량 한도 안에서 최대한 쓰도록 줄이되 **그림 속 글씨가 읽히게**.
- * 긴 변이 아니라 폭과 전체 화소로 줄인다 — 넓은 화면 캡처는 지금처럼 폭 1600, 세로로 긴 전체 페이지 캡처는 폭을 지켜 글씨가 남는다
- * (긴 변 1600이면 1200×4000이 480×1600 — 글씨가 뭉개짐). 캔버스 한계를 넘지 않게 긴 변은 8192까지.
+ * 메모·업무노트 그림 저장 크기(improve-v29-spec 1절·5절 — 로컬·온라인 공간 같은 규칙).
+ * 보통 비율(4:3 등)은 예전처럼 긴 변 1600, 가로·세로로 긴 그림(스크롤 캡처)은 **짧은 변 1200**을 지켜 글씨가 읽히게 한다.
+ * 둘 중 더 크게 남는 쪽. 상한은 전체 2400만 화소·긴 변 30000(캔버스 한계 안) — 1.57.0의 800만 화소 상한은 아주 긴 캡처의
+ * 폭을 620px대로 줄여 내려받은 그림을 읽을 수 없었다(hotfix 1.57.1). 용량은 저장 때 화질 단계로 맞춘다(imageProcess).
+ * 예) 4000×3000 → 1600×1200 · 1920×1080 그대로 · 1200×4000 그대로 · 1200×12000 그대로 · 1440×30000 → 1200×25000
  */
-export const ONLINE_IMAGE_MAX_W = 1600;
-export const ONLINE_IMAGE_MAX_PIXELS = 3_000_000;
-export const ONLINE_IMAGE_MAX_SIDE = 8192;
-export function fitForText(width: number, height: number): { width: number; height: number } {
+export const IMAGE_LONG_EDGE = 1600;
+export const IMAGE_SHORT_EDGE = 1200;
+export const IMAGE_MAX_PIXELS = 30_000_000;
+export const IMAGE_MAX_EDGE = 30_000;
+export function fitImage(width: number, height: number): { width: number; height: number } {
+  const long = Math.max(width, height),
+    short = Math.min(width, height);
   const k = Math.min(
     1,
-    ONLINE_IMAGE_MAX_W / width,
-    Math.sqrt(ONLINE_IMAGE_MAX_PIXELS / (width * height)),
-    ONLINE_IMAGE_MAX_SIDE / Math.max(width, height),
+    IMAGE_MAX_EDGE / long,
+    Math.sqrt(IMAGE_MAX_PIXELS / (width * height)),
+    Math.max(IMAGE_LONG_EDGE / long, IMAGE_SHORT_EDGE / short),
   );
   if (k >= 1) return { width, height };
   return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
