@@ -1,6 +1,6 @@
 // 이미지 상자(weekly-note-spec 4-4): 그림은 일지 파일 안(note_asset), 표시는 data: 주소.
 // 그림을 끌면 이동, 선택된 그림을 한 번 더 누르면 크게 보기, 오른쪽 아래 손잡이 = 크기(비율 유지), 아래 한 줄 설명.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { ImageBox } from "../../domain/note";
 import { STR } from "../../shared/strings";
 import { onSelectedBoxKey, startBoxDrag, useBoxFrame } from "./boxShared";
@@ -37,6 +37,37 @@ export function ImageBoxView({
   const img = useNote((s) => s.assets[box.asset]);
   const zoom = useNote((s) => s.zoom);
   const [menuOpen, setMenuOpen] = useState(false);
+  /** 우클릭으로 연 메뉴의 자리(상자 안 좌표, 배율 전) — ⋯로 열면 null(오른쪽 위) */
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  // 메뉴 밖을 누르거나 Esc면 닫기(우클릭 메뉴는 ⋯ 단추를 다시 누를 일이 없으므로)
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [menuOpen]);
+  /**
+   * 우클릭 = 앱 메뉴(hotfix 1.57.1). 판의 그림은 표시용 작은 사본(긴 변 800)이라 브라우저 기본 메뉴의 "이미지 다운로드"는
+   * 저해상도 사본을 저장했다 — 대신 같은 메뉴를 그 자리에 띄워 [이미지로 저장…](원본)을 쓰게 한다.
+   */
+  const openContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    selectBox(box.id);
+    const r = wrapRef.current?.getBoundingClientRect();
+    const k = r && wrapRef.current!.offsetWidth ? r.width / wrapRef.current!.offsetWidth : 1;
+    setMenuAt(r ? { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k } : null);
+    setMenuOpen(true);
+  };
   const pulse = useNote((s) => s.pulseId === box.id);
   const edges = useEdgeCount(box.id);
   useBoxFrame(wrapRef, box.id, selected);
@@ -71,6 +102,11 @@ export function ImageBoxView({
         if (e.target === e.currentTarget) selectBox(box.id);
       }}
       onKeyDown={(e) => onSelectedBoxKey(e, box.id, editCaption)}
+      onContextMenu={(e) => {
+        // 설명 칸은 글 편집 메뉴(복사·붙여넣기) 그대로
+        if ((e.target as HTMLElement).closest("input")) return;
+        openContextMenu(e);
+      }}
     >
       <button
         type="button"
@@ -88,12 +124,22 @@ export function ImageBoxView({
         aria-expanded={menuOpen}
         tabIndex={-1}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => setMenuOpen((o) => !o)}
+        onClick={() => {
+          setMenuAt(null);
+          setMenuOpen((o) => !o);
+        }}
       >
         ⋯
       </button>
       {menuOpen && (
-        <div className={styles.menu} role="menu" onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          className={styles.menu}
+          role="menu"
+          data-testid="note-image-menu"
+          style={menuAt ? { left: menuAt.x, top: menuAt.y, right: "auto" } : undefined}
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <button type="button" role="menuitem" onClick={run(onPreview)}>
             {STR.note.preview}
           </button>

@@ -367,10 +367,17 @@ test("아주 긴 스크롤 캡처(1440×20000)도 폭 1200으로 저장 · 이�
   // 긴 변이 WebP 한계(16383)를 넘어 JPEG(WebP로 못 쓰는 엔진은 PNG·크면 JPEG)
   expect(["image/jpeg", "image/png"]).toContain(info?.mime);
   const box = images(page).first();
+  // 그림 위 우클릭 = 앱 메뉴(브라우저 기본 메뉴의 저해상도 표시용 사본 저장 대신) → [이미지로 저장…] = 원본
+  const canvasBox = (await box.locator("canvas").boundingBox())!;
+  await page.mouse.click(canvasBox.x + 40, canvasBox.y + 60, { button: "right" });
+  const menu = page.getByTestId("note-image-menu");
+  await expect(menu).toBeVisible();
+  const mb = (await menu.boundingBox())!;
+  expect(Math.abs(mb.x - (canvasBox.x + 40))).toBeLessThan(40); // 누른 자리에 뜬다
+  await expect(page.getByTestId("note-image-preview")).toHaveCount(0); // 우클릭은 크게 보기가 아니다
   page.once("dialog", (d) => void d.accept(d.defaultValue()));
   const download = page.waitForEvent("download");
-  await box.getByRole("button", { name: "상자 메뉴" }).click();
-  await box.getByRole("menuitem", { name: "이미지로 저장…" }).click();
+  await menu.getByRole("menuitem", { name: "이미지로 저장…" }).click();
   const file = await (await download).path();
   const b64 = (await (await import("node:fs/promises")).readFile(file!)).toString("base64");
   const dims = await page.evaluate(async (data) => {
@@ -379,4 +386,9 @@ test("아주 긴 스크롤 캡처(1440×20000)도 폭 1200으로 저장 · 이�
     return [bmp.width, bmp.height];
   }, b64);
   expect(dims).toEqual([1200, 16667]);
+  // 메뉴 밖 누르기·Esc로 닫힘
+  await page.mouse.click(canvasBox.x + 40, canvasBox.y + 60, { button: "right" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
 });
