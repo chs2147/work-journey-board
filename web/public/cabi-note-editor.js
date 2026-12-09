@@ -90,6 +90,7 @@ export function mountCabiNoteEditor(
   const file = pick("file");
   let transferring = false;
   let generation = 0;
+  let clearBlockGrip;
 
   const changed = () =>
     editor && (title.value !== data.title || JSON.stringify(editor.getJSON()) !== sourceContent);
@@ -151,6 +152,7 @@ export function mountCabiNoteEditor(
     other.disabled = writing || loading || transferring;
     for (const button of tabs.querySelectorAll("button")) button.disabled = writing || loading;
     editor?.setEditable(editing && !writing, false);
+    if (!editing || writing) clearBlockGrip?.();
     if (editor) {
       editor.view.dom.setAttribute("role", editing ? "textbox" : "document");
       editor.view.dom.setAttribute("aria-multiline", String(editing));
@@ -163,11 +165,13 @@ export function mountCabiNoteEditor(
   function mountBody() {
     clearChoices();
     editor?.destroy();
+    clearBlockGrip = undefined;
     body.replaceChildren();
     title.value = data?.title ?? "";
     title.hidden = !data;
     if (data) {
-      const { documentTitle, documentPage, documentScroll, mountCabiDocument } = documentUi;
+      const { documentTitle, documentPage, documentScroll, mountCabiDocument, mountCabiBlockGrip } =
+        documentUi;
       title.className = documentTitle;
       pick("page").classList.add(documentPage, "cabi-rich-document");
       pick("scroll").classList.add(documentScroll);
@@ -177,6 +181,7 @@ export function mountCabiNoteEditor(
           scheduleSave();
         },
       });
+      clearBlockGrip = mountCabiBlockGrip(editor, dialog, desktop);
       sourceContent = JSON.stringify(editor.getJSON());
     } else editor = null;
     syncState();

@@ -988,6 +988,9 @@ export function createWorkspaceAccess(upstream, secret) {
         relation,
         card,
         documents,
+        objects,
+        dx,
+        dy,
       } = payload;
       if (
         typeof opId !== "string" ||
@@ -999,6 +1002,7 @@ export function createWorkspaceAccess(upstream, secret) {
           "add-markdown",
           "edit-rich",
           "place",
+          "place-many",
           "resize",
           "create-edge",
           "edit-edge",
@@ -1011,6 +1015,16 @@ export function createWorkspaceAccess(upstream, secret) {
           "back",
           "resize-height",
         ].includes(action)
+      )
+        throw invalid();
+      if (
+        action === "place-many" &&
+        (!Array.isArray(objects) ||
+          objects.length < 2 ||
+          objects.length > 100 ||
+          objects.some((key) => typeof key !== "string" || !key || key.length > 128) ||
+          new Set(objects).size !== objects.length ||
+          ![dx, dy].every((delta) => Number.isInteger(delta) && Math.abs(delta) <= 16000))
       )
         throw invalid();
       if (
@@ -1102,7 +1116,31 @@ export function createWorkspaceAccess(upstream, secret) {
           ),
         z: 1 + doc.boxes.reduce((top, box) => Math.max(top, Number(box?.z) || 0), 0),
       });
-      if (imports) {
+      if (action === "place-many") {
+        const selected = new Set(objects);
+        const boxes = doc.boxes.filter((box) => selected.has(box?.id));
+        if (boxes.length !== selected.size) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        if (
+          boxes.some(
+            ({ x, y }) =>
+              ![x, y].every(
+                (coordinate) => Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 16000,
+              ),
+          )
+        )
+          throw new WebError("MEMO_BOARD_FORMAT", 409);
+        const offset = (axis, delta) => {
+          const values = boxes.map((box) => box[axis]);
+          const grid = Math.sign(delta) * snap(Math.abs(delta));
+          return Math.max(-Math.min(...values), Math.min(16000 - Math.max(...values), grid));
+        };
+        const left = offset("x", dx);
+        const top = offset("y", dy);
+        for (const box of boxes) {
+          box.x += left;
+          box.y += top;
+        }
+      } else if (imports) {
         const existing = new Set(doc.boxes.map((box) => box?.id));
         if (imports.some(({ id }) => existing.has(id))) throw new WebError("MEMO_BOARD_CONFLICT", 409);
         const place = appendPosition();

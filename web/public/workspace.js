@@ -2594,6 +2594,27 @@ function memoEditing(row, week) {
   const addLink = element("button", "링크 카드 추가", "quiet journal-tool-link");
   addLink.type = "button";
   addLink.onclick = () => objectForm(undefined, addLink, "link");
+  const selectMode = element("button", "여러 객체 선택", "quiet memo-multi-mode");
+  selectMode.type = "button";
+  selectMode.setAttribute("aria-pressed", "false");
+  const selectedBoxes = new Set();
+  const selectableBoxes = new Map();
+  let selecting = false;
+  function refreshSelection() {
+    selectMode.setAttribute("aria-pressed", String(selecting));
+    selectMode.textContent = selectedBoxes.size ? `${selectedBoxes.size}개 선택 · 해제` : "여러 객체 선택";
+    for (const [key, { button, card }] of selectableBoxes) {
+      const selected = selectedBoxes.has(key);
+      button.hidden = !selecting;
+      button.setAttribute("aria-pressed", String(selected));
+      card.toggleAttribute("data-memo-selected", selected);
+    }
+  }
+  selectMode.onclick = () => {
+    selecting = !selecting;
+    selectedBoxes.clear();
+    refreshSelection();
+  };
   const importControl = element("span", "", "memo-import-control");
   const chooseMarkdown = element("button", "Markdown 가져오기", "quiet journal-tool-link");
   chooseMarkdown.type = "button";
@@ -2683,7 +2704,45 @@ function memoEditing(row, week) {
     }
   }
   return {
-    tools: [add, addRich, addLink, importControl, memoRelations(row?.value, send)].filter(Boolean),
+    tools: [
+      add,
+      addRich,
+      addLink,
+      importControl,
+      row?.value.boxes.filter((box) => box.position && box.id).length > 1 ? selectMode : null,
+      memoRelations(row?.value, send),
+    ].filter(Boolean),
+    select(box, card) {
+      if (!box.position || !box.id) return null;
+      const button = element("button", "선택", "quiet memo-multi-opt");
+      button.type = "button";
+      button.hidden = true;
+      button.setAttribute(
+        "aria-label",
+        (box.title || box.caption || box.body?.split("\n")[0]?.slice(0, 60) || "메모 객체") + " 선택",
+      );
+      button.setAttribute("aria-pressed", "false");
+      const toggle = () => {
+        if (selectedBoxes.has(box.id)) selectedBoxes.delete(box.id);
+        else if (selectedBoxes.size < 100) selectedBoxes.add(box.id);
+        refreshSelection();
+      };
+      button.onclick = toggle;
+      card.addEventListener(
+        "click",
+        (event) => {
+          if (!event.shiftKey || !matchMedia("(min-width: 768px)").matches || selectableBoxes.size < 2)
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          selecting = true;
+          toggle();
+        },
+        true,
+      );
+      selectableBoxes.set(box.id, { card, button, position: box.position });
+      return button;
+    },
     bindImport(host) {
       host.ondragover = (event) => {
         if (!event.dataTransfer?.types.includes("Files")) return;
@@ -2729,7 +2788,29 @@ function memoEditing(row, week) {
         width: box.position.w,
         height: box.position.h,
       };
+      const group = () =>
+        type === "move" && selectedBoxes.has(box.id) && selectedBoxes.size > 1 ? [...selectedBoxes] : null;
+      const groupOffset = (objects, x, y) => {
+        const axis = (name, desired) => {
+          const coordinates = objects.map((id) => selectableBoxes.get(id).position[name]);
+          return Math.round(
+            Math.max(-Math.min(...coordinates), Math.min(16000 - Math.max(...coordinates), desired)),
+          );
+        };
+        return { dx: axis("x", x - original.x), dy: axis("y", y - original.y) };
+      };
       const apply = ({ x, y, width, height }) => {
+        const objects = group();
+        if (objects) {
+          const { dx, dy } = groupOffset(objects, x, y);
+          for (const id of objects) {
+            const { card, position } = selectableBoxes.get(id);
+            card.style.setProperty("--memo-x", position.x + dx + "px");
+            card.style.setProperty("--memo-y", position.y + dy + "px");
+          }
+          reflow?.();
+          return;
+        }
         card.style.setProperty("--memo-x", x + "px");
         card.style.setProperty("--memo-y", y + "px");
         card.style.setProperty("--memo-w", width + "px");
@@ -2755,6 +2836,13 @@ function memoEditing(row, week) {
       const finish = (next) => {
         if (memoOperation || Object.keys(original).every((key) => next[key] === original[key])) {
           apply(original);
+          return;
+        }
+        const objects = group();
+        if (objects) {
+          const offset = groupOffset(objects, next.x, next.y);
+          if (offset.dx || offset.dy)
+            void send({ action: "place-many", objects, ...offset }, () => apply(original));
           return;
         }
         const geometry =

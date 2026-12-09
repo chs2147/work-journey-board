@@ -319,6 +319,10 @@ export function renderNotes(
     if (linkedMemos) card.append(linkedMemos);
     if ((editing && box.id) || openImage) {
       const actions = element("div", "", "memo-object-actions");
+      if (editing && positioned) {
+        const select = editing.select(box, card);
+        if (select) actions.append(select);
+      }
       if (editing && box.editableText !== undefined) {
         const edit = element("button", "글 편집", "quiet");
         edit.type = "button";

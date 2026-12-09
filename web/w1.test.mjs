@@ -5027,6 +5027,66 @@ const universeOld = "2026-01-05";
 const universeEntryKey = hash(["entry_item", ["universe-new"]]);
 const universeChildKey = hash(["entry_item", ["universe-child"]]);
 const universeCardKey = hash(["knowledge_card", ["universe-guide"]]);
+test(
+  "Chromium drags one Cabi.NET document block and preserves its table",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true, cabinetManagementEnabled: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+    page.setDefaultTimeout(10000);
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).click();
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.waitForURL("**/spaces");
+    const note = libraryRows.find(({ table }) => table === "cabi_note");
+    const url = `${origin}/app/${spaceId}/cabinet?material=${note.key}`;
+    await page.goto(url);
+    await page.getByRole("button", { name: "업무노트 열기", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "업무노트", exact: true });
+    const body = dialog.getByRole("textbox", { name: "업무노트 본문" });
+    const first = body.getByText("업무노트 본문", { exact: true });
+    const cell = body.getByText("편집할 칸", { exact: true });
+    await cell.hover();
+    const grip = dialog.getByRole("button", { name: "블록 끌어 옮기기", exact: true });
+    await grip.waitFor();
+    assert.equal(await grip.count(), 1);
+    const [start, target] = await Promise.all([grip.boundingBox(), first.boundingBox()]);
+    assert.ok(start && target);
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width / 2, target.y + 3, { steps: 12 });
+    await dialog.locator(".cabi-web-block-drop:not([hidden])").waitFor();
+    await page.mouse.up();
+    await page.waitForFunction(() =>
+      document
+        .querySelector("#cabi-note-body .ProseMirror")
+        ?.firstElementChild?.matches(".tableWrapper, table"),
+    );
+    await dialog.getByRole("button", { name: "저장", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.reload();
+    const preview = page.locator(".cabi-note-preview");
+    await preview.getByText("편집할 칸", { exact: true }).waitFor();
+    assert.ok(
+      await preview
+        .locator(".ProseMirror")
+        .evaluate((editor) => editor.firstElementChild?.matches(".tableWrapper, table")),
+    );
+    assert.equal(
+      await preview
+        .locator("col")
+        .first()
+        .evaluate((col) => getComputedStyle(col).width),
+      "140px",
+    );
+  },
+);
+
 const universeTitle = "반복 운영 점검";
 
 function universeRecords() {
@@ -5555,6 +5615,24 @@ test(
     await relations.getByRole("button", { name: "저장", exact: true }).click();
     await relations.waitFor({ state: "hidden" });
     await boardPreview.locator(".memo-connection[stroke-dasharray]").waitFor({ state: "attached" });
+    await boardPreview.locator(".memo-connection-label").getByText("웹 관계선").waitFor();
+    await page.getByRole("button", { name: "여러 객체 선택", exact: true }).click();
+    const movingBoxes = ["#memo-text-box", "#memo-link-box"];
+    for (const selector of movingBoxes) await boardPreview.locator(selector + " .memo-multi-opt").click();
+    assert.equal(await boardPreview.locator("[data-memo-selected]").count(), 2);
+    await boardPreview
+      .locator(movingBoxes[0])
+      .getByRole("button", { name: "위치 이동", exact: true })
+      .press("ArrowRight");
+    await page.waitForFunction(
+      () => document.querySelector("#memo-text-box")?.style.getPropertyValue("--memo-x") === "8px",
+    );
+    for (const selector of movingBoxes) {
+      assert.equal(
+        await boardPreview.locator(selector).evaluate((card) => card.style.getPropertyValue("--memo-x")),
+        "8px",
+      );
+    }
     await boardPreview.locator(".memo-connection-label").getByText("웹 관계선").waitFor();
     await page.goto(route("day"));
     const divider = page.getByRole("separator", { name: "주간 메모 너비 조절" });
