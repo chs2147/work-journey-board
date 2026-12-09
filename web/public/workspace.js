@@ -1,5 +1,6 @@
 import { mountProgressSummary } from "/assets/progress-summary.js";
 import { installContextMenuPolicy } from "/assets/context-menu-policy.js";
+import { openUniverseEdit } from "/assets/universe-edit.js";
 import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.js";
 import { mountAddWork } from "/assets/add-work.js";
 import { memoExportControls } from "/assets/memo-export-controls.js";
@@ -3993,11 +3994,39 @@ function renderUniverse(categories) {
       select: viewRecord,
       categories,
       collect: collectEvidence,
+      editRelation: (key) => {
+        const row = keys.get("universe_relation:" + key);
+        return universeEditButton(row, "관계 메모 편집", [
+          { name: "note", label: "관계 메모", max: universeData.RELATION_NOTE_MAX },
+        ]);
+      },
     }),
   );
   preview.hidden = false;
   showPanel();
   if (restoreFocus) heading.focus();
+}
+
+function universeEditButton(row, title, fields) {
+  if (!row?.edit || active.schema !== 20) return null;
+  const trigger = element("button", title, "quiet");
+  trigger.type = "button";
+  trigger.onclick = () =>
+    openUniverseEdit({
+      host: journal,
+      title,
+      fields: fields.map((field) => ({ ...field, value: row.value[field.name] })),
+      trigger,
+      send: (payload) => request("/universe-edit", { ...payload, edit: row.edit }),
+      saved: async () => {
+        const loaded = await reloadWorkspace();
+        status.textContent = loaded
+          ? "변경 내용을 저장했습니다."
+          : "저장했습니다. 새로고침으로 확인해 주세요.";
+      },
+      recover,
+    });
+  return trigger;
 }
 
 function render() {
@@ -4184,6 +4213,14 @@ function render() {
       collect.type = "button";
       collect.onclick = () => collectEvidence(knowledgeKey);
       heading.after(collect);
+      const limits = universeData.CARD_LIMITS;
+      const edit = universeEditButton(row, "지식 카드 편집", [
+        { name: "title", label: "제목", max: limits.title, singleLine: true },
+        { name: "summary", label: "요약", max: limits.summary },
+        { name: "conditions", label: "적용 조건", max: limits.conditions },
+        { name: "body", label: "본문", max: limits.body },
+      ]);
+      if (edit) collect.after(edit);
     }
     if (heading && knowledgeKey !== focusedKnowledge) {
       heading.focus();

@@ -582,7 +582,9 @@ async function fixture(
             assert.equal(body.params.manifestHash, manifest);
             if (
               body.params.limit === 1 &&
-              ["cabi_note", "cabi_board", "week_note"].includes(body.params.after?.[0])
+              ["cabi_note", "cabi_board", "week_note", "knowledge_card", "universe_relation"].includes(
+                body.params.after?.[0],
+              )
             ) {
               const key = (BigInt("0x" + body.params.after[1]) + 1n).toString(16).padStart(64, "0");
               const records = [...libraryRows, ...additionalBoardRecords].filter(
@@ -1232,6 +1234,28 @@ async function fixture(
             const revision = previous?.rev ?? (seed ? 0 : null);
             if (change.baseRev !== revision) return Response.json({ applied: false });
             writeFixtureRecord(change.table, change.key, change.value, revision ?? 0);
+            return Response.json({ applied: true });
+          }
+          if (["knowledge_card", "universe_relation"].includes(changes?.[0]?.table)) {
+            const [change] = changes;
+            const prior =
+              entryWrites.get(change.key) ?? additionalBoardRecords.find(({ key }) => key === change.key);
+            assert.ok(prior?.value);
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.changes, changes);
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (change.baseRev !== (prior.rev ?? 0)) return Response.json({ applied: false });
+            const mutable =
+              change.table === "knowledge_card" ? ["title", "summary", "conditions", "body"] : ["note"];
+            const preserved = Object.keys(prior.value).filter(
+              (field) => ![...mutable, "revision", "updated_at"].includes(field),
+            );
+            for (const field of preserved) assert.deepEqual(change.value[field], prior.value[field]);
+            assert.equal(change.value.revision, prior.value.revision + 1);
+            writeFixtureRecord(change.table, change.key, change.value, prior.rev ?? 0);
+            operations.set(opId, { changes });
             return Response.json({ applied: true });
           }
           if (changes.some(({ table }) => table === "cabi_note")) {
@@ -5112,6 +5136,8 @@ function universeRecords() {
     entry("universe-other", universeAnchor, universeTitle, { category_id: "category-b" }),
     entry("universe-child", universeAnchor, "최신 세부 점검", { seq: 2, depth: 1 }),
     row("universe_relation", ["relation-notes"], {
+      id: "relation-notes",
+      revision: 1,
       from_kind: "entry",
       from_id: "universe-new",
       to_kind: "note",
@@ -5131,6 +5157,7 @@ function universeRecords() {
     }),
     row("knowledge_card", ["universe-guide"], {
       id: "universe-guide",
+      revision: 1,
       title: "운영 점검 길잡이",
       card_type: "guide",
       status: "reviewed",
@@ -5190,18 +5217,38 @@ test("Universe and card projections scope cross-week links, excerpts and board b
   const universe = await load("universe");
   const json = JSON.stringify(universe);
   assert.match(json, /지난 주 검토 내용이 근거/);
-  assert.doesNotMatch(
-    json,
-    /삭제된 관계|다른 카드 출처|fixture-private|locator_json|dataRef|"edit"|"excerpt"/,
+  assert.doesNotMatch(json, /삭제된 관계|다른 카드 출처|fixture-private|locator_json|dataRef|"excerpt"/);
+  assert.deepEqual(
+    universe.filter(({ edit }) => edit).map(({ table }) => table),
+    ["universe_relation"],
   );
   const card = await load("knowledge&card=" + universeCardKey);
   const cardJson = JSON.stringify(card);
   assert.match(cardJson, /보존된 발췌|이전 세부 점검/);
-  assert.doesNotMatch(cardJson, /다른 카드 출처|fixture-private|locator_json|dataRef|"edit"/);
+  assert.doesNotMatch(cardJson, /다른 카드 출처|fixture-private|locator_json|dataRef/);
+  assert.deepEqual(
+    card.filter(({ edit }) => edit).map(({ table }) => table),
+    ["knowledge_card"],
+  );
   assert.equal(card.filter(({ table, value }) => table === "knowledge_card_source" && value).length, 5);
   const board = JSON.stringify(await load("board"));
   assert.match(board, /운영 점검 길잡이/);
   assert.doesNotMatch(board, /보존된 발췌|content_fp|locator_json/);
+  const changes = `/api/spaces/${spaceId}/universe-edit`;
+  const edit = universe.find(({ edit }) => edit).edit;
+  const payload = {
+    edit,
+    values: { note: "동기화할 관계 메모" },
+    opId: randomUUID(),
+    editedAt: new Date().toISOString(),
+  };
+  assert.equal((await request(changes, { cookies: foreign, payload })).status, 400);
+  assert.equal((await request(changes, { cookies: owner, payload })).status, 200);
+  assert.equal((await request(changes, { cookies: owner, payload })).status, 200);
+  assert.equal(
+    (await request(changes, { cookies: owner, payload: { ...payload, opId: randomUUID() } })).status,
+    409,
+  );
 });
 
 test(
@@ -5277,6 +5324,14 @@ test(
       `/app/${spaceId}/day?date=${universeAnchor}&record=${universeChildKey}&from=universe`,
     );
     await recent.getByText("지난 주 검토 내용이 근거", { exact: true }).waitFor();
+    await recent.getByRole("button", { name: "관계 메모 편집", exact: true }).tap();
+    const editRelation = page.getByRole("dialog", { name: "관계 메모 편집" });
+    await editRelation.getByLabel("관계 메모").fill("웹에서 수정한 관계 메모");
+    await editRelation.getByRole("button", { name: "저장", exact: true }).tap();
+    await editRelation.waitFor({ state: "hidden" });
+    await recent.getByText("웹에서 수정한 관계 메모", { exact: true }).waitFor({ state: "attached" });
+    await recent.locator(":scope > summary").tap();
+    await recent.getByText("웹에서 수정한 관계 메모", { exact: true }).waitFor();
     await recent.getByRole("button", { name: "주간 검토 메모", exact: true }).tap();
     await detail.getByRole("heading", { name: "주간 검토 메모" }).waitFor();
     const memo = detail.getByRole("link", { name: "원본 열기" });
@@ -5307,6 +5362,12 @@ test(
     await page.goto(`${origin}/app/${spaceId}/knowledge?date=${universeAnchor}&card=${universeCardKey}`);
     const sources = page.locator(".knowledge-sources");
     await sources.getByRole("heading", { name: "출처 5개" }).waitFor();
+    await page.getByRole("button", { name: "지식 카드 편집", exact: true }).click();
+    const editCard = page.getByRole("dialog", { name: "지식 카드 편집" });
+    await editCard.getByLabel("본문", { exact: true }).fill("서로 다른 원문을 비교합니다.");
+    await editCard.getByRole("button", { name: "저장", exact: true }).click();
+    await editCard.waitFor({ state: "hidden" });
+    await page.getByText("서로 다른 원문을 비교합니다.", { exact: true }).waitFor();
     const expected = ["위치 변경", "내용 변경", "원문 없음", "일치", "비교 제한"];
     assert.deepEqual(await sources.locator(".source-state").allTextContents(), expected);
     await sources.getByText("내용 변경", { exact: true }).click();

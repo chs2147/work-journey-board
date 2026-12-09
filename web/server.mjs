@@ -49,6 +49,7 @@ const assets = new Map(
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
     ["/assets/note-anchor.js", ["text/javascript; charset=utf-8", "./public/note-anchor.js"]],
     ["/assets/universe.js", ["text/javascript; charset=utf-8", "./public/universe.js"]],
+    ["/assets/universe-edit.js", ["text/javascript; charset=utf-8", "./public/universe-edit.js"]],
     ["/assets/universe-map.js", ["text/javascript; charset=utf-8", "./public/universe-map.js"]],
     ["/assets/universe-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/universe-data.js"]],
     ["/assets/search.js", ["text/javascript; charset=utf-8", "./public/search.js"]],
@@ -257,7 +258,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|entry-history|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-order|memo-board|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|entry-history|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-order|memo-board|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|universe-edit|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -604,6 +605,7 @@ export function createWebHandler({
           "cabi-note": workspaces.saveCabiNote,
           "cabi-note-order": workspaces.saveCabiOrder,
           "memo-board": workspaces.saveMemoBoard,
+          "universe-edit": workspaces.saveUniverseText,
           "cabi-note-manage": workspaces.manageCabiNote,
           "day-mark": workspaces.saveDayMark,
           calendar: workspaces.saveCalendar,
@@ -623,6 +625,7 @@ export function createWebHandler({
             "cabi-note": 300000,
             "cabi-note-order": 550000,
             "memo-board": 180000,
+            "universe-edit": 65000,
             "cabi-note-manage": 220000,
             summary: 250000,
             appearance: 400000,

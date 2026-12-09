@@ -84,7 +84,7 @@ export function renderUniverseList(host, rows, selected, select, categories, win
   host.append(list);
 }
 
-function connectedList(node, graph, select, categories) {
+function connectedList(node, graph, select, categories, editRelation) {
   const edges = (graph.links.get(node.key) ?? []).filter(({ node: other }) => other.parent !== node.key);
   if (!edges.length) return null;
   const details = element("details", "", "universe-fold");
@@ -94,13 +94,17 @@ function connectedList(node, graph, select, categories) {
   appendPages(
     body,
     edges,
-    ({ node: other, label, direction, note }) => {
+    ({ node: other, label, direction, note, relationKey }) => {
       const row = element("article", "", "universe-edge");
       const suffix = { in: "이 항목으로", out: "이 항목에서", both: "양방향" }[direction];
       row.append(element("p", [label, suffix].filter(Boolean).join(" · "), "record-meta"));
       row.append(button(other.title, () => select(other.key), "universe-edge-link"));
       row.append(element("p", context(other, categories), "record-meta"));
       if (note) row.append(element("p", note, "summary-text"));
+      if (relationKey && editRelation) {
+        const edit = editRelation(relationKey);
+        if (edit) row.append(edit);
+      }
       return row;
     },
     "연결 더 보기",
@@ -109,7 +113,11 @@ function connectedList(node, graph, select, categories) {
   return details;
 }
 
-export function renderUniverseDetail(node, graph, { workspace, anchor, select, categories, collect }) {
+export function renderUniverseDetail(
+  node,
+  graph,
+  { workspace, anchor, select, categories, collect, editRelation },
+) {
   const detail = element("article", "", "material-detail universe-detail");
   detail.append(
     element("p", context(node, categories, !node.members), "record-meta"),
@@ -140,7 +148,7 @@ export function renderUniverseDetail(node, graph, { workspace, anchor, select, c
       sublist.append(body);
       item.append(sublist);
     }
-    const connections = connectedList(row, graph, select, categories);
+    const connections = connectedList(row, graph, select, categories, editRelation);
     if (connections) item.append(connections);
     return item;
   }

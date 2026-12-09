@@ -29,6 +29,7 @@ const runtimeFiles = [
   "workspace.mjs",
   "universe-records.mjs",
   "public/universe.js",
+  "public/universe-edit.js",
   "public/universe-map.js",
   "public/evidence-pack.js",
   "materials.mjs",

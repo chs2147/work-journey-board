@@ -239,6 +239,10 @@
   position: fixed;
   z-index: 2;
 }
+.universe-edit-dialog[open] {
+  max-height: 92dvh;
+  overflow: auto;
+}
 .cabi-web-block-grip {
   width: 26px;
   min-height: 26px;

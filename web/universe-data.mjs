@@ -6,6 +6,8 @@ import { hash } from "../poc/v2-sync/hash-core.mjs";
 
 export { layoutGalaxy, layoutFocus, neighborhood, timeBuckets } from "../src/domain/universe.ts";
 export { buildPack } from "../src/domain/contextPack.ts";
+export { CARD_LIMITS } from "../src/domain/knowledgeCard.ts";
+export { RELATION_NOTE_MAX } from "../src/domain/universe.ts";
 
 export const universeKinds = {
   entry: "업무 기록",
@@ -79,7 +81,7 @@ export function buildUniverse(rows) {
   }
   const find = (kind, id, week) =>
     id ? refs.get(refKey(kind, id, kind === "note" ? week : undefined)) : undefined;
-  function connect(from, to, label, direction = "none", note = "") {
+  function connect(from, to, label, direction = "none", note = "", relationKey) {
     if (!from || !to || from.key === to.key) return;
     for (const [here, other, side] of [
       [from, to, "out"],
@@ -88,7 +90,7 @@ export function buildUniverse(rows) {
       if (!links.has(here.key)) links.set(here.key, []);
       links
         .get(here.key)
-        .push({ node: other, label, direction: direction === "one" ? side : direction, note });
+        .push({ node: other, label, direction: direction === "one" ? side : direction, note, relationKey });
     }
   }
   const workOf = (node) => find("category", node.category);
@@ -193,7 +195,7 @@ export function buildUniverse(rows) {
     noteRefs.get(note.key).push(l);
     connect(note, find("entry", l.entry_id), "메모에 연결된 기록");
   }
-  for (const { value: r } of table("universe_relation")) {
+  for (const { key, value: r } of table("universe_relation")) {
     const label = relationLabels[r.relation_type];
     if (label)
       connect(
@@ -202,6 +204,7 @@ export function buildUniverse(rows) {
         label,
         r.relation_type === "related" ? "none" : "one",
         r.note,
+        key,
       );
   }
   for (const { value: c } of table("knowledge_card_category"))

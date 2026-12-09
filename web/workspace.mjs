@@ -2,6 +2,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
+import { CARD_LIMITS, RELATION_NOTE_MAX } from "./.vercel/generated/universe-source.mjs";
 import { editableMemoDocument, memoDocumentText } from "./.vercel/generated/memo-document.mjs";
 import { WebError } from "./upstream.mjs";
 import {
@@ -129,6 +130,16 @@ const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"
 const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
 const memoBoardPurpose = "/memo-board";
+const universeEditPurpose = "/universe-edit";
+const universeEditableFields = {
+  knowledge_card: {
+    title: CARD_LIMITS.title,
+    summary: CARD_LIMITS.summary,
+    conditions: CARD_LIMITS.conditions,
+    body: CARD_LIMITS.body,
+  },
+  universe_relation: { note: RELATION_NOTE_MAX },
+};
 const entryHistoryPurpose = "/entry-history";
 const reversibleEntryFields = [
   "text",
@@ -285,7 +296,25 @@ export function createWorkspaceAccess(upstream, secret) {
               .update(digest)
               .digest("hex")
           : null;
-      return projectUniverseRecord(record, card, view === "knowledge", mask);
+      const result = projectUniverseRecord(record, card, view === "knowledge", mask);
+      if (
+        result?.value &&
+        Object.hasOwn(universeEditableFields, record.table) &&
+        (record.table !== "knowledge_card" || view === "knowledge") &&
+        Number.isSafeInteger(record.value.revision) &&
+        record.value.revision >= 0 &&
+        Number.isSafeInteger(rev) &&
+        rev >= 0 &&
+        (rev === 0 || (typeof record.seq === "string" && sequence.test(record.seq) && record.seq !== "0"))
+      ) {
+        result.edit = seal(
+          session,
+          id,
+          { key: record.key, table: record.table, rev, seq: record.seq ?? "0" },
+          universeEditPurpose,
+        );
+      }
+      return result;
     }
     if (view === "search" && record.table === "category_period")
       return project(record, session, id, null, null);
@@ -582,6 +611,8 @@ export function createWorkspaceAccess(upstream, secret) {
       cabi_note: "cabi_entry_link",
       cabi_board: "cabi_asset",
       week_note: "universe_relation",
+      knowledge_card: "kanban_section",
+      universe_relation: "tag",
     };
     const after =
       keyNum === 0n
@@ -970,6 +1001,57 @@ export function createWorkspaceAccess(upstream, secret) {
       const saved = await upstream.pushChanges(session, id, opId, [change]);
       if (saved.applied === false) throw new WebError("DAY_MARK_CONFLICT", 409);
       if (saved.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
+    async saveUniverseText(session, id, { edit, opId, editedAt, values }) {
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt ||
+        at > Date.now() + 300000 ||
+        !values ||
+        typeof values !== "object" ||
+        Array.isArray(values)
+      )
+        throw invalid();
+      const base = open(session, id, edit, universeEditPurpose);
+      const limits = universeEditableFields[base.table];
+      if (
+        !limits ||
+        Object.keys(values).length !== Object.keys(limits).length ||
+        Object.entries(limits).some(
+          ([name, max]) =>
+            typeof values[name] !== "string" || [...values[name]].length > max || values[name].includes("\0"),
+        ) ||
+        (base.table === "knowledge_card" && (!values.title.trim() || /[\r\n]/.test(values.title)))
+      )
+        throw invalid();
+      const info = await header(session, id);
+      if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
+      const row = await recordAtRevision(session, id, base, info);
+      if (
+        row?.table !== base.table ||
+        row.key !== base.key ||
+        (row.rev ?? 0) !== base.rev ||
+        !row.value ||
+        row.value.deleted_at != null ||
+        !Number.isSafeInteger(row.value.revision) ||
+        row.value.revision >= Number.MAX_SAFE_INTEGER
+      )
+        throw new WebError("UNIVERSE_EDIT_CONFLICT", 409);
+      const value = {
+        ...row.value,
+        ...Object.fromEntries(Object.keys(limits).map((name) => [name, values[name].trim()])),
+        revision: row.value.revision + 1,
+        updated_at: new Date(Math.max(at, (Date.parse(row.value.updated_at) || 0) + 1)).toISOString(),
+      };
+      const outcome = await upstream.pushChanges(session, id, opId, [
+        { table: base.table, key: base.key, baseRev: base.rev, value },
+      ]);
+      if (outcome.applied === false) throw new WebError("UNIVERSE_EDIT_CONFLICT", 409);
+      if (outcome.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
     async saveMemoBoard(session, id, payload) {
