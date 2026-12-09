@@ -1,10 +1,10 @@
-# 현재 Feature List — v1.57.0
+# 현재 Feature List — v1.57.1
 
 기준일 2026-12-09 · DB 구조 v20 · 활성 291개 · 제거/대체 3개 · 미제공/계획 3개
 
 원본은 [catalog.json](catalog.json), 운영 규칙은 [README.md](README.md)입니다. 최초 제공 버전은 0.x 개발판을 포함한 비RC 출시 이력 기준이며 RC는 별도 필드입니다.
 
-[검토용 Excel](exports/work-journey-board/Work-Journey-Board-Feature-List-v1.57.0.xlsx) · [현재 스냅샷](releases/work-journey-board/v1.57.0.json)
+[검토용 Excel](exports/work-journey-board/Work-Journey-Board-Feature-List-v1.57.1.xlsx) · [현재 스냅샷](releases/work-journey-board/v1.57.1.json)
 
 ## 주간 보드·입력
 
@@ -112,9 +112,9 @@
 | WJB-NOTE-009 | 복제·앞뒤 순서·삭제 — 상자 메뉴에서 복제·앞/뒤 보내기·글 복사·삭제를 실행한다. | 0.2.1 | 0.2.1 | windows / macos |
 | WJB-NOTE-010 | 메모 실행 취소·다시 실행 — 메모 객체 변경을 문서 단위 기록으로 되돌린다. | 0.2.1 | 0.2.1 | windows / macos |
 | WJB-NOTE-011 | 붙여넣기·파일·드롭 이미지 — 캡처·파일 선택·탐색기 드롭으로 이미지 메모를 만든다. | 0.2.2 | 0.2.2 | windows / macos |
-| WJB-NOTE-012 | 이미지 축소·일지 내 저장 — 긴 변을 제한해 WebP로 저장하고 이미지 데이터를 일지 파일에 보관한다. | 0.2.2 | 1.57.0 | windows / macos |
+| WJB-NOTE-012 | 이미지 축소·일지 내 저장 — 긴 변을 제한해 WebP로 저장하고 이미지 데이터를 일지 파일에 보관한다. | 0.2.2 | 1.57.1 | windows / macos |
 | WJB-NOTE-013 | 비율 유지 크기·설명 — 그림 크기와 위치를 조절하고 설명을 입력한다. | 0.2.2 | 0.2.2 | windows / macos |
-| WJB-NOTE-014 | 크게 보기·PNG/WebP 저장 — 이미지를 개별 확대하고 파일로 저장한다. | 0.2.2 | 1.57.0 | windows / macos |
+| WJB-NOTE-014 | 크게 보기·PNG/WebP 저장 — 이미지를 개별 확대하고 파일로 저장한다. | 0.2.2 | 1.57.1 | windows / macos |
 | WJB-NOTE-015 | 보드 캡처 붙여넣기 안내 — 업무 입력 중 캡처를 붙이면 메모에 넣는 조작을 안내한다. | 0.2.3 | 0.2.3 | windows / macos |
 | WJB-NOTE-016 | 링크 카드 생성 — 주소 붙여넣기·드롭·버튼으로 제목과 메모를 가진 카드를 만든다. | 0.2.8 | 1.22.1 | windows / macos |
 | WJB-NOTE-017 | 링크 카드 도메인·썸네일 — 도메인 글자나 사용자가 붙인 썸네일을 표시하며 사이트를 자동 조회하지 않는다. | 0.2.8 | 0.2.8 | windows / macos |
