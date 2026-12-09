@@ -48,3 +48,24 @@ export function rememberSpaceOrder(spaces, scope) {
     return false;
   }
 }
+
+export function hiddenSpaces(scope) {
+  const key = storageKey(scope);
+  try {
+    const value = key && JSON.parse(localStorage.getItem(key + ":hidden"));
+    return new Set(Array.isArray(value) ? value : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function rememberHiddenSpaces(scope, ids) {
+  const key = storageKey(scope);
+  if (!key) return false;
+  try {
+    localStorage.setItem(key + ":hidden", JSON.stringify([...ids]));
+    return true;
+  } catch {
+    return false;
+  }
+}

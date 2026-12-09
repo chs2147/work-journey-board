@@ -1,4 +1,6 @@
-/* global document */
+/* global document, crypto, ResizeObserver, requestAnimationFrame */
+import { routeEdge } from "/assets/note-edge.js";
+import { noteAnchor } from "/assets/note-anchor.js";
 function element(tag, text = "", className = "") {
   const el = document.createElement(tag);
   el.textContent = text;
@@ -79,10 +81,6 @@ export function renderRelatedList(label, links) {
   return details;
 }
 
-export function noteAnchor(id) {
-  return "memo-" + id;
-}
-
 function relatedMemos(edges, box, boxes) {
   const links = [];
   for (const edge of edges) {
@@ -114,6 +112,86 @@ function noteBoxes(note, memos) {
     : memos.map(({ date, text }) => ({ kind: "text", title: date, body: text }));
 }
 
+function memoConnections(host, edges) {
+  const ns = "http://www.w3.org/2000/svg";
+  const create = (tag) => document.createElementNS(ns, tag);
+  const svg = create("svg");
+  svg.classList.add("memo-connections");
+  svg.setAttribute("aria-hidden", "true");
+  const arrowId = "memo-arrow-" + crypto.randomUUID();
+  const defs = create("defs");
+  const marker = create("marker");
+  for (const [name, value] of Object.entries({
+    id: arrowId,
+    viewBox: "0 0 10 10",
+    refX: 9,
+    refY: 5,
+    markerWidth: 8,
+    markerHeight: 8,
+    markerUnits: "userSpaceOnUse",
+    orient: "auto-start-reverse",
+  }))
+    marker.setAttribute(name, value);
+  const tip = create("path");
+  tip.classList.add("memo-connection-arrow");
+  tip.setAttribute("d", "M0 0 L10 5 L0 10 z");
+  marker.append(tip);
+  defs.append(marker);
+  host.append(svg);
+  const arrow = `url(#${arrowId})`;
+  const cards = new Map();
+  let frame;
+  const observer = new ResizeObserver(queue);
+  function queue() {
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      if (!host.isConnected) return observer.disconnect();
+      const rects = new Map();
+      let width = host.clientWidth;
+      let height = host.clientHeight;
+      for (const [id, card] of cards) {
+        const rect = { x: card.offsetLeft, y: card.offsetTop, w: card.offsetWidth, h: card.offsetHeight };
+        rects.set(id, rect);
+        width = Math.max(width, rect.x + rect.w);
+        height = Math.max(height, rect.y + rect.h);
+      }
+      svg.setAttribute("width", width);
+      svg.setAttribute("height", height);
+      svg.replaceChildren(defs);
+      for (const { from, to, dash, label, dir } of edges) {
+        const a = rects.get(from);
+        const b = rects.get(to);
+        const route = a && b && routeEdge(a, b);
+        if (!route) continue;
+        const path = create("path");
+        path.classList.add("memo-connection");
+        path.setAttribute("d", route.d);
+        path.setAttribute("fill", "none");
+        if (dash) path.setAttribute("stroke-dasharray", "6 4");
+        if (dir !== "none") path.setAttribute("marker-end", arrow);
+        if (dir === "both") path.setAttribute("marker-start", arrow);
+        svg.append(path);
+        if (label) {
+          const name = create("text");
+          name.setAttribute("x", route.mid.x);
+          name.setAttribute("y", route.mid.y - 6);
+          name.classList.add("memo-connection-label");
+          name.textContent = label;
+          svg.append(name);
+        }
+      }
+    });
+  }
+  return {
+    register(id, card) {
+      cards.set(id, card);
+      observer.observe(card);
+    },
+    queue,
+  };
+}
+
 export function noteMarkdown(week, note, memos) {
   const escape = (text) =>
     text
@@ -137,7 +215,7 @@ export function renderNotes(
   memos,
   images,
   related,
-  { board = false, noteLinks, canvas = false } = {},
+  { board = false, noteLinks, canvas = false, editing } = {},
 ) {
   const host = element("section", "", "note-cards");
   host.setAttribute("aria-label", board ? "업무 메모보드" : weekId + " 주간 메모");
@@ -156,32 +234,16 @@ export function renderNotes(
       ),
     );
   const positioned = canvas && boxes.length && boxes.every((box) => box.position);
-  if (positioned) {
-    host.classList.add("memo-spatial");
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.classList.add("memo-connections");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("width", Math.ceil(Math.max(...boxes.map(({ position: p }) => p.x + p.w))));
-    svg.setAttribute("height", Math.ceil(Math.max(...boxes.map(({ position: p }) => p.y + 40))));
-    for (const { from, to } of note?.edges ?? []) {
-      const a = boxesById.get(from)?.position;
-      const b = boxesById.get(to)?.position;
-      if (!a || !b) continue;
-      const line = document.createElementNS(svg.namespaceURI, "line");
-      line.setAttribute("x1", a.x + a.w / 2);
-      line.setAttribute("y1", a.y + 20);
-      line.setAttribute("x2", b.x + b.w / 2);
-      line.setAttribute("y2", b.y + 20);
-      svg.append(line);
-    }
-    if (svg.childElementCount) host.append(svg);
-  }
+  if (positioned) host.classList.add("memo-spatial");
+  const connections = positioned && note?.edges?.length ? memoConnections(host, note.edges) : null;
   for (const box of boxes) {
     const card = element("article", "", "note-card");
     if (positioned) {
       card.style.setProperty("--memo-x", box.position.x + "px");
       card.style.setProperty("--memo-y", box.position.y + "px");
       card.style.setProperty("--memo-w", box.position.w + "px");
+      if (box.position.h) card.style.setProperty("--memo-h", box.position.h + "px");
+      card.style.zIndex = String(Math.max(1, Math.min(100000, box.position.z ?? 1)));
     }
     if (box.id) {
       card.id = noteAnchor(box.id);
@@ -215,7 +277,50 @@ export function renderNotes(
     const linkedMemos = renderRelatedList("연결 메모", relatedMemos(note?.edges ?? [], box, boxesById));
     if (linkedEntries) card.append(linkedEntries);
     if (linkedMemos) card.append(linkedMemos);
+    if (editing && box.id) {
+      const actions = element("div", "", "memo-object-actions");
+      if (box.editableText !== undefined) {
+        const edit = element("button", "글 편집", "quiet");
+        edit.type = "button";
+        edit.onclick = () => editing.edit(box, edit);
+        actions.append(edit);
+      }
+      if (positioned) {
+        for (const [type, label] of [
+          ["move", "위치 이동"],
+          ["width", "너비 조절"],
+          ["height", "높이 조절"],
+        ]) {
+          const grip = element(
+            "button",
+            { move: "⠿", width: "↔", height: "↕" }[type],
+            "quiet memo-object-grip",
+          );
+          grip.type = "button";
+          grip.title = label;
+          grip.setAttribute("aria-label", label);
+          editing.place(grip, card, box, type, connections?.queue);
+          actions.append(grip);
+        }
+      }
+      const menu = element("details", "", "memo-object-menu");
+      const summary = element("summary", "⋯");
+      summary.setAttribute("aria-label", "메모 객체 작업");
+      menu.append(summary);
+      for (const [label, run] of editing.options(box, summary)) {
+        const button = element("button", label, "quiet");
+        button.type = "button";
+        button.onclick = () => {
+          menu.open = false;
+          run();
+        };
+        menu.append(button);
+      }
+      actions.append(menu);
+      card.prepend(actions);
+    }
     host.append(card);
+    if (box.id) connections?.register(box.id, card);
   }
   return host;
 }
@@ -249,8 +354,9 @@ export function cabinetEntries({ notes, boards = [], materials, bindings, catego
   ];
 }
 
-export function renderCabinet(entries, key, select) {
+export function renderCabinet(entries, key, select, layout) {
   const list = element("div", "", "material-list");
+  list.dataset.layout = layout;
   for (const [name, groupEntries] of [
     ["업무노트", entries.filter((item) => item.kind === "note")],
     ["업무 메모보드", entries.filter((item) => item.kind === "board")],

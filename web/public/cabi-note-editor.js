@@ -1,4 +1,4 @@
-/* global document, matchMedia, visualViewport, innerHeight, addEventListener, removeEventListener, navigator, crypto, confirm, requestAnimationFrame, getSelection */
+/* global window, URL, Blob, document, matchMedia, visualViewport, innerHeight, addEventListener, removeEventListener, navigator, crypto, confirm, requestAnimationFrame, getSelection */
 import { toneStatus } from "/assets/status-tone.js";
 import { iconGlyph } from "/assets/web-icons.js";
 
@@ -48,7 +48,10 @@ export async function showCabiDocument(host, read, images) {
   return mountCabiDocument(content, data.content, images(data.noteId));
 }
 
-export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, images, recover }) {
+export function mountCabiNoteEditor(
+  dialog,
+  { read, save, reload, sourceFor, listDocuments, images, recover },
+) {
   const pick = (name) => dialog.querySelector("#cabi-note-" + name);
   const title = pick("title");
   const body = pick("body");
@@ -64,6 +67,10 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
   const finish = pick("finish");
   const choices = pick("choices");
   const conflict = pick("conflict");
+  const tabs = pick("tabs");
+  const other = pick("other");
+  const auto = pick("autosave");
+  const documents = new Map();
   const desktop = matchMedia("(min-width: 1024px) and (pointer: fine)");
   let source;
   let data;
@@ -76,13 +83,19 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
   let editing = false;
   let loading = false;
   let writing = false;
+  let scheduled;
+  const markdown = pick("markdown");
+  const print = pick("print");
+  const importFile = pick("import");
+  const file = pick("file");
+  let transferring = false;
   let generation = 0;
 
   const changed = () =>
     editor && (title.value !== data.title || JSON.stringify(editor.getJSON()) !== sourceContent);
 
   function warn(event) {
-    if (!changed()) return;
+    if (!changed() && ![...documents.values()].some(({ draft }) => draft)) return;
     event.preventDefault();
     event.returnValue = "";
   }
@@ -126,16 +139,23 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
   }
 
   function syncState() {
+    markdown.hidden = print.hidden = !editor;
+    importFile.hidden = !editor || !editing;
+    markdown.disabled = print.disabled = importFile.disabled = writing || transferring;
     title.readOnly = !editing || writing;
     edit.hidden = !data?.writable || editing;
     saveButton.hidden = cancel.hidden = !editing;
     saveButton.disabled = cancel.disabled = close.disabled = writing;
+    pick("autosave-label").hidden = !data?.writable;
+    auto.disabled = writing || loading;
+    other.disabled = writing || loading || transferring;
+    for (const button of tabs.querySelectorAll("button")) button.disabled = writing || loading;
     editor?.setEditable(editing && !writing, false);
     if (editor) {
       editor.view.dom.setAttribute("role", editing ? "textbox" : "document");
       editor.view.dom.setAttribute("aria-multiline", String(editing));
     }
-    if (editing) addEventListener("beforeunload", warn);
+    if (dialog.open) addEventListener("beforeunload", warn);
     else removeEventListener("beforeunload", warn);
     syncTools();
   }
@@ -154,6 +174,7 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
       editor = mountCabiDocument(body, data.content, images(data.noteId), {
         onUpdate: () => {
           pending = null;
+          scheduleSave();
         },
       });
       sourceContent = JSON.stringify(editor.getJSON());
@@ -183,6 +204,8 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
     if (kind === "move") {
       command("위로 이동", () => documentUi.alterCabiBlock(editor, "up"), { icon: "up" });
       command("아래로 이동", () => documentUi.alterCabiBlock(editor, "down"), { icon: "down" });
+      command("블록 복제", () => documentUi.alterCabiBlock(editor, "copy"), { icon: "copy" });
+      command("블록 삭제", () => documentUi.alterCabiBlock(editor, "delete"), { icon: "trash" });
     } else if (kind === "add") {
       command("문단", (chain) => chain.insertContent({ type: "paragraph" }).run(), { text: "¶" });
       command("제목", (chain) => chain.insertContent({ type: "heading", attrs: { level: 2 } }).run(), {
@@ -248,8 +271,12 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
       );
       choices.append(link, applyLink);
       if (editor.isActive("table")) {
+        command("위에 행 추가", (chain) => chain.addRowBefore().run(), { text: "↑+" });
         command("아래에 행 추가", (chain) => chain.addRowAfter().run(), { text: "↓+" });
+        command("왼쪽에 열 추가", (chain) => chain.addColumnBefore().run(), { text: "←+" });
         command("오른쪽에 열 추가", (chain) => chain.addColumnAfter().run(), { text: "→+" });
+        command("셀 합치기 또는 나누기", (chain) => chain.mergeOrSplit().run(), { icon: "table" });
+        command("표 머리글 전환", (chain) => chain.toggleHeaderRow().run(), { text: "H" });
         command("현재 행 삭제", (chain) => chain.deleteRow().run(), { text: "↔×" });
         command("현재 열 삭제", (chain) => chain.deleteColumn().run(), { text: "↕×" });
         command("표 삭제", (chain) => chain.deleteTable().run(), { icon: "trash" });
@@ -270,27 +297,101 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
     return true;
   }
 
+  function scheduleSave() {
+    window.clearTimeout(scheduled);
+    if (auto.checked && editing && !writing && conflict.hidden && changed())
+      scheduled = window.setTimeout(() => void commit(true), 1800);
+  }
+
+  function drawTabs() {
+    tabs.hidden = documents.size < 2;
+    tabs.replaceChildren(
+      ...[...documents].map(([key, note]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "quiet";
+        button.textContent = note.title;
+        button.setAttribute("aria-pressed", String(key === source?.key));
+        button.onclick = () => open(key, opener);
+        return button;
+      }),
+    );
+    const choices = listDocuments().filter(({ key }) => key !== source?.key);
+    other.replaceChildren(
+      new window.Option("다른 업무노트 열기", ""),
+      ...choices.map(({ key, title }) => new window.Option(title, key)),
+    );
+    other.hidden = choices.length === 0;
+  }
+  other.onchange = () => {
+    if (other.value) void open(other.value, opener);
+  };
+
+  function rememberDraft() {
+    if (!source || !data || !editor) return;
+    const draft =
+      editing && changed()
+        ? {
+            title: title.value,
+            content: editor.getJSON(),
+            token: source.token,
+            data,
+            pending,
+            conflict: !conflict.hidden,
+          }
+        : null;
+    documents.set(source.key, { title: title.value || data.title, draft });
+  }
+
   async function open(key, button) {
     const token = sourceFor(key);
-    if (!token || loading) return;
+    const prior = documents.get(key)?.draft;
+    if (
+      (!token && !prior) ||
+      loading ||
+      writing ||
+      transferring ||
+      (dialog.open && data && source?.key === key)
+    )
+      return;
+    window.clearTimeout(scheduled);
+    if (dialog.open) rememberDraft();
     source = { key, token };
-    opener = button;
+    if (button?.isConnected) opener = button;
     loading = true;
     editing = false;
     data = null;
+    pending = null;
     conflict.hidden = true;
     mountBody();
     status.textContent = "업무노트를 불러오는 중입니다.";
     if (!dialog.open) dialog.showModal();
     const call = ++generation;
     try {
+      if (prior) {
+        data = prior.data;
+        source.token = prior.token;
+        editing = Boolean(data.writable);
+        mountBody();
+        editor.commands.setContent(prior.content, { emitUpdate: false });
+        title.value = prior.title;
+        pending = prior.pending;
+        conflict.hidden = !prior.conflict;
+        pick("copy").hidden = false;
+        status.textContent = prior.conflict ? messages.NOTE_CONFLICT : "편집하던 초안을 복원했습니다.";
+        documents.get(key).draft = null;
+        drawTabs();
+        return;
+      }
       const [ui, note] = await Promise.all([loadDocument(), read(token)]);
       if (call !== generation) return;
       documentUi = ui;
       data = note;
+      documents.set(key, { title: note.title, draft: null });
       editing = Boolean(note.writable);
       status.textContent = "";
       mountBody();
+      drawTabs();
       if (editing) title.focus({ preventScroll: true });
     } catch (error) {
       if (call !== generation) return;
@@ -299,10 +400,79 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
       conflict.hidden = error.message !== "NOTE_CONFLICT";
       pick("copy").hidden = true;
     } finally {
-      if (call === generation) loading = false;
+      if (call === generation) {
+        loading = false;
+        syncState();
+      }
     }
   }
 
+  markdown.onclick = async () => {
+    if (!editor || writing || transferring) return;
+    const call = generation;
+    const content = editor.getJSON();
+    const imageUrls = images(data.noteId);
+    transferring = true;
+    syncState();
+    try {
+      const { makeCabiMarkdown } = await import("/assets/cabi-markdown.js");
+      const output = await makeCabiMarkdown(title.value, content, imageUrls);
+      if (call !== generation) return;
+      const anchor = document.createElement("a");
+      const url = URL.createObjectURL(new Blob([output.file], { type: output.mime }));
+      anchor.href = url;
+      anchor.download = output.name;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      if (call === generation)
+        toneStatus(status, "자료를 내려받을 수 없습니다. 이미지를 다시 불러온 뒤 시도해 주세요.");
+    } finally {
+      transferring = false;
+      syncState();
+    }
+  };
+  print.onclick = () => {
+    if (!editor || writing || transferring) return;
+    pick("print-title").textContent = title.value;
+    dialog.dataset.printing = "";
+    try {
+      window.print();
+    } finally {
+      delete dialog.dataset.printing;
+    }
+  };
+  importFile.onclick = () => file.click();
+  file.onchange = async () => {
+    const chosen = file.files?.[0];
+    file.value = "";
+    if (!chosen || !editing || !editor || writing || transferring) return;
+    if (!/\.(md|markdown)$/i.test(chosen.name) || chosen.size > 180000) {
+      toneStatus(status, "180KB 이하의 Markdown 파일을 선택해 주세요.");
+      return;
+    }
+    const call = generation;
+    transferring = true;
+    syncState();
+    try {
+      const { importCabiMarkdown } = await import("/assets/cabi-markdown.js");
+      const parsed = importCabiMarkdown(await chosen.text());
+      if (call !== generation || !editing) return;
+      if (!parsed.content.content?.length) {
+        toneStatus(status, "가져올 텍스트가 없습니다.");
+        return;
+      }
+      editor.chain().focus().insertContent(parsed.content.content).run();
+      status.textContent = parsed.excluded
+        ? "본문을 붙였습니다. 이미지나 포함할 수 없는 항목은 대체 텍스트로 표시합니다."
+        : "본문을 붙였습니다. 편집한 내용을 확인하고 저장하세요.";
+    } catch {
+      if (call === generation) toneStatus(status, "Markdown 파일을 읽을 수 없습니다.");
+    } finally {
+      transferring = false;
+      syncState();
+    }
+  };
   edit.addEventListener("click", () => {
     editing = true;
     syncState();
@@ -310,7 +480,7 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
     requestAnimationFrame(syncTools);
   });
   close.addEventListener("click", () => {
-    if (discard()) dialog.close();
+    if (!writing && discardAll()) dialog.close();
   });
   cancel.addEventListener("click", () => {
     if (!discard()) return;
@@ -320,18 +490,29 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
     edit.focus();
   });
   dialog.addEventListener("cancel", (event) => {
-    if (!discard()) event.preventDefault();
+    if (writing || !discardAll()) event.preventDefault();
   });
+  function discardAll() {
+    return (
+      (!(editing && changed()) && ![...documents.values()].some(({ draft }) => draft)) ||
+      confirm("열린 업무노트의 저장하지 않은 편집을 버릴까요?")
+    );
+  }
   dialog.addEventListener("close", () => {
+    window.clearTimeout(scheduled);
     generation++;
     loading = editing = false;
     pending = data = null;
+    source = undefined;
+    for (const note of documents.values()) note.draft = null;
     mountBody();
     opener?.focus();
   });
   title.addEventListener("input", () => {
     pending = null;
+    scheduleSave();
   });
+  auto.addEventListener("change", scheduleSave);
   title.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
@@ -340,6 +521,22 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
   dialog.addEventListener("focusin", syncTools);
   dialog.addEventListener("focusout", () => requestAnimationFrame(syncTools));
   body.addEventListener("pointerdown", clearChoices);
+  body.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "/" ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.isComposing ||
+      !desktop.matches ||
+      !editing ||
+      !editor ||
+      !documentUi.slashAllowed(editor.state)
+    )
+      return;
+    event.preventDefault();
+    openChoices("add", add, true);
+  });
   tools.addEventListener("mousedown", (event) => {
     if (!event.target.closest("input") && document.activeElement?.isContentEditable) event.preventDefault();
   });
@@ -378,12 +575,15 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
   pick("latest").addEventListener("click", async () => {
     if (writing || loading || !discard()) return;
     const { key } = source;
+    data = null;
     await reload();
     if (sourceFor(key)) open(key, opener);
     else toneStatus(status, "이 노트를 더 이상 찾을 수 없습니다.");
   });
-  saveButton.addEventListener("click", async () => {
-    if (!editing || writing) return;
+  async function commit(automatic = false) {
+    if (!editing || writing || loading || transferring || !editor || (automatic && !changed())) return;
+    window.clearTimeout(scheduled);
+    const call = generation;
     const content = editor.getJSON();
     pending ??= {
       note: source.token,
@@ -396,20 +596,50 @@ export function mountCabiNoteEditor(dialog, { read, save, reload, sourceFor, ima
     status.textContent = "저장하는 중입니다.";
     syncState();
     try {
-      await save(pending);
-      editing = writing = false;
-      dialog.close();
+      const result = await save(pending);
+      if (call !== generation) return;
+      pending = null;
+      if (!automatic && ![...documents.values()].some(({ draft }) => draft)) {
+        editing = writing = false;
+        dialog.close();
+        await reload();
+        return;
+      }
+      title.value = result.title;
+      data = { ...data, title: result.title, content };
+      sourceContent = JSON.stringify(content);
+      documents.set(source.key, { title: data.title, draft: null });
       await reload();
+      if (call !== generation) return;
+      const token = result.note;
+      if (token) source.token = token;
+      else {
+        auto.checked = false;
+        conflict.hidden = false;
+        pick("copy").hidden = false;
+      }
+      status.textContent = token ? "저장했습니다." : "저장했습니다. 계속 편집하려면 최신본을 열어 주세요.";
+      drawTabs();
     } catch (error) {
+      if (call !== generation) return;
       if (error.status === 401) return recover(error);
       toneStatus(status, messages[error.message] ?? "연결을 확인한 뒤 다시 시도해 주세요.");
       conflict.hidden = error.message !== "NOTE_CONFLICT";
       pick("copy").hidden = false;
     } finally {
-      writing = false;
-      syncState();
+      if (call === generation) {
+        writing = false;
+        syncState();
+      }
     }
-  });
+  }
+  saveButton.addEventListener("click", () => void commit());
 
+  open.reset = () => {
+    documents.clear();
+    window.clearTimeout(scheduled);
+    writing = false;
+    if (dialog.open) dialog.close();
+  };
   return open;
 }

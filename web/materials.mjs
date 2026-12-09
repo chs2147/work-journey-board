@@ -1,5 +1,5 @@
 /* global URL */
-import { EDGE_MAX } from "./.vercel/generated/note-text.mjs";
+import { EDGE_MAX, boxFrameH } from "./.vercel/generated/note-text.mjs";
 
 const libraryTables = {
   notes: new Set(["week_note", "day_memo", "note_asset", "note_entry_link", "entry_item", "category"]),
@@ -81,6 +81,27 @@ function noteText(node, depth = 0) {
   return blockNodes.has(node.type) ? body + "\n" : body;
 }
 
+export function editableMemoText(doc) {
+  return (
+    doc?.type === "doc" &&
+    Array.isArray(doc.content) &&
+    !doc.attrs &&
+    doc.content.every(
+      (p) =>
+        p?.type === "paragraph" &&
+        !p.attrs &&
+        Array.isArray(p.content ?? []) &&
+        (p.content ?? []).every(
+          (span) =>
+            span?.type === "text" &&
+            typeof span.text === "string" &&
+            !span.attrs &&
+            (span.marks === undefined || (Array.isArray(span.marks) && !span.marks.length)),
+        ),
+    )
+  );
+}
+
 function weekDocument(source) {
   const doc = json(source);
   if (doc?.v !== 1 || !Array.isArray(doc.boxes)) return { boxes: null, edges: [] };
@@ -99,7 +120,23 @@ function weekDocument(source) {
       if (box.kind !== "text") return [{ id, kind: "desktop" }];
       const body = noteText(box.content).trim();
       if (box.widget || box.resource) return [{ id, kind: "desktop", body }];
-      return body ? [{ id, kind: "text", body, background: backgrounds.has(box.bg) ? box.bg : null }] : [];
+      return body
+        ? [
+            {
+              id,
+              kind: "text",
+              body,
+              ...(editableMemoText(box.content)
+                ? {
+                    editableText: box.content.content
+                      .map((p) => (p.content ?? []).map((span) => span.text).join(""))
+                      .join("\n"),
+                  }
+                : {}),
+              background: backgrounds.has(box.bg) ? box.bg : null,
+            },
+          ]
+        : [];
     });
   const layout = new Map(doc.boxes.filter((b) => b && typeof b.id === "string").map((b) => [b.id, b]));
   for (const item of boxes) {
@@ -109,7 +146,11 @@ function weekDocument(source) {
       item.position = {
         x: Math.max(0, Math.min(16000, box.x)),
         y: Math.max(0, Math.min(16000, box.y)),
-        w: Math.max(120, Math.min(1200, Number(box.w) || 260)),
+        w: Math.max(80, Math.min(1600, Number(box.w) || 260)),
+        ...(Number.isFinite(box.z) ? { z: box.z } : {}),
+        ...(Number.isFinite(boxFrameH(box))
+          ? { h: Math.max(80, Math.min(1200, Math.round(boxFrameH(box)))) }
+          : {}),
       };
     }
     if (box.resource?.kind === "note" && typeof box.resource.id === "string") item.noteId = box.resource.id;
@@ -119,7 +160,9 @@ function weekDocument(source) {
     ? doc.edges
         .filter((edge) => edge && ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to)
         .slice(0, EDGE_MAX)
-        .map(({ from, to, label, dir }) => ({
+        .map(({ id, from, to, label, dir, dash }) => ({
+          ...(typeof id === "string" && id ? { id } : {}),
+          ...(dash === true ? { dash } : {}),
           from,
           to,
           label: text(label).slice(0, 20),

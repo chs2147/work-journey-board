@@ -39,12 +39,24 @@ export function openSearchNavigation(workspace, scope) {
       url.searchParams.get("from") !== "search"
     )
       return null;
+    if (url.pathname === prefix + "cabinet") url.searchParams.delete("window");
     return url.pathname + url.search + url.hash;
   }
 
   return {
     filters: () => read(":filters"),
     rememberFilters: (filters) => write(":filters", filters),
+    copyTo(target) {
+      try {
+        for (const part of [":filters", ":trail"]) {
+          const value = sessionStorage.getItem(storage + part);
+          if (value === null) target.sessionStorage.removeItem(storage + part);
+          else target.sessionStorage.setItem(storage + part, value);
+        }
+      } catch {
+        // A blocked storage API does not prevent opening the requested document.
+      }
+    },
     clear() {
       write(":filters", null);
       write(":trail", null);
@@ -85,7 +97,7 @@ export function openSearchNavigation(workspace, scope) {
       back.href = prefix + "search" + date;
       const counter = element("span", "", "record-meta trail-count");
       counter.append(element("span", "검색 결과 ", "web-label"), `${index + 1} / ${links.length}`);
-      function step(title, href, path) {
+      function step(title, href, path, direction) {
         if (!href) {
           const disabled = labelled(element("button", "", "quiet trail-step"), path, title);
           disabled.type = "button";
@@ -94,13 +106,18 @@ export function openSearchNavigation(workspace, scope) {
         }
         const link = labelled(element("a", "", "journal-tool-link trail-step"), path, title);
         link.href = href;
+        link.dataset.trailDirection = direction;
+        link.setAttribute(
+          "aria-keyshortcuts",
+          "Alt+Shift+" + (direction === "previous" ? "ArrowLeft" : "ArrowRight"),
+        );
         return link;
       }
       host.append(
         back,
         counter,
-        step("이전 결과", links[index - 1], "M10 3.5 5.5 8l4.5 4.5"),
-        step("다음 결과", links[index + 1], "M6 3.5l4.5 4.5L6 12.5"),
+        step("이전 결과", links[index - 1], "M10 3.5 5.5 8l4.5 4.5", "previous"),
+        step("다음 결과", links[index + 1], "M6 3.5l4.5 4.5L6 12.5", "next"),
       );
     },
   };

@@ -1,5 +1,6 @@
 /* global document, URL, location, history, navigator */
 import { progressData, progressStart, activityData } from "/assets/summary-data.js";
+import { mountPanelResize } from "/assets/panel-resize.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -24,6 +25,16 @@ export function mountProgressSummary(content, { download, date, today, space }) 
   const start = control(filters, "시작일", "date");
   const end = control(filters, "종료일", "date");
   const work = control(filters, "업무", "select");
+  work.parentElement.className = "insight-single-work";
+  const query = control(filters, "타임라인 검색", "search");
+  query.maxLength = 100;
+  query.autocomplete = "off";
+  const multi = el("details");
+  multi.className = "insight-multi";
+  const multiLabel = el("summary", "업무 여러 개 선택");
+  const workChecks = el("div");
+  multi.append(multiLabel, workChecks);
+  filters.append(multi);
   const footer = el("div");
   footer.className = "actions";
   const exportButton = el("button", "Markdown 다운로드");
@@ -39,11 +50,29 @@ export function mountProgressSummary(content, { download, date, today, space }) 
   start.value = progressStart(date);
   end.value = date;
   const address = new URL(location.href);
+  const selectedWorks = new Set(address.searchParams.getAll("work"));
+  const collapsedMonths = new Map();
+  const mapOptions = el("div");
+  mapOptions.className = "insight-map-options";
+  const mapUnit = control(mapOptions, "경과 지도 단위", "select");
+  for (const [value, name] of [
+    ["", "자동"],
+    ["week", "주별"],
+    ["month", "월별"],
+  ]) {
+    const option = el("option", name);
+    option.value = value;
+    mapUnit.append(option);
+  }
+  const wholeWork = control(mapOptions, "전체 업무 기간", "checkbox");
+  wholeWork.checked = address.searchParams.get("map-range") === "whole";
+  mapUnit.value = address.searchParams.get("map-unit") ?? "";
   let activity = address.searchParams.get("tab") === "activity",
     unit = address.searchParams.get("unit") === "week" ? "week" : "day",
     anchor = address.searchParams.get("period");
   if (!(unit === "day" ? /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/ : /^\d{4}$/).test(anchor ?? "")) anchor = null;
   const chooser = el("nav");
+  chooser.id = "insight-work-list";
   chooser.className = "insight-work-list";
   chooser.setAttribute("aria-label", "인사이트 업무 선택");
   const main = el("div");
@@ -73,18 +102,20 @@ export function mountProgressSummary(content, { download, date, today, space }) 
       ["tab", activity ? "activity" : ""],
       ["unit", activity ? unit : ""],
       ["period", activity ? anchor : ""],
-      ["work", work.value],
       ["from", start.value],
       ["to", end.value],
+      ["map-unit", mapUnit.value],
+      ["map-range", wholeWork.checked ? "whole" : ""],
     ]) {
       if (v) url.searchParams.set(k, v);
       else url.searchParams.delete(k);
     }
+    url.searchParams.delete("work");
+    for (const id of selectedWorks) url.searchParams.append("work", id);
     history.replaceState(history.state, "", url);
   }
   start.value = address.searchParams.get("from") || start.value;
   end.value = address.searchParams.get("to") || end.value;
-  let initialWork = address.searchParams.get("work");
   const link = (label, mode, day, key) => {
     const a = el("a", label);
     a.href = `/app/${space}/${mode}?date=${day}` + (key ? "&record=" + key : "");
@@ -98,15 +129,40 @@ export function mountProgressSummary(content, { download, date, today, space }) 
       status.textContent = "복사할 수 없습니다. Markdown 다운로드를 이용해 주세요.";
     }
   });
-  main.append(tabs, filters, footer, status, results);
+  main.append(tabs, filters, mapOptions, footer, status, results);
   body.append(chooser, main);
   content.replaceChildren(body);
+  mountPanelResize(chooser, {
+    key: "insight-work-list",
+    label: "인사이트 업무 목록 너비 조절",
+    property: "--insight-list-width",
+    scope: body,
+    direction: 1,
+    minimum: 140,
+    initial: 190,
+    maximum: 360,
+    media: "(min-width:1100px)",
+    share: 0.4,
+  });
 
   function show() {
-    for (const b of chooser.children) b.setAttribute("aria-pressed", String(b.dataset.work === work.value));
+    for (const b of chooser.querySelectorAll("button"))
+      b.setAttribute(
+        "aria-pressed",
+        String(b.dataset.work ? selectedWorks.has(b.dataset.work) : !selectedWorks.size),
+      );
+    for (const input of workChecks.querySelectorAll("input")) input.checked = selectedWorks.has(input.value);
+    work.value = selectedWorks.size === 1 ? [...selectedWorks][0] : "";
+    multiLabel.textContent =
+      selectedWorks.size > 1 ? `업무 ${selectedWorks.size}개 선택` : "업무 여러 개 선택";
     timelineTab.setAttribute("aria-pressed", String(!activity));
     activityTab.setAttribute("aria-pressed", String(activity));
-    start.parentElement.hidden = end.parentElement.hidden = footer.hidden = activity;
+    start.parentElement.hidden =
+      end.parentElement.hidden =
+      query.parentElement.hidden =
+      mapOptions.hidden =
+      footer.hidden =
+        activity;
     if (activity) return showActivity();
     const itemKeys = new Map(
       rows.filter((r) => r.table === "entry_item" && r.value).map((r) => [r.value.id, r.key]),
@@ -119,11 +175,31 @@ export function mountProgressSummary(content, { download, date, today, space }) 
       copy.disabled = exportButton.disabled = true;
       return;
     }
-    reports = progressData(rows, { date: today, from, to, categoryId: work.value });
+    reports = progressData(rows, {
+      date: today,
+      from,
+      to,
+      categoryIds: selectedWorks,
+      wholeWork: wholeWork.checked,
+      mapUnit: mapUnit.value,
+    });
     copy.disabled = exportButton.disabled = !reports.length;
     status.textContent = reports.length ? "" : "표시할 업무 경과가 없습니다.";
     results.replaceChildren();
-    for (const { name, timeline, counts, journey } of reports) {
+    const term = query.value.trim();
+    const pattern = term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi") : null;
+    let matches = 0;
+    for (const { id, name, timeline, counts, journey } of reports) {
+      const relevantWeeks =
+        pattern &&
+        new Set(
+          timeline
+            .filter(
+              ({ kind, items }) => kind === "week" && items.some(({ text }) => text.search(pattern) >= 0),
+            )
+            .map(({ weekId }) => weekId),
+        );
+      if (relevantWeeks && !relevantWeeks.size) continue;
       const section = el("section");
       const heading = el("h2", name);
       const stats = el(
@@ -139,22 +215,46 @@ export function mountProgressSummary(content, { download, date, today, space }) 
         const a = link(cell.key, "week", cell.from);
         a.title = cell.days + "일 · " + cell.items + "개 기록";
         a.dataset.level = cell.level;
+        if (cell.from <= to && cell.to >= from) a.dataset.insightRange = "";
+        if (cell.current) a.setAttribute("aria-current", "date");
         map.append(a);
       }
       section.append(map);
+      const mapTable = el("details");
+      mapTable.append(el("summary", "경과 지도 표"));
+      const values = el("table");
+      values.setAttribute("aria-label", name + " 경과 지도 표");
+      const headers = values.createTHead().insertRow();
+      for (const text of ["기간", "기록 일수", "항목 수"]) headers.append(el("th", text));
+      const mapRows = values.createTBody();
+      for (const cell of journey) {
+        const tr = mapRows.insertRow();
+        tr.insertCell().append(link(cell.key, "week", cell.from));
+        tr.insertCell().textContent = cell.days;
+        tr.insertCell().textContent = cell.items;
+      }
+      mapTable.append(values);
+      section.append(mapTable);
+      const months = timeline.filter(({ kind }) => kind === "month").map(({ month }) => month);
+      let group = section;
       for (const row of timeline) {
         if (row.kind === "month") {
-          const month = el("h3", row.label);
-          month.className = "insight-month";
-          section.append(month);
+          group = el("details");
+          const key = id + ":" + row.month;
+          group.className = "insight-month";
+          group.append(el("summary", row.label));
+          group.open = Boolean(pattern) || (collapsedMonths.get(key) ?? months.slice(-2).includes(row.month));
+          group.addEventListener("toggle", () => {
+            if (!pattern) collapsedMonths.set(key, group.open);
+          });
+          section.append(group);
           continue;
         }
+        if (pattern && (row.kind !== "week" || !relevantWeeks.has(row.weekId))) continue;
         if (row.kind === "boundary") {
-          section.append(
-            el("p", row.date + " · " + { start: "시작", resume: "재개", end: "종료" }[row.type]),
-          );
+          group.append(el("p", row.date + " · " + { start: "시작", resume: "재개", end: "종료" }[row.type]));
         } else if (row.kind === "gap" || row.kind === "rest") {
-          section.append(
+          group.append(
             el("p", `${row.fromWeek} ~ ${row.toWeek} · ${row.kind === "rest" ? "쉬는 구간" : "기록 없음"}`),
           );
         } else {
@@ -179,23 +279,39 @@ export function mountProgressSummary(content, { download, date, today, space }) 
               );
               lastDate = item.date;
             }
-            value.append(link(item.text, "day", item.date, itemKeys.get(item.id)));
+            const original = link(item.text, "day", item.date, itemKeys.get(item.id));
+            if (pattern && item.text.search(pattern) >= 0) {
+              original.replaceChildren();
+              let offset = 0;
+              for (const match of item.text.matchAll(pattern)) {
+                original.append(item.text.slice(offset, match.index), el("mark", match[0]));
+                offset = match.index + match[0].length;
+              }
+              original.append(item.text.slice(offset));
+              matches++;
+            }
+            value.append(original);
             if (item.doneAt) value.append(el("small", "　완료 " + item.doneAt.slice(0, 10)));
             if (item.depth) value.className = "progress-child";
             list.append(value);
           }
           week.append(list);
-          section.append(week);
+          group.append(week);
         }
       }
+      if (pattern)
+        for (const month of section.querySelectorAll(".insight-month"))
+          if (!month.querySelector("details")) month.remove();
       results.append(section);
     }
+    if (pattern)
+      status.textContent = matches ? `검색 결과 ${matches}건` : "타임라인에서 검색 결과를 찾지 못했습니다.";
   }
 
   function showActivity() {
     results.replaceChildren();
     status.textContent = "";
-    const { range, columns, grid, names } = activityData(rows, today, unit, anchor, work.value);
+    const { range, columns, grid, names } = activityData(rows, today, unit, anchor, undefined, selectedWorks);
     const controls = el("div");
     controls.className = "insight-period";
     for (const [u, label] of [
@@ -224,6 +340,7 @@ export function mountProgressSummary(content, { download, date, today, space }) 
     wrap.className = "heat-scroll";
     const table = el("table");
     table.className = "heat-grid";
+    table.style.setProperty("--heat-columns", columns.length);
     table.setAttribute("aria-label", "업무별 기록 밀도");
     const head = table.createTHead().insertRow();
     head.append(el("th", "업무"));
@@ -242,35 +359,87 @@ export function mountProgressSummary(content, { download, date, today, space }) 
     alt.className = "insight-fallback";
     alt.append(el("summary", "기록이 있는 날짜 목록"));
     let count = 0;
-    for (const row of grid) {
+    let tabStop;
+    const allCells = grid.map((row) => {
       const tr = tbody.insertRow(),
         name = names.get(row.categoryId) ?? "전체 업무";
-      tr.append(el("th", name));
-      for (const [i, cell] of row.cells.entries()) {
+      const rowName = el("th", name);
+      rowName.scope = "row";
+      rowName.append(el("small", "기록 " + row.recordedDays + "일"));
+      tr.append(rowName);
+      return row.cells.map((cell, i) => {
         const col = columns[i],
-          label = name + " · " + col.key + " · 본 항목 " + cell.mains + "개 · 세부 " + cell.subs + "개";
+          leave = {
+            leave: "연차",
+            half_am: "오전 반차",
+            half_pm: "오후 반차",
+            holiday: "공휴일",
+            other: "휴가",
+          }[col.mark],
+          state = cell.future ? "예정" : cell.outside ? "업무 기간 밖" : leave,
+          label = [name, col.key, `본 항목 ${cell.mains}개 · 세부 ${cell.subs}개`, state]
+            .filter(Boolean)
+            .join(" · ");
         const b = button(tr.insertCell(), "", () =>
           output.replaceChildren(link(label, unit === "day" ? "day" : "week", col.from)),
         );
         b.className = "heat-dot";
         b.dataset.level = cell.level;
+        if (cell.future || cell.outside) b.dataset.unavailable = "";
+        if (leave) b.dataset.leave = "";
+        if (col.current) b.setAttribute("aria-current", "date");
         b.title = label;
         b.setAttribute("aria-label", label);
+        b.tabIndex = -1;
+        tabStop ??= b;
         if (cell.mains + cell.subs && row.categoryId) {
           alt.append(link(label, unit === "day" ? "day" : "week", col.from));
           count++;
         }
-      }
-    }
+        return b;
+      });
+    });
+    if (tabStop) tabStop.tabIndex = 0;
+    table.addEventListener("focusin", (event) => {
+      if (!event.target.matches(".heat-dot")) return;
+      if (tabStop) tabStop.tabIndex = -1;
+      tabStop = event.target;
+      tabStop.tabIndex = 0;
+    });
+    table.addEventListener("keydown", (event) => {
+      if (!event.target.matches(".heat-dot") || event.altKey || event.ctrlKey || event.metaKey) return;
+      const cell = event.target.parentElement;
+      const row = cell.parentElement.sectionRowIndex;
+      const col = cell.cellIndex - 1;
+      const next = {
+        ArrowLeft: [row, col - 1],
+        ArrowRight: [row, col + 1],
+        ArrowUp: [row - 1, col],
+        ArrowDown: [row + 1, col],
+        Home: [row, 0],
+        End: [row, columns.length - 1],
+      }[event.key];
+      if (!next) return;
+      event.preventDefault();
+      allCells[next[0]]?.[next[1]]?.focus();
+    });
     if (!count) alt.append(el("p", "이 기간에 기록이 없습니다."));
     wrap.append(table);
     results.append(controls, wrap, output, alt);
   }
-  for (const input of [start, end, work])
+  for (const input of [start, end, work, mapUnit, wholeWork])
     input.addEventListener("change", () => {
+      if (input === work) {
+        selectedWorks.clear();
+        if (work.value) selectedWorks.add(work.value);
+      }
       remember();
       show();
     });
+  query.addEventListener("input", (event) => {
+    if (!event.isComposing) show();
+  });
+  query.addEventListener("compositionend", show);
   exportButton.addEventListener("click", () => {
     const markdown = reports.map((item) => item.markdown.trimEnd()).join("\n\n---\n\n") + "\n";
     download(markdown, `업무별-진행경과_${start.value}_${end.value}.md`);
@@ -278,8 +447,7 @@ export function mountProgressSummary(content, { download, date, today, space }) 
   return {
     update(records) {
       rows = records;
-      const selected = initialWork ?? work.value;
-      initialWork = null;
+      workChecks.replaceChildren();
       work.replaceChildren();
       const all = el("option", "전체 업무");
       all.value = "";
@@ -291,17 +459,27 @@ export function mountProgressSummary(content, { download, date, today, space }) 
         const item = el("option", value.name);
         item.value = value.id;
         work.append(item);
+        const toggle = control(workChecks, value.name, "checkbox");
+        toggle.value = value.id;
+        toggle.onchange = () => {
+          if (toggle.checked) selectedWorks.add(toggle.value);
+          else selectedWorks.delete(toggle.value);
+          remember();
+          show();
+        };
       }
-      chooser.replaceChildren();
+      for (const previous of chooser.querySelectorAll("button")) previous.remove();
       for (const option of work.options) {
         const select = button(chooser, option.textContent, () => {
-          work.value = option.value;
+          selectedWorks.clear();
+          if (option.value) selectedWorks.add(option.value);
           remember();
           show();
         });
         select.dataset.work = option.value;
       }
-      work.value = [...work.options].some(({ value }) => value === selected) ? selected : "";
+      const available = new Set([...work.options].map(({ value }) => value).filter(Boolean));
+      for (const id of selectedWorks) if (!available.has(id)) selectedWorks.delete(id);
       show();
     },
   };

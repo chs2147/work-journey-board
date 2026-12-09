@@ -2,7 +2,7 @@
 
 import { searchTerms, snippet } from "../src/domain/search";
 import { weekIdOf, weekRange } from "../src/domain/week";
-import { noteAnchor } from "./public/materials.js";
+import { noteAnchor } from "./public/note-anchor.js";
 
 export { snippet };
 

@@ -203,24 +203,28 @@ export function mountCabiNoteManagement({ current, send, reload, recover, select
   function populate() {
     const { categories, work, note } = current(noteKey);
     const creating = action === "create";
-    fields.hidden = !creating;
-    message.hidden = creating;
-    category.required = creating;
+    const moving = action === "move";
+    fields.hidden = !creating && !moving;
+    title.closest("label").hidden = !creating;
+    message.hidden = creating || moving;
+    category.required = creating || moving;
     const name = creating
       ? "신규 업무노트"
-      : action === "delete"
-        ? "업무노트 삭제"
-        : note?.value.deleteLocked
-          ? "삭제 잠금 해제"
-          : "삭제 잠금";
+      : moving
+        ? "다른 업무로 옮기기"
+        : action === "delete"
+          ? "업무노트 삭제"
+          : note?.value.deleteLocked
+            ? "삭제 잠금 해제"
+            : "삭제 잠금";
     pick("note-manage-title").textContent = name;
     submit.textContent = creating ? "만들고 편집" : name;
     submit.classList.toggle("danger-action", action === "delete");
-    if (creating) {
+    if (creating || moving) {
       const selected = category.value || work;
       category.replaceChildren();
       for (const { value, target } of categories) {
-        if (!target) continue;
+        if (!target || (moving && value.id === note?.value.category_id)) continue;
         const option = document.createElement("option");
         option.value = value.id;
         option.textContent = value.name;
@@ -245,12 +249,15 @@ export function mountCabiNoteManagement({ current, send, reload, recover, select
     errors: { NOTE_DELETE_LOCKED: "삭제 잠금을 해제한 뒤 다시 시도해 주세요." },
     lock(locked) {
       const { note } = current(noteKey);
-      category.disabled = title.disabled = locked || action !== "create";
+      category.disabled = locked || !["create", "move"].includes(action);
+      title.disabled = locked || action !== "create";
       submit.disabled =
         locked ||
         (action === "create"
           ? !category.value
-          : !note?.note || (action === "delete" && (!note.remove || note.value.deleteLocked)));
+          : !note?.note ||
+            (action === "move" && !category.value) ||
+            (action === "delete" && (!note.remove || note.value.deleteLocked)));
     },
     saved(payload, result, loaded) {
       dialog.close();
@@ -272,11 +279,16 @@ export function mountCabiNoteManagement({ current, send, reload, recover, select
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const { categories, head, note, assets } = current(noteKey);
-    if (action === "create") {
+    if (action === "create" || action === "move") {
       const proof = categories.find(({ value }) => value.id === category.value)?.target;
       if (proof)
         editor.save(
-          { action, category: proof, title: title.value, editedAt: new Date().toISOString() },
+          {
+            action,
+            category: proof,
+            ...(action === "move" ? { note: note?.note } : { title: title.value }),
+            editedAt: new Date().toISOString(),
+          },
           head,
         );
     } else if (note?.note) {
@@ -299,6 +311,7 @@ export function mountCabiNoteManagement({ current, send, reload, recover, select
       if (current().head === undefined || !note.note) return row;
       const locked = note.value.deleteLocked;
       for (const [kind, icon, name] of [
+        ["move", "move", "다른 업무로 옮기기"],
         ["lock", locked ? "lock" : "unlock", locked ? "삭제 잠금 해제" : "삭제 잠금"],
         ["delete", "trash", "업무노트 삭제"],
       ]) {
@@ -311,6 +324,10 @@ export function mountCabiNoteManagement({ current, send, reload, recover, select
           control.classList.add("danger-action");
           control.disabled = locked || !note.remove;
         }
+        if (kind === "move")
+          control.disabled = !current().categories.some(
+            ({ value, target }) => target && value.id !== note.value.category_id,
+          );
         row.append(control);
       }
       return row;

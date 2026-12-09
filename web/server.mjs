@@ -37,6 +37,7 @@ const assets = new Map(
     ["/assets/web-preferences.js", ["text/javascript; charset=utf-8", "./public/web-preferences.js"]],
     ["/assets/web-settings.js", ["text/javascript; charset=utf-8", "./public/web-settings.js"]],
     ["/assets/admin-settings.js", ["text/javascript; charset=utf-8", "./public/admin-settings.js"]],
+    ["/assets/panel-resize.js", ["text/javascript; charset=utf-8", "./public/panel-resize.js"]],
     ["/assets/rail-width.js", ["text/javascript; charset=utf-8", "./public/rail-width.js"]],
     ["/assets/cabi-note-editor.js", ["text/javascript; charset=utf-8", "./public/cabi-note-editor.js"]],
     ["/assets/progress-summary.js", ["text/javascript; charset=utf-8", "./public/progress-summary.js"]],
@@ -44,6 +45,7 @@ const assets = new Map(
     ["/assets/add-work.js", ["text/javascript; charset=utf-8", "./public/add-work.js"]],
     ["/assets/workspace.js", ["text/javascript; charset=utf-8", "./public/workspace.js"]],
     ["/assets/materials.js", ["text/javascript; charset=utf-8", "./public/materials.js"]],
+    ["/assets/note-anchor.js", ["text/javascript; charset=utf-8", "./public/note-anchor.js"]],
     ["/assets/universe.js", ["text/javascript; charset=utf-8", "./public/universe.js"]],
     ["/assets/universe-map.js", ["text/javascript; charset=utf-8", "./public/universe-map.js"]],
     ["/assets/universe-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/universe-data.js"]],
@@ -63,20 +65,26 @@ const assets = new Map(
     ["/assets/weekly-summary.js", ["text/javascript; charset=utf-8", "./public/weekly-summary.js"]],
     ["/assets/space-display.js", ["text/javascript; charset=utf-8", "./public/space-display.js"]],
     ["/assets/workspace-settings.js", ["text/javascript; charset=utf-8", "./public/workspace-settings.js"]],
+    ["/assets/calendar-settings.js", ["text/javascript; charset=utf-8", "./public/calendar-settings.js"]],
     ["/assets/delete-confirm.js", ["text/javascript; charset=utf-8", "./public/delete-confirm.js"]],
     ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
     ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
     ["/assets/entry-structure.js", ["text/javascript; charset=utf-8", "./public/entry-structure.js"]],
+    ["/assets/board-columns.js", ["text/javascript; charset=utf-8", "./public/board-columns.js"]],
     ["/assets/board-drag.js", ["text/javascript; charset=utf-8", "./public/board-drag.js"]],
+    ["/assets/board-menu.js", ["text/javascript; charset=utf-8", "./public/board-menu.js"]],
+    ["/assets/evidence-pack.js", ["text/javascript; charset=utf-8", "./public/evidence-pack.js"]],
     ["/assets/entry-bulk.js", ["text/javascript; charset=utf-8", "./public/entry-bulk.js"]],
     ["/assets/day-mark.js", ["text/javascript; charset=utf-8", "./public/day-mark.js"]],
     ["/assets/calendar-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/calendar-data.js"]],
+    ["/assets/note-edge.js", ["text/javascript; charset=utf-8", "./.vercel/generated/note-edge.js"]],
     ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
     ["/assets/category-order.js", ["text/javascript; charset=utf-8", "./public/category-order.js"]],
     ["/assets/category-lifecycle.js", ["text/javascript; charset=utf-8", "./public/category-lifecycle.js"]],
     ["/assets/tag-filter.js", ["text/javascript; charset=utf-8", "./public/tag-filter.js"]],
     ["/assets/tag-management.js", ["text/javascript; charset=utf-8", "./public/tag-management.js"]],
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
+    ["/assets/cabi-markdown.js", ["text/javascript; charset=utf-8", "./.vercel/generated/cabi-markdown.js"]],
     ["/assets/cabi-document.css", ["text/css; charset=utf-8", "./.vercel/generated/cabi-document.css"]],
     ["/assets/workbench.css", ["text/css; charset=utf-8", "./public/workbench.css"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
@@ -228,7 +236,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|cabi-note|memo-board|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -570,8 +578,10 @@ export function createWebHandler({
           "kanban-manage": workspaces.manageKanban,
           "cabinet-manage": workspaces.manageCabinet,
           "cabi-note": workspaces.saveCabiNote,
+          "memo-board": workspaces.saveMemoBoard,
           "cabi-note-manage": workspaces.manageCabiNote,
           "day-mark": workspaces.saveDayMark,
+          calendar: workspaces.saveCalendar,
           summary: workspaces.saveSummary,
           appearance: workspaces.saveAppearance,
           delete: deleteSpace,
@@ -588,6 +598,7 @@ export function createWebHandler({
             "cabi-note-manage": 220000,
             summary: 250000,
             appearance: 400000,
+            calendar: 400000,
             delete: jsonLimit,
           };
           const payload = await readJson(request, limit[space[2]] ?? 30000);

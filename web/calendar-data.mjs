@@ -1,6 +1,8 @@
 import { DAY_MARK_KINDS, LABEL_MAX, isDayMarkKind } from "../src/domain/dayMark";
 import { COMPANY_DATE_RE, resolveHolidays } from "../src/domain/holidaysKr";
 
+export { weekIdOf, weekStart, weeksOfIsoYear } from "../src/domain/week";
+
 export { DAY_MARK_LABEL, LABEL_MAX, markText, markShort } from "../src/domain/dayMark";
 
 export const leaveKinds = DAY_MARK_KINDS.filter((kind) => kind !== "holiday");

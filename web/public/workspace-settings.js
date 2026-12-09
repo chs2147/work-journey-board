@@ -2,6 +2,7 @@
 import { displaySpaceMark } from "/assets/space-display.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 import { toneStatus } from "/assets/status-tone.js";
+import { mountCalendarSettings } from "/assets/calendar-settings.js";
 
 function warn(event) {
   event.preventDefault();
@@ -19,6 +20,12 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   const preview = form.querySelector("#appearance-preview");
   const status = form.querySelector("#appearance-status");
   const save = form.querySelector('button[type="submit"]');
+  const calendar = mountCalendarSettings(container.querySelector("#calendar-settings"), {
+    request,
+    reload,
+    recover,
+    applyRecord,
+  });
   const deletion = mountDeleteConfirmation(container.querySelector(".delete-panel"), {
     send: (payload) => request("/delete", payload),
     complete: onDeleted,
@@ -56,7 +63,9 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   }
 
   function canLeave() {
-    return !saving && (!dirty() || confirm("저장하지 않은 워크스페이스 설정을 버릴까요?"));
+    return (
+      !saving && (!dirty() || confirm("저장하지 않은 워크스페이스 설정을 버릴까요?")) && calendar.canLeave()
+    );
   }
 
   form.addEventListener("input", () => {
@@ -118,6 +127,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
   });
   return {
     update(next) {
+      calendar.update(next);
       latest = next;
       deletion.update(next.look.name);
       if (!base || (!saving && !dirty())) adopt(next);
@@ -128,6 +138,7 @@ export function mountWorkspaceSettings(container, { request, applyRecord, reload
     canLeave,
     reset() {
       stopped = true;
+      calendar.reset();
       removeEventListener("beforeunload", warn);
     },
   };

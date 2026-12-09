@@ -179,11 +179,11 @@ export function mountCategorySettings(dialog, { categories, tagsFor, send, reloa
     }
   });
   return {
-    open() {
+    open(category) {
       if (dialog.open) return;
       const rows = options();
       populate(rows);
-      select(rows.length === 1 ? rows[0] : null);
+      select(rows.find(({ value }) => value.id === category) ?? (rows.length === 1 ? rows[0] : null));
       dialog.showModal();
       (base ? name : choose).focus();
     },

@@ -1,14 +1,17 @@
 /* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout, URLSearchParams */
 import {
   displaySpaceMark,
+  hiddenSpaces,
   orderSpaces,
   rememberSpaceOrder,
+  rememberHiddenSpaces,
   spaceSettingsLink,
 } from "/assets/space-display.js";
 import { recentWorkspace, showFirstHelp, spaceStart } from "/assets/web-preferences.js";
 import { mountDeleteConfirmation } from "/assets/delete-confirm.js";
 import { toneStatus } from "/assets/status-tone.js";
 import { mountOtp } from "/assets/otp-input.js";
+import { enableCardReordering, reorderVisibleCards } from "/assets/kanban.js";
 
 const messages = {
   CODE_REJECTED: "인증번호를 확인해 주세요. 만료되었다면 다시 받아 주세요.",
@@ -193,6 +196,7 @@ if (list || usageList) {
   const suspended = document.querySelector("#account-suspended");
   const orderButton = document.querySelector("#edit-space-order");
   const recentLink = document.querySelector("#recent-space");
+  const hiddenPanel = document.querySelector("#hidden-spaces");
   const welcome = document.querySelector("#space-welcome");
   if (welcome) {
     document.querySelector("#close-space-welcome").addEventListener("click", () => {
@@ -216,6 +220,8 @@ if (list || usageList) {
     });
   let requestNumber = 0;
   let shown = [];
+  let spaces = [];
+  let hidden = new Set();
   let orderScope;
   let ordering = false;
   const account = document.querySelector("#account-email");
@@ -232,8 +238,14 @@ if (list || usageList) {
       recentLink.textContent = "";
     }
     if (welcome) welcome.hidden = true;
+    if (hiddenPanel) {
+      hiddenPanel.hidden = true;
+      hiddenPanel.querySelector("ul").replaceChildren();
+    }
     deletion?.update("");
     shown = [];
+    spaces = [];
+    hidden.clear();
     orderScope = undefined;
     ordering = false;
   }
@@ -242,21 +254,60 @@ if (list || usageList) {
     clearPage();
     location.replace(path);
   }
+  function setHidden(space, hide) {
+    if (hide) hidden.add(space.id);
+    else hidden.delete(space.id);
+    const saved = rememberHiddenSpaces(orderScope, hidden);
+    renderSpaces();
+    status.textContent = hide
+      ? "워크스페이스를 목록에서 숨겼습니다."
+      : "워크스페이스를 목록에 다시 표시했습니다.";
+    if (!saved) status.textContent += " 현재 화면에만 적용했습니다.";
+    if (hide) {
+      hiddenPanel.open = true;
+      hiddenPanel.querySelector(`[data-id="${space.id}"] button`)?.focus();
+    } else list.querySelector(`[data-space-row="${space.id}"] a`)?.focus();
+  }
+  function reorder(source, target, after, direction) {
+    const previous = spaces.map(({ id }) => id);
+    const order = reorderVisibleCards(
+      previous,
+      shown.map(({ id }) => id),
+      source,
+      target,
+      after,
+    );
+    if (!order) return;
+    const lookup = new Map(spaces.map((space) => [space.id, space]));
+    spaces = order.map((id) => lookup.get(id));
+    const remembered = rememberSpaceOrder(spaces, orderScope);
+    renderSpaces();
+    const row = list.querySelector(`[data-space-row="${source}"]`);
+    (
+      row?.querySelector(`[data-direction="${direction}"]:not(:disabled)`) ??
+      row?.querySelector("[data-space-grip]")
+    )?.focus();
+    status.textContent = remembered
+      ? "이 브라우저의 워크스페이스 순서를 저장했습니다."
+      : "현재 화면에 워크스페이스 순서를 적용했습니다.";
+  }
   function renderSpaces() {
+    shown = spaces.filter((space) => !hidden.has(space.id));
     orderButton.hidden = shown.length < 2;
     orderButton.querySelector(".web-label").textContent = ordering ? "순서 편집 닫기" : "목록 순서";
     orderButton.setAttribute("aria-pressed", String(ordering));
     const recentId = recentWorkspace(orderScope)?.id;
     const recent = shown.find(({ id }) => id === recentId);
     recentLink.hidden = !recent;
-    recentLink.href = recent ? spaceStart(recent.id) : "/spaces";
+    recentLink.href = recent ? spaceStart(recent.id, orderScope) : "/spaces";
     recentLink.textContent = recent ? "최근 워크스페이스 열기 · " + recent.name : "";
     list.replaceChildren(
       ...shown.map((space, index) => {
         const item = document.createElement("li");
         item.className = "space-list-row";
+        item.dataset.spaceRow = space.id;
         const title = document.createElement("a");
-        title.href = spaceStart(space.id);
+        title.href = spaceStart(space.id, orderScope);
         const mark = document.createElement("span");
         displaySpaceMark(mark, space);
         const name = document.createElement("span");
@@ -266,6 +317,13 @@ if (list || usageList) {
         if (ordering) {
           const actions = document.createElement("div");
           actions.className = "space-order-actions";
+          const grip = document.createElement("button");
+          grip.className = "quiet kanban-handle";
+          grip.type = "button";
+          grip.textContent = "⠿";
+          grip.dataset.spaceGrip = "";
+          grip.setAttribute("aria-label", space.name + " 순서 끌기");
+          actions.append(grip);
           for (const [label, direction] of [
             ["위로", -1],
             ["아래로", 1],
@@ -284,25 +342,52 @@ if (list || usageList) {
             move.dataset.direction = String(direction);
             move.disabled = next < 0 || next >= shown.length;
             move.addEventListener("click", () => {
-              [shown[index], shown[next]] = [shown[next], shown[index]];
-              const remembered = rememberSpaceOrder(shown, orderScope);
-              renderSpaces();
-              const row = list.children[next];
-              const selector = `[data-direction="${direction}"]:not(:disabled)`;
-              (row.querySelector(selector) ?? row.querySelector("button:not(:disabled)"))?.focus();
-              status.textContent = remembered
-                ? "이 브라우저의 워크스페이스 순서를 저장했습니다."
-                : "현재 화면에 워크스페이스 순서를 적용했습니다.";
+              reorder(space.id, shown[next].id, direction > 0, direction);
             });
             actions.append(move);
           }
           item.append(actions);
-        } else item.append(spaceSettingsLink(space));
+        } else {
+          const actions = document.createElement("div");
+          actions.className = "space-order-actions";
+          const hide = document.createElement("button");
+          hide.type = "button";
+          hide.className = "quiet";
+          hide.textContent = "숨기기";
+          hide.setAttribute("aria-label", space.name + " 목록에서 숨기기");
+          hide.onclick = () => setHidden(space, true);
+          actions.append(spaceSettingsLink(space), hide);
+          item.append(actions);
+        }
         return item;
       }),
     );
-    empty.hidden = shown.length > 0;
+    const hiddenRows = spaces.filter((space) => hidden.has(space.id));
+    hiddenPanel.hidden = hiddenRows.length === 0;
+    hiddenPanel.querySelector("ul").replaceChildren(
+      ...hiddenRows.map((space) => {
+        const row = document.createElement("li");
+        row.className = "space-list-row";
+        row.dataset.id = space.id;
+        const name = document.createElement("span");
+        name.textContent = space.name;
+        const restore = document.createElement("button");
+        restore.type = "button";
+        restore.className = "quiet";
+        restore.textContent = "다시 표시";
+        restore.setAttribute("aria-label", space.name + " 목록에 다시 표시");
+        restore.onclick = () => setHidden(space, false);
+        row.append(name, restore);
+        return row;
+      }),
+    );
+    empty.hidden = spaces.length > 0;
   }
+  if (list)
+    enableCardReordering(list, reorder, "data-space-row", "data-space-grip", (key, direction) => {
+      const index = shown.findIndex(({ id }) => id === key);
+      if (shown[index + direction]) reorder(key, shown[index + direction].id, direction > 0, direction);
+    });
   orderButton?.addEventListener("click", () => {
     ordering = !ordering;
     status.textContent = "";
@@ -327,7 +412,8 @@ if (list || usageList) {
         return;
       }
       orderScope = data.orderScope;
-      shown = orderSpaces(data.spaces, orderScope);
+      spaces = orderSpaces(data.spaces, orderScope);
+      hidden = hiddenSpaces(orderScope);
       renderSpaces();
       if (showFirstHelp()) welcome.hidden = false;
       status.textContent = notice === "space-removed" ? "워크스페이스를 삭제했습니다." : "";

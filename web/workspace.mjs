@@ -3,8 +3,28 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
 import { WebError } from "./upstream.mjs";
-import { cabiNoteImage, isLibraryView, libraryHas, noteImage, projectLibraryRecord } from "./materials.mjs";
-import { isSummaryWeek, weekMemoText } from "./.vercel/generated/note-text.mjs";
+import {
+  cabiNoteImage,
+  editableMemoText,
+  isLibraryView,
+  libraryHas,
+  noteImage,
+  projectLibraryRecord,
+  webUrl,
+} from "./materials.mjs";
+import {
+  BOX_DEFAULT_W,
+  EDGE_MAX,
+  clampImageWidth,
+  clampLinkWidth,
+  clampWidth,
+  isSummaryWeek,
+  makeLinkBox,
+  LINK_TEXT_MAX,
+  CAPTION_MAX,
+  snap,
+  weekMemoText,
+} from "./.vercel/generated/note-text.mjs";
 import {
   cleanName,
   isColor,
@@ -106,6 +126,8 @@ const sectionIconIds = new Set(SECTION_ICONS.map(({ id }) => id));
 const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"];
 const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
+const memoBoardPurpose = "/memo-board";
+const memoBoardTables = new Set(["week_note", "cabi_board"]);
 const cabiCategoryPurpose = "/cabi-category";
 const cabiAssetPurpose = "/cabi-asset";
 const cabiRemovePurpose = "/cabi-note-remove";
@@ -184,7 +206,10 @@ export function createWorkspaceAccess(upstream, secret) {
       key: settingsKey,
       table: "app_meta",
       rev,
-      value: { look: settings?.workspace?.name ? workspaceLook(settings.workspace) : null },
+      value: {
+        look: settings?.workspace?.name ? workspaceLook(settings.workspace) : null,
+        holiday: calendarPreferences(settings?.holiday),
+      },
     };
     if (settings && Number.isSafeInteger(rev) && rev >= 0)
       result.edit = seal(session, id, { rev, value: record.value }, appearancePurpose);
@@ -401,6 +426,24 @@ export function createWorkspaceAccess(upstream, secret) {
         ? { week_id: record.value.week_id, memo: weekMemoText(record.value.doc) }
         : projectLibraryRecord(record.table, record.value);
       if (
+        !report &&
+        memoBoardTables.has(record.table) &&
+        revisionKnown &&
+        (rev === 0 || (typeof record.seq === "string" && sequence.test(record.seq) && record.seq !== "0"))
+      ) {
+        result.boardEdit = seal(
+          session,
+          id,
+          {
+            table: record.table,
+            key: record.key,
+            rev,
+            seq: record.seq ?? "0",
+          },
+          memoBoardPurpose,
+        );
+      }
+      if (
         view === "cabinet" &&
         record.table === "cabi_note" &&
         revisionKnown &&
@@ -472,20 +515,26 @@ export function createWorkspaceAccess(upstream, secret) {
     return { schema, manifest: info.manifestHash };
   }
 
+  async function recordAtRevision(session, id, base, info) {
+    if (base.rev !== 0)
+      return (await upstream.pull(session, id, String(BigInt(base.seq) - 1n), 1)).changes?.[0];
+    const keyNum = BigInt("0x" + base.key);
+    const previousTable = {
+      cabi_note: "cabi_entry_link",
+      cabi_board: "cabi_asset",
+      week_note: "universe_relation",
+    };
+    const after =
+      keyNum === 0n
+        ? [previousTable[base.table], "f".repeat(64)]
+        : [base.table, (keyNum - 1n).toString(16).padStart(64, "0")];
+    return (await upstream.records(session, id, info.manifest, after, 1)).records?.[0];
+  }
+
   async function cabiNote(session, id, token) {
     const base = open(session, id, token, cabiNotePurpose);
     const info = await header(session, id);
-    let row;
-    if (base.rev === 0) {
-      const keyNum = BigInt("0x" + base.key);
-      const after =
-        keyNum === 0n
-          ? ["cabi_entry_link", "f".repeat(64)]
-          : ["cabi_note", (keyNum - 1n).toString(16).padStart(64, "0")];
-      row = (await upstream.records(session, id, info.manifest, after, 1)).records?.[0];
-    } else {
-      row = (await upstream.pull(session, id, String(BigInt(base.seq) - 1n), 1)).changes?.[0];
-    }
+    const row = await recordAtRevision(session, id, { ...base, table: "cabi_note" }, info);
     if (row?.key !== base.key || row.table !== "cabi_note" || !row.value || (row.rev ?? 0) !== base.rev)
       throw new WebError("NOTE_CONFLICT", 409);
     return { base, value: row.value, writable: info.schema === 20 };
@@ -526,6 +575,48 @@ export function createWorkspaceAccess(upstream, secret) {
 
   return {
     spaceOrderScope,
+    async saveCalendar(session, id, { opId, edit, krEnabled, company, off }) {
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        typeof krEnabled !== "boolean" ||
+        !Array.isArray(company) ||
+        !Array.isArray(off) ||
+        off.some((date) => !validDueDate(date))
+      )
+        throw invalid();
+      const dates = new Set();
+      const holidays = company.map((item) => {
+        const { date, name } = item ?? {};
+        if (
+          typeof date !== "string" ||
+          !validDueDate(date.length === 5 ? "2000-" + date : date) ||
+          typeof name !== "string" ||
+          name.length > dayMarkLabelMax ||
+          /[\r\n\0]/.test(name) ||
+          dates.has(date)
+        )
+          throw invalid();
+        dates.add(date);
+        return { date, name: name.trim() };
+      });
+      const before = edit === null ? null : open(session, id, edit, appearancePurpose, appearanceTokenLimit);
+      const prefs = before?.value == null ? {} : settingsOf(before.value);
+      if (!prefs) throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const holiday = { ...prefs.holiday, krEnabled, company: holidays, off: [...new Set(off)] };
+      const change = {
+        table: "app_meta",
+        key: settingsKey,
+        baseRev: before?.rev ?? null,
+        value: { key: "settings", value: JSON.stringify({ ...prefs, holiday }) },
+      };
+      const saved = await upstream.pushChanges(session, id, opId, [change]);
+      if (saved.applied === false) throw new WebError("CALENDAR_CONFLICT", 409);
+      const rev = saved.records?.[0]?.rev;
+      if (saved.applied !== true || !Number.isSafeInteger(rev) || rev < 1) throw invalidUpstream();
+      return { record: projectAppearance(change, session, id, rev) };
+    },
     async saveAppearance(session, id, payload) {
       const { opId, edit, name, color, icon, editedAt } = payload;
       if (
@@ -767,6 +858,213 @@ export function createWorkspaceAccess(upstream, secret) {
       if (saved.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
+    async saveMemoBoard(session, id, payload) {
+      const { board, week, opId, action, object, text, x, y, width, height, relation, card } = payload;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        ![
+          "add",
+          "edit",
+          "place",
+          "resize",
+          "create-edge",
+          "edit-edge",
+          "delete-edge",
+          "add-link",
+          "edit-link",
+          "caption",
+          "duplicate",
+          "front",
+          "back",
+          "resize-height",
+        ].includes(action)
+      )
+        throw invalid();
+      if (
+        action === "place" &&
+        (!Number.isInteger(x) || x < 0 || x > 16000 || !Number.isInteger(y) || y < 0 || y > 16000)
+      )
+        throw invalid();
+      if (action === "resize" && (!Number.isInteger(width) || width < 80 || width > 1600)) throw invalid();
+      if (
+        action === "resize-height" &&
+        height !== null &&
+        (!Number.isInteger(height) || height < 80 || height > 1200)
+      )
+        throw invalid();
+      if (action === "caption" && (typeof text !== "string" || text.length > CAPTION_MAX)) throw invalid();
+      if (
+        ["add-link", "edit-link"].includes(action) &&
+        (!webUrl(card?.url) ||
+          card.url.length > 2048 ||
+          [card.title, card.note].some((part) => typeof part !== "string" || part.length > LINK_TEXT_MAX))
+      )
+        throw invalid();
+      if (
+        ["add", "edit"].includes(action) &&
+        (typeof text !== "string" || !text.trim() || text.length > 15000)
+      )
+        throw invalid();
+      const info = await header(session, id);
+      if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
+      let base, value, doc;
+      if (board === null && ["add", "add-link"].includes(action) && isSummaryWeek(week)) {
+        base = { table: "week_note", key: hash(["week_note", [week]]), rev: null };
+        value = { week_id: week };
+        // Legacy day memos remain in the journal and in the date view.
+        doc = { v: 1, boxes: [] };
+      } else {
+        base = open(session, id, board, memoBoardPurpose);
+        if (!memoBoardTables.has(base.table)) throw invalid();
+        const row = await recordAtRevision(session, id, base, info);
+        if (row?.table !== base.table || row.key !== base.key || (row.rev ?? 0) !== base.rev || !row.value)
+          throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        value = row.value;
+        try {
+          doc = JSON.parse(value.doc);
+        } catch {
+          throw new WebError("MEMO_BOARD_FORMAT", 409);
+        }
+        if (doc?.v !== 1 || !Array.isArray(doc.boxes)) throw new WebError("MEMO_BOARD_FORMAT", 409);
+      }
+      if (action.endsWith("-edge")) {
+        const edges = doc.edges ?? [];
+        if (!Array.isArray(edges)) throw new WebError("MEMO_BOARD_FORMAT", 409);
+        const index = action === "create-edge" ? -1 : edges.findIndex((edge) => edge?.id === object);
+        if (action !== "create-edge" && (index < 0 || typeof object !== "string" || !object))
+          throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        if (action === "delete-edge") edges.splice(index, 1);
+        else {
+          const { from, to, dir, label, dash } = relation ?? {};
+          if (
+            typeof from !== "string" ||
+            typeof to !== "string" ||
+            !from ||
+            !to ||
+            from === to ||
+            !["one", "both", "none"].includes(dir) ||
+            typeof label !== "string" ||
+            label.length > 20 ||
+            typeof dash !== "boolean" ||
+            ![from, to].every((key) => doc.boxes.some((box) => box?.id === key))
+          )
+            throw invalid();
+          if (
+            edges.some(
+              (edge, i) =>
+                i !== index &&
+                ((edge?.from === from && edge.to === to) || (edge?.from === to && edge.to === from)),
+            )
+          )
+            throw new WebError("MEMO_EDGE_EXISTS", 409);
+          const update = { from, to, dir, label: label.trim(), dash };
+          if (index >= 0) edges[index] = { ...edges[index], ...update };
+          else {
+            if (edges.length >= EDGE_MAX) throw new WebError("SPACE_LIMIT", 413);
+            edges.push({ id: opId, ...update });
+          }
+        }
+        if (edges.length) doc.edges = edges;
+        else delete doc.edges;
+      } else {
+        if (["add", "add-link"].includes(action)) {
+          const bottom = doc.boxes.reduce(
+            (end, box) =>
+              Math.max(
+                end,
+                (Number(box?.y) || 0) + Math.max(120, Number(box?.frameH) || Number(box?.h) || 0),
+              ),
+            0,
+          );
+          const place = {
+            x: 24,
+            y: snap(Math.min(16000, bottom + 24)),
+            z: 1 + doc.boxes.reduce((z, box) => Math.max(z, Number(box?.z) || 0), 0),
+          };
+          doc.boxes.push(
+            action === "add-link"
+              ? makeLinkBox(opId, webUrl(card.url), place, card.title, card.note)
+              : {
+                  id: opId,
+                  kind: "text",
+                  ...place,
+                  w: BOX_DEFAULT_W,
+                },
+          );
+        }
+        const box = doc.boxes.find(
+          (item) => item?.id === (["add", "add-link"].includes(action) ? opId : object),
+        );
+        if (!box) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        if (action === "place") {
+          Object.assign(box, { x: snap(x), y: snap(y) });
+        } else if (action === "resize") {
+          const clamp =
+            box.kind === "image" ? clampImageWidth : box.kind === "link" ? clampLinkWidth : clampWidth;
+          box.w = clamp(width);
+        } else if (action === "resize-height") {
+          if (height === null) {
+            delete box.frameH;
+            delete box.heightSet;
+          } else {
+            box.frameH = height;
+            if (box.kind === "text") box.heightSet = true;
+          }
+        } else if (action === "edit-link") {
+          if (box.kind !== "link") throw invalid();
+          const link = makeLinkBox(box.id, webUrl(card.url), box, card.title, card.note);
+          Object.assign(box, { url: link.url, title: link.title, note: link.note });
+        } else if (action === "caption") {
+          if (box.kind !== "image") throw invalid();
+          box.caption = text.replace(/\s+/g, " ").trim();
+        } else if (action === "duplicate") {
+          const clone = { ...box };
+          delete clone.refs;
+          doc.boxes.push({
+            ...clone,
+            id: opId,
+            x: snap(Math.min(16000, Number(box.x || 0) + 24)),
+            y: snap(Math.min(16000, Number(box.y || 0) + 24)),
+            z: 1 + doc.boxes.reduce((z, item) => Math.max(z, Number(item?.z) || 0), 0),
+          });
+        } else if (action === "front" || action === "back") {
+          const others = doc.boxes.filter((item) => item !== box).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
+          const order = action === "front" ? [...others, box] : [box, ...others];
+          for (const [index, item] of order.entries()) item.z = index + 1;
+        } else if (action !== "add-link") {
+          if (
+            box.kind !== "text" ||
+            box.widget ||
+            box.resource ||
+            (action === "edit" && !editableMemoText(box.content))
+          )
+            throw new WebError("MEMO_BOARD_FORMAT", 409);
+          box.content = {
+            type: "doc",
+            content: text.split(/\r?\n/).map((line) => ({
+              type: "paragraph",
+              ...(line ? { content: [{ type: "text", text: line }] } : {}),
+            })),
+          };
+        }
+      }
+      const serialized = JSON.stringify(doc);
+      if (Buffer.byteLength(serialized) > 900_000) throw new WebError("SPACE_LIMIT", 413);
+      const next = { ...value, doc: serialized, updated_at: new Date().toISOString() };
+      if (base.table === "cabi_board") next.revision = value.revision + 1;
+      const result = await upstream.pushChanges(session, id, opId, [
+        {
+          table: base.table,
+          key: base.key,
+          baseRev: base.rev,
+          value: next,
+        },
+      ]);
+      if (result.applied === false) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+      if (result.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
     async readCabiNote(session, id, token) {
       const { value, writable } = await cabiNote(session, id, token);
       return { ...noteDocument(value), writable };
@@ -795,7 +1093,12 @@ export function createWorkspaceAccess(upstream, secret) {
       ]);
       if (result.applied === false) throw new WebError("NOTE_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
-      return { saved: true };
+      const row = result.records?.find(({ table, key }) => table === "cabi_note" && key === base.key);
+      const noteToken =
+        row?.rev === base.rev + 1 && typeof row.seq === "string" && row.seq !== "0" && sequence.test(row.seq)
+          ? seal(session, id, { key: base.key, rev: row.rev, seq: row.seq }, cabiNotePurpose)
+          : null;
+      return { saved: true, note: noteToken, title: updated.title };
     },
     async manageCabiNote(session, id, payload) {
       if (!upstream.cabinetManagementEnabled) throw new WebError("CABINET_UNAVAILABLE", 503);
@@ -820,20 +1123,41 @@ export function createWorkspaceAccess(upstream, secret) {
             value: newNote(opId, category.value.id, payload.title, timestamp),
           },
         ];
-      } else if (action === "lock") {
-        if (typeof payload.locked !== "boolean") throw invalid();
+      } else if (action === "lock" || action === "move") {
+        if (action === "lock" && typeof payload.locked !== "boolean") throw invalid();
         const source = await cabiNote(session, id, payload.note).catch((error) => {
           if (error.message === "NOTE_CONFLICT") throw new WebError("ENTRY_CONFLICT", 409);
           throw error;
         });
         if (!source.writable) throw new WebError("READ_ONLY", 403);
         key = source.base.key;
+        let next = { ...source.value, delete_locked: Number(payload.locked) };
+        const guards = [];
+        if (action === "move") {
+          const category = open(session, id, payload.category, cabiCategoryPurpose);
+          const at = typeof payload.editedAt === "string" ? Date.parse(payload.editedAt) : NaN;
+          if (
+            !Number.isFinite(at) ||
+            at > Date.now() + 300000 ||
+            new Date(at).toISOString() !== payload.editedAt ||
+            category.value.id === source.value.category_id
+          )
+            throw invalid();
+          guards.push({ table: "category", key: category.key, baseRev: category.rev, value: category.value });
+          next = {
+            ...source.value,
+            category_id: category.value.id,
+            revision: source.value.revision + 1,
+            updated_at: new Date(Math.max(at, (Date.parse(source.value.updated_at) || 0) + 1)).toISOString(),
+          };
+        }
         changes = [
+          ...guards,
           {
             table: "cabi_note",
             key,
             baseRev: source.base.rev,
-            value: { ...source.value, delete_locked: Number(payload.locked) },
+            value: next,
           },
         ];
       } else if (action === "delete") {

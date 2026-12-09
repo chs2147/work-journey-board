@@ -1,5 +1,5 @@
 import { Editor, type JSONContent } from "@tiptap/core";
-export { alterCabiBlock } from "../src/ui/cabinet/cabiBlockMoves";
+export { alterCabiBlock, slashAllowed } from "../src/ui/cabinet/cabiBlockMoves";
 import { isOpenableUrl } from "../src/domain/links";
 import { cabiDocumentExtensions } from "../src/ui/cabinet/cabiDocumentExtensions";
 import styles from "../src/ui/cabinet/Cabi.module.css";

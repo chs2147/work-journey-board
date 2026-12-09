@@ -1,7 +1,18 @@
 /* global URL */
 import { noteToText, parseNoteDoc } from "../src/domain/note";
 import { weeksInIsoYear } from "../src/domain/week";
-export { EDGE_MAX } from "../src/domain/note";
+export {
+  BOX_DEFAULT_W,
+  EDGE_MAX,
+  snap,
+  clampWidth,
+  clampImageWidth,
+  clampLinkWidth,
+  makeLinkBox,
+  boxFrameH,
+  CAPTION_MAX,
+} from "../src/domain/note";
+export { LINK_TEXT_MAX } from "../src/domain/links";
 
 export function weekMemoText(doc) {
   const note = parseNoteDoc(doc);

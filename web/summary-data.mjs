@@ -8,6 +8,7 @@ import {
   heatGrid,
   heatRange,
   journeyMap,
+  journeySpan,
   defaultMapUnit,
 } from "../src/domain/insights";
 import { addDays, weekIdOf, weekTitle } from "../src/domain/week";
@@ -39,12 +40,13 @@ export function summaryData(rows, date, includeMemo) {
   };
 }
 
-export function progressData(rows, { date, from, to, categoryId }) {
+export function progressData(rows, { date, from, to, categoryId, categoryIds, mapUnit, wholeWork = false }) {
   const table = (name) =>
     rows.filter(({ table, value }) => table === name && value).map(({ value }) => value);
   const categories = table("category").sort((a, b) => a.sort_order - b.sort_order);
   const span = { fromWeek: weekIdOf(from), toWeek: weekIdOf(to) };
-  const items = table("entry_item")
+  const allItems = table("entry_item");
+  const items = allItems
     .filter((row) => row.date >= from && row.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq);
   const periods = table("category_period");
@@ -54,7 +56,7 @@ export function progressData(rows, { date, from, to, categoryId }) {
       .map(({ date, kind }) => [date, kind]),
   );
   return categories
-    .filter(({ id }) => !categoryId || categoryId === id)
+    .filter(({ id }) => (categoryIds?.size ? categoryIds.has(id) : !categoryId || categoryId === id))
     .map((category) => {
       const { id, name } = category;
       const categoryPeriods = periods
@@ -91,32 +93,26 @@ export function progressData(rows, { date, from, to, categoryId }) {
         startDate: categoryPeriods[0]?.startDate ?? null,
         endDate: categoryPeriods.at(-1)?.endDate ?? null,
       };
+      const mapItems = wholeWork ? allItems.filter(({ category_id }) => category_id === id) : records;
+      const mapDays = [
+        ...mapItems.reduce((counts, { date }) => counts.set(date, (counts.get(date) ?? 0) + 1), new Map()),
+      ].map(([date, items]) => ({ date, items }));
+      const mapSpan = (wholeWork && journeySpan(categoryPeriods, mapDays, date)) || span;
       return {
         id,
         name,
         timeline,
-        journey: journeyMap(
-          [
-            ...records.reduce(
-              (counts, item) => counts.set(item.date, (counts.get(item.date) ?? 0) + 1),
-              new Map(),
-            ),
-          ].map(([date, items]) => ({ date, items })),
-          categoryPeriods,
-          span,
-          date,
-          defaultMapUnit(span),
-        ),
+        journey: journeyMap(mapDays, categoryPeriods, mapSpan, date, mapUnit || defaultMapUnit(mapSpan)),
         counts: timelineCounts(timeline),
         markdown: timelineMarkdown(timeline, { ...meta, exportedOn: date }),
       };
     })
-    .filter(({ timeline }) => categoryId || timeline.length);
+    .filter(({ timeline }) => categoryId || categoryIds?.size || timeline.length);
 }
 
 export const progressStart = (date) => addDays(date, -27);
 
-export function activityData(rows, today, unit, anchor, categoryId) {
+export function activityData(rows, today, unit, anchor, categoryId, categoryIds) {
   const activity = new Map(),
     periods = [],
     categories = [],
@@ -124,7 +120,11 @@ export function activityData(rows, today, unit, anchor, categoryId) {
   let first = null;
   for (const { table, value } of rows) {
     if (!value) continue;
-    if (table === "category" && (!categoryId || value.id === categoryId)) categories.push(value);
+    if (
+      table === "category" &&
+      (categoryIds?.size ? categoryIds.has(value.id) : !categoryId || value.id === categoryId)
+    )
+      categories.push(value);
     if (table === "day_mark") marks[value.date] = value.kind;
     if (table === "category_period")
       periods.push({ categoryId: value.category_id, startDate: value.start_date, endDate: value.end_date });

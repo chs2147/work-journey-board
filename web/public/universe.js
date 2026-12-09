@@ -109,7 +109,7 @@ function connectedList(node, graph, select, categories) {
   return details;
 }
 
-export function renderUniverseDetail(node, graph, { workspace, anchor, select, categories }) {
+export function renderUniverseDetail(node, graph, { workspace, anchor, select, categories, collect }) {
   const detail = element("article", "", "material-detail universe-detail");
   detail.append(
     element("p", context(node, categories, !node.members), "record-meta"),
@@ -120,6 +120,7 @@ export function renderUniverseDetail(node, graph, { workspace, anchor, select, c
     if (showText && row.text) item.append(element("p", row.text, "summary-text"));
     if (row.kind !== "category" && row.kind !== "tag")
       item.append(makeLink("원본 열기", originalLink(workspace, row, anchor)));
+    if (collect) item.append(button("근거 묶음에 담기", () => collect(row.key)));
     const children = graph.children.get(row.key) ?? [];
     if (children.length) {
       const sublist = element("details", "", "universe-fold");

@@ -1,10 +1,10 @@
 import { mountProgressSummary } from "/assets/progress-summary.js";
 import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.js";
 import { mountAddWork } from "/assets/add-work.js";
-/* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage */
+import { noteAnchor } from "/assets/note-anchor.js";
+/* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage, window */
 import {
   cabinetEntries,
-  noteAnchor,
   noteMarkdown,
   renderCabinet,
   renderMaterial,
@@ -15,13 +15,16 @@ import { mountJournalExport } from "/assets/journal-export.js";
 import { iconLabel } from "/assets/web-icons.js";
 import { toneStatus } from "/assets/status-tone.js";
 import { mountDateEcho } from "/assets/date-echo.js";
-import { rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
-import { displaySpaceMark, orderSpaces, spaceSettingsLink } from "/assets/space-display.js";
+import { boardMemory, rememberBoard, rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
+import { displaySpaceMark, hiddenSpaces, orderSpaces, spaceSettingsLink } from "/assets/space-display.js";
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
 import { mountEntryStructure } from "/assets/entry-structure.js";
+import { mountPanelResize } from "/assets/panel-resize.js";
 import { mountBoardDrag } from "/assets/board-drag.js";
+import { mountBoardMenu } from "/assets/board-menu.js";
+import { addEvidence, mountEvidencePack } from "/assets/evidence-pack.js";
 import { mountEntryBulk } from "/assets/entry-bulk.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
 import { mountCategoryOrder } from "/assets/category-order.js";
@@ -58,6 +61,8 @@ const searchData = view === "search" ? await import("/assets/search-data.js") : 
 const initialKnowledge = address.get("card");
 const knowledgeKey = /^[a-f0-9]{64}$/.test(initialKnowledge) ? initialKnowledge : null;
 const hasCalendar = view === "day" || view === "week";
+const boardMenu = hasCalendar ? mountBoardMenu(journal) : null;
+const columnLayout = view === "week" ? await import("/assets/board-columns.js") : null;
 const calendar = hasCalendar ? await import("/assets/calendar-data.js") : null;
 const dayMarkUi = hasCalendar ? await import("/assets/day-mark.js") : null;
 const kanbanRules = view === "kanban" ? await import("/assets/kanban-data.js") : null;
@@ -101,6 +106,8 @@ const searchType = pick("search-type");
 const searchTrail = pick("search-trail");
 const universePeriod = pick("universe-period");
 const universeKind = pick("universe-kind");
+const universeTag = pick("universe-tag");
+let universeTagToRestore;
 const universeQuery = pick("universe-query");
 let universeSnapshot;
 let universeGraph;
@@ -151,6 +158,8 @@ let searchIndex = [];
 let searchHits = [];
 let focusedKnowledge;
 const cabinetKind = pick("cabinet-kind");
+const cabinetScope = pick("cabinet-scope");
+const cabinetLayout = pick("cabinet-layout");
 const notesDownload = pick("notes-markdown");
 let cabinetLinks = [];
 let currentNoteMarkdown = "";
@@ -164,6 +173,123 @@ const spaceStatus = pick("space-picker-status");
 const editorContext = pick("record-context");
 const editorStatus = pick("record-status");
 const editorHome = editor.parentElement;
+const columns = content.closest(".journal-columns");
+const surface = content.closest(".workbench-surface");
+const body = content.closest(".journal-body");
+const widePanels = "(min-width: 1100px)";
+if (["important", "summary", "search", "export"].includes(view)) {
+  surface.id = "workbench-panel";
+  mountPanelResize(surface, {
+    key: view,
+    label: "작업 패널 너비 조절",
+    property: "--workbench-panel-width",
+    scope: body,
+    direction: view === "important" || view === "export" ? 1 : -1,
+    minimum: view === "important" ? 275 : 320,
+    initial: view === "important" ? 340 : view === "export" ? 720 : 460,
+    maximum: view === "export" ? 1200 : 640,
+    share: view === "export" ? 0.9 : 0.56,
+    media: widePanels,
+  });
+}
+if (["day", "week", "kanban", "universe", "cabinet"].includes(view)) {
+  mountPanelResize(dialog, {
+    key: view + "-detail",
+    label: "기록 상세 너비 조절",
+    property: "--workbench-detail-width",
+    scope: columns,
+    direction: -1,
+    minimum: 280,
+    initial: view === "universe" ? 300 : 416,
+    maximum: 620,
+    media: "(min-width: 768px)",
+  });
+}
+if (view === "universe") {
+  const filter = pick("universe-filters");
+  const toggle = pick("universe-filter-dock-toggle");
+  const desktop = matchMedia(widePanels);
+  mountPanelResize(filter, {
+    key: "universe-filter",
+    label: "Universe 필터 너비 조절",
+    property: "--universe-filter-width",
+    scope: columns,
+    direction: 1,
+    minimum: 220,
+    initial: 250,
+    maximum: 440,
+    media: widePanels,
+  });
+  const syncFilter = () => {
+    if (desktop.matches) columns.prepend(filter);
+    else toggle.after(filter);
+    toggle.hidden = !desktop.matches;
+    toggle.setAttribute("aria-expanded", String(filter.open));
+  };
+  filter.addEventListener("toggle", () => toggle.setAttribute("aria-expanded", String(filter.open)));
+  toggle.onclick = () => {
+    filter.open = !filter.open;
+  };
+  desktop.addEventListener("change", syncFilter);
+  syncFilter();
+}
+const popupFlag = "window";
+const cabinetRoute = `/app/${id}/cabinet`;
+if (view === "cabinet" && address.get(popupFlag) === "1") {
+  journal.dataset.toolWindow = "";
+  const close = pick("cabinet-window-close");
+  close.hidden = false;
+  close.onclick = () => window.close();
+}
+if (view !== "cabinet") {
+  let cabinetWindow;
+  journal.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href]");
+    if (
+      !link ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const target = new URL(link.href);
+    if (target.origin !== location.origin || target.pathname !== cabinetRoute) return;
+    target.searchParams.set(popupFlag, "1");
+    if (cabinetWindow && !cabinetWindow.closed) {
+      try {
+        // Reopening the hub keeps its selection. A material link selects the requested source.
+        if (
+          target.searchParams.has("material") ||
+          target.searchParams.has("work") ||
+          cabinetWindow.location.pathname !== cabinetRoute
+        ) {
+          if (target.searchParams.get("from") === "search") searchNavigation?.copyTo(cabinetWindow);
+          cabinetWindow.location.assign(target);
+        }
+        cabinetWindow.focus();
+        event.preventDefault();
+        return;
+      } catch {
+        cabinetWindow = undefined;
+      }
+    }
+    const popup = window.open("about:blank", "_blank", "popup,width=1120,height=800,resizable,scrollbars");
+    if (!popup) {
+      // Keep the main board available when browser settings allow new tabs but block windows.
+      link.target = "_blank";
+      link.rel = "noopener";
+      return;
+    }
+    if (target.searchParams.get("from") === "search") searchNavigation?.copyTo(popup);
+    popup.opener = null;
+    popup.location.replace(target);
+    cabinetWindow = popup;
+    event.preventDefault();
+  });
+}
 const inlineEditor = () => editor.parentElement !== editorHome;
 const textInput = pick("record-text");
 const startTimeInput = pick("record-start-time");
@@ -273,6 +399,7 @@ function restoreUniverseFilters() {
   universeKind.value = Object.hasOwn(universeData.universeKinds, kind) ? kind : "";
   universeQuery.value = (params.get("q") ?? "").slice(0, 100);
   universeWorkToRestore = params.get("work") ?? "";
+  universeTagToRestore = params.get("tag") ?? "";
 }
 
 function recordFromAddress() {
@@ -289,6 +416,7 @@ function updateAddress(push = false) {
       ["period", universePeriod.value === "week" ? "" : universePeriod.value],
       ["kind", universeKind.value],
       ["work", workFilter.value],
+      ["tag", universeTag.value],
       ["q", universeQuery.value.trim()],
     ]) {
       if (value) url.searchParams.set(param, value);
@@ -355,13 +483,16 @@ async function showSpaces() {
   try {
     const { spaces, orderScope } = await fetchJson("/api/spaces");
     if (started !== spaceRequest || !spacePicker.open) return;
-    for (const space of orderSpaces(spaces, orderScope)) {
+    const hidden = hiddenSpaces(orderScope);
+    for (const space of orderSpaces(spaces, orderScope).filter(
+      (space) => space.id === id || !hidden.has(space.id),
+    )) {
       const row = element("li", "", "work-stripe");
       row.dataset.workColor = space.color;
       const mark = element("span");
       displaySpaceMark(mark, space);
       const link = element("a", "", "space-picker-open");
-      link.href = spaceStart(space.id);
+      link.href = spaceStart(space.id, orderScope);
       link.append(mark, element("span", space.name));
       if (space.id === id) {
         link.setAttribute("aria-current", "true");
@@ -385,6 +516,8 @@ async function showSpaces() {
 }
 
 function reset({ preserveSearch = false } = {}) {
+  boardMenu?.close();
+  evidencePack?.reset();
   generation++;
   suspendedEdit?.dialog.remove();
   suspendedEdit = undefined;
@@ -414,8 +547,11 @@ function reset({ preserveSearch = false } = {}) {
   kanbanAdd?.reset();
   cabinetTools?.reset();
   cabiNoteManagement?.reset();
+  openCabiNote?.reset();
   cabinetLinks = [];
   currentNoteMarkdown = "";
+  memoOperation = null;
+  memoTextDialog?.close();
   if (notesDownload) notesDownload.disabled = true;
   pendingKanbanMove = undefined;
   if (kanbanMoveRetry) kanbanMoveRetry.hidden = true;
@@ -686,11 +822,22 @@ async function loadSnapshot(full, resume) {
       kanbanPreferences = openKanbanPreferences(kanbanScope);
     }
     rememberWorkspace(active.startScope, id, view === "more" ? undefined : "ready", !complete);
+    const remembered = !complete && hasCalendar && boardMemory(active.startScope, id)?.[view];
     renderSpaceHeader();
     complete = true;
     content.setAttribute("aria-busy", "false");
     tools.hidden = false;
     if (recordsChanged || dirty) render();
+    if (remembered?.date === selectedDate() && !selectedRecordKey) {
+      weekGridScroll = Number.isFinite(remembered.horizontal) ? remembered.horizontal : 0;
+      const grid = content.querySelector(".board-grid-scroll");
+      if (grid) grid.scrollLeft = weekGridScroll;
+      content.closest(".journal-body").scrollTop = remembered.vertical ?? 0;
+      const focus =
+        /^[a-f0-9]{64}$/.test(remembered.focus ?? "") &&
+        content.querySelector(`[data-record-key="${remembered.focus}"]`);
+      if (document.activeElement === document.body && focus) focus.focus({ preventScroll: true });
+    }
     dirty = false;
     status.textContent = "";
     setSyncState("동기화됨", "ready");
@@ -917,6 +1064,11 @@ const cabiNoteManagement = cabinetUi?.mountCabiNoteManagement({
       cabinetQuery.value = workFilter.value = cabinetKind.value = "";
       viewRecord(key);
       openCabiNote(key, preview.querySelector("[data-open-cabi-note]"));
+    } else if (action === "move") {
+      workFilter.value = "";
+      render();
+      preview.querySelector('[aria-label="다른 업무로 옮기기"]')?.focus();
+      status.textContent = "업무노트를 옮겼습니다.";
     } else preview.querySelector(".cabi-note-management button")?.focus();
   },
 });
@@ -1118,6 +1270,70 @@ function beginEntry(date, work, cellButton) {
   quickEntry.open(date, work, cellButton);
 }
 
+function dayMenu(date, anchor) {
+  return boardMenu.trigger(
+    date + " 작업",
+    () => [
+      [
+        "이 날짜 열기",
+        () => {
+          if (changeDate(date) && view !== "day") location.assign(`/app/${id}/day?date=${date}`);
+        },
+      ],
+      ...(active.schema === 20 ? [["기록 추가", (button) => beginEntry(date, undefined, button)]] : []),
+      ...(dayMarkSource(date).editable
+        ? [
+            [
+              "휴가 설정",
+              () => {
+                if (!loading && canLeaveRecord()) {
+                  discardPanelSelection();
+                  dayMarkEditor.open(date);
+                }
+              },
+            ],
+          ]
+        : []),
+    ],
+    anchor,
+  );
+}
+
+function workMenu(category, date, writable, anchor) {
+  const cabinet = element("a", "", "visually-hidden");
+  cabinet.href = `/app/${id}/cabinet?${new URLSearchParams({ date, work: category.id })}`;
+  cabinet.target = "_blank";
+  cabinet.rel = "noopener";
+  const menu = boardMenu.trigger(
+    category.name + " 업무 작업",
+    () => [
+      ...(writable.has(category.id)
+        ? [["기록 추가", (button) => beginEntry(date, category.id, button)]]
+        : []),
+      ...(active.schema === 20
+        ? [
+            [
+              "업무 설정",
+              () => {
+                if (!loading && canLeaveRecord()) {
+                  discardPanelSelection();
+                  categorySettings.open(category.id);
+                }
+              },
+            ],
+          ]
+        : []),
+      ["Cabi.NET에서 업무 자료 열기", () => cabinet.click()],
+    ],
+    anchor,
+  );
+  const controls = element("span", "", "board-work-menu");
+  controls.append(menu, cabinet);
+  cabinet.tabIndex = -1;
+  cabinet.setAttribute("aria-hidden", "true");
+  return controls;
+}
+
 addEntryButton?.addEventListener("click", () => beginEntry(selectedDate()));
 
 function cellAddButton(category, date, text = "+") {
@@ -1206,6 +1422,72 @@ function mondayOfWeek(weekId) {
   if (typeof weekId !== "string" || !/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(weekId)) return null;
   const january4 = new Date(weekId.slice(0, 4) + "-01-04T00:00:00Z");
   return shift(dateKey(january4), (Number(weekId.slice(6)) - 1) * 7 - ((january4.getUTCDay() + 6) % 7));
+}
+const yearMap = pick("year-map");
+if (yearMap) {
+  const opener = pick("year-map-open");
+  const host = pick("year-map-body");
+  function renderYear(year) {
+    const weeks = calendar.weeksOfIsoYear(year);
+    const selected = calendar.weekIdOf(selectedDate());
+    const today = calendar.weekIdOf(localDate());
+    const dates = new Map();
+    for (const { value } of records("entry_item")) {
+      if (!value.text?.trim()) continue;
+      const id = calendar.weekIdOf(value.date);
+      if (!id.startsWith(year + "-")) continue;
+      if (!dates.has(id)) dates.set(id, new Set());
+      dates.get(id).add(value.date);
+    }
+    const nav = element("div", "", "year-map-nav");
+    const navigation = (label, direction) => {
+      const button = element("button", direction < 0 ? "‹" : "›", "quiet");
+      button.type = "button";
+      button.setAttribute("aria-label", label);
+      button.disabled = year + direction < 100 || year + direction > 9998;
+      button.onclick = () => {
+        renderYear(year + direction);
+        host.querySelector(`[aria-label="${label}"]`)?.focus();
+      };
+      return button;
+    };
+    nav.append(
+      navigation("이전 연도", -1),
+      element("strong", year + "년 · " + weeks.length + "주"),
+      navigation("다음 연도", 1),
+    );
+    host.replaceChildren(nav);
+    const months = new Map();
+    for (const { month, weekId } of weeks) {
+      if (!months.has(month)) {
+        const row = element("div", "", "year-map-month");
+        row.append(element("span", month + "월"));
+        months.set(month, row);
+        host.append(row);
+      }
+      const count = dates.get(weekId)?.size ?? 0;
+      const label = weekId + " · 기록한 날 " + count + "일";
+      const button = element("button", weekId.slice(5), "quiet");
+      button.type = "button";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-pressed", String(weekId === selected));
+      if (weekId === today) button.setAttribute("aria-current", "date");
+      button.dataset.density = Math.min(4, count);
+      button.onclick = () => {
+        if (changeDate(calendar.weekStart(weekId))) yearMap.close();
+      };
+      months.get(month).append(button);
+    }
+  }
+  opener.onclick = () => {
+    if (!complete) return;
+    renderYear(Number(calendar.weekIdOf(selectedDate()).slice(0, 4)));
+    yearMap.showModal();
+    host.querySelector('[aria-pressed="true"]')?.focus();
+  };
+  pick("year-map-close").onclick = () => yearMap.close();
+  yearMap.onclose = () => opener.focus();
 }
 function itemSort(a, b) {
   return (
@@ -1446,18 +1728,66 @@ function boardRecord(item) {
       );
   };
   edit.addEventListener("click", begin);
-  open.addEventListener("contextmenu", (event) => {
-    if (!matchMedia("(pointer:fine)").matches) return;
-    event.preventDefault();
+  const inPanel = (action) => () => {
+    if (loading || draft || changingStatus) return;
     viewRecord(item.key);
-  });
+    if (selectedRecordKey === item.key) action?.();
+  };
+  const structure = (action) => inPanel(() => entryStructure.open(item.key, action));
+  const transfer = (mode) => inPanel(() => entryTransfer.open(item.key, mode));
+  const organize = entryStructure && active.canOrganizeEntries && syncHead !== undefined;
+  const canTransfer = entryTransfer && active.canTransferEntries && syncHead !== undefined;
+  const menu = boardMenu.trigger(
+    "기록 작업",
+    () => {
+      const state = item.value.flag_done_at && !item.value.flagged ? "reopen" : "complete";
+      return [
+        ["이 자리에서 편집", begin],
+        ["기록 상세", inPanel()],
+        [state === "complete" ? "완료" : "완료 취소", inPanel(() => saveRecordState(item, state))],
+        ...(organize
+          ? [
+              ["기록 정리", structure()],
+              ["기록 삭제", structure("delete")],
+            ]
+          : []),
+        ...(canTransfer
+          ? [
+              ["다른 날짜로 옮기기", transfer("move")],
+              ["날짜 지정 복제", transfer("copy")],
+            ]
+          : []),
+      ];
+    },
+    open,
+  );
   open.addEventListener("keydown", (e) => {
     if (e.key === "F2") {
       e.preventDefault();
       begin();
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const key = e.key.toLowerCase();
+      const action = {
+        arrowup: "up",
+        arrowdown: "down",
+        arrowright: "indent",
+        arrowleft: "outdent",
+        delete: "delete",
+      }[key];
+      if (organize && action) {
+        e.preventDefault();
+        structure(action)();
+      } else if (canTransfer && key === "d") {
+        e.preventDefault();
+        transfer("move")();
+      } else if (key === "u" || key === "o") {
+        e.preventDefault();
+        begin();
+        if (draft) (key === "u" ? dueDateInput : startTimeInput).focus();
+      }
     }
   });
-  row.append(open, edit);
+  row.append(open, edit, menu);
   return row;
 }
 function appendBoardRecords(cell, items, date, categoryKey) {
@@ -1493,6 +1823,7 @@ function appendBoardRecords(cell, items, date, categoryKey) {
   }
 }
 
+let weekGridScroll = 0;
 function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host = content) {
   const table = element("table", "", "week-grid");
   table.setAttribute("aria-label", "업무와 요일별 주간 기록");
@@ -1509,8 +1840,10 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host =
     cell.className = weekDayClass(date, index);
     // U3: 기록 없는 주말(오늘·고른 날 제외) 열은 좁게
     if (cell.className === "week-is-weekend" && !recordedDays.has(date)) cell.dataset.weekNarrow = "";
-    if (host === content) cell.append(weekDayButton(date, index, marks.get(date)));
-    else cell.append(boardLink("day", date, weekdayLabels[index] + " " + shortDate(date)));
+    if (host === content) {
+      const selectDay = weekDayButton(date, index, marks.get(date));
+      cell.append(selectDay, dayMenu(date, selectDay));
+    } else cell.append(boardLink("day", date, weekdayLabels[index] + " " + shortDate(date)));
     head.append(cell);
   }
   if (host === content)
@@ -1540,7 +1873,9 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host =
         .join(" "),
     );
     label.dataset.workColor = category.color;
-    label.append(element("span", category.name, "week-category-label"));
+    const name = element("span", category.name, "week-category-label");
+    label.append(name);
+    if (host === content) label.append(workMenu(category, selectedDate(), writable, name));
     appendWorkStatus(label, state);
     appendWorkTags(label, tagsByWork.get(category.id));
     row.append(label);
@@ -1568,6 +1903,17 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host =
   const scroll = element("div", "", "board-grid-scroll");
   scroll.append(table);
   host.append(scroll);
+  if (host === content) {
+    columnLayout?.enableBoardColumnWidths(table, active.tagFilterScope ?? id, ["업무", ...weekdayLabels]);
+    scroll.scrollLeft = weekGridScroll;
+    scroll.addEventListener(
+      "scroll",
+      () => {
+        weekGridScroll = scroll.scrollLeft;
+      },
+      { passive: true },
+    );
+  }
   if (host !== content) return;
   if (!groups.length && (tagFilter?.active || !body.rows.length))
     content.append(
@@ -1620,10 +1966,428 @@ function renderBoardContext(categories) {
     }
   }
 }
+let memoOperation;
+let memoTextDialog;
+function memoRelations(doc, send) {
+  const boxes = doc?.boxes.filter((box) => box.id) ?? [];
+  if (boxes.length < 2) return null;
+  const names = new Map(
+    boxes.map((box) => [
+      box.id,
+      box.title || box.body?.split("\n")[0]?.slice(0, 60) || box.caption || "메모 객체",
+    ]),
+  );
+  const edges = new Map((doc.edges ?? []).filter((edge) => edge.id).map((edge) => [edge.id, edge]));
+  const button = element("button", "관계선 관리", "quiet journal-tool-link");
+  button.type = "button";
+  button.onclick = () => {
+    if (memoOperation || memoTextDialog?.open) return;
+    const modal = (memoTextDialog = element("dialog", "", "record-dialog memo-text-dialog"));
+    modal.setAttribute("aria-label", "메모 관계선 관리");
+    const form = element("form", "", "record-editor");
+    form.append(element("h2", "관계선 관리"));
+    const picker = (label, values) => {
+      const field = element("label", label);
+      const select = element("select");
+      select.setAttribute("aria-label", label);
+      for (const [value, name] of values) select.add(new window.Option(name, value));
+      field.append(select);
+      form.append(field);
+      return select;
+    };
+    const current = picker("관계선", [
+      ["", "새 관계선"],
+      ...[...edges].map(([id, edge]) => [
+        id,
+        (names.get(edge.from) ?? "메모") + " — " + (names.get(edge.to) ?? "메모"),
+      ]),
+    ]);
+    const from = picker("시작 객체", names);
+    const to = picker("연결할 객체", names);
+    const dir = picker("방향", [
+      ["one", "한 방향"],
+      ["both", "양방향"],
+      ["none", "화살표 없음"],
+    ]);
+    const style = picker("선 모양", [
+      ["solid", "실선"],
+      ["dash", "점선"],
+    ]);
+    const field = element("label", "이름표");
+    const label = element("input");
+    label.maxLength = 20;
+    field.append(label);
+    const actions = element("div", "", "actions");
+    const save = element("button", "저장", "primary");
+    save.type = "submit";
+    const remove = element("button", "관계선 삭제", "quiet");
+    const dismiss = element("button", "닫기", "quiet");
+    remove.type = dismiss.type = "button";
+    const feedback = element("p", "", "status");
+    feedback.setAttribute("role", "status");
+    actions.append(save, remove, dismiss);
+    form.append(field, actions, feedback);
+    const renderFields = () => {
+      const edge = edges.get(current.value);
+      from.value = edge?.from ?? boxes[0].id;
+      to.value = edge?.to ?? boxes[1].id;
+      dir.value = edge?.dir ?? "one";
+      style.value = edge?.dash ? "dash" : "solid";
+      label.value = edge?.label ?? "";
+      remove.hidden = !edge;
+      feedback.textContent = "";
+    };
+    current.onchange = renderFields;
+    const apply = async (payload) => {
+      if (memoOperation) return;
+      for (const control of form.elements) control.disabled = true;
+      feedback.textContent = "저장하는 중입니다.";
+      await send(payload);
+      for (const control of form.elements) control.disabled = false;
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (from.value === to.value) {
+        feedback.textContent = "서로 다른 객체를 선택해 주세요.";
+        return;
+      }
+      void apply({
+        action: current.value ? "edit-edge" : "create-edge",
+        object: current.value || undefined,
+        relation: {
+          from: from.value,
+          to: to.value,
+          dir: dir.value,
+          label: label.value,
+          dash: style.value === "dash",
+        },
+      });
+    };
+    remove.onclick = () => {
+      if (current.value && confirm("선택한 관계선을 삭제할까요?"))
+        void apply({ action: "delete-edge", object: current.value });
+    };
+    dismiss.onclick = () => {
+      if (!memoOperation) modal.close();
+    };
+    modal.oncancel = (event) => {
+      if (memoOperation) event.preventDefault();
+    };
+    modal.onclose = () => {
+      modal.remove();
+      if (memoTextDialog === modal) memoTextDialog = null;
+      if (button.isConnected) button.focus();
+    };
+    renderFields();
+    modal.append(form);
+    journal.append(modal);
+    modal.showModal();
+  };
+  return button;
+}
+function memoEditing(row, week) {
+  if (active.schema !== 20 || (row ? !row.boardEdit || !row.value.boxes : !week)) return null;
+  const board = row?.boardEdit ?? null;
+  const send = async (payload, onError) => {
+    if (memoOperation) return;
+    const attempt = (memoOperation = { ...payload, board, week, opId: crypto.randomUUID() });
+    try {
+      await request("/memo-board", attempt);
+      if (memoOperation !== attempt) return;
+      memoTextDialog?.close();
+      const refreshed = await reloadWorkspace();
+      if (memoOperation === attempt)
+        status.textContent = refreshed
+          ? "메모보드를 저장했습니다."
+          : "저장했습니다. 새로고침하면 변경 내용을 확인할 수 있습니다.";
+    } catch (error) {
+      if (memoOperation !== attempt) return;
+      if (error.status === 401 || error.status === 404) return recover(error);
+      onError?.();
+      const message =
+        error.message === "MEMO_BOARD_CONFLICT"
+          ? memoTextDialog?.open
+            ? "다른 기기에서 메모보드를 변경했습니다. 초안을 복사한 뒤 새로고침해 주세요."
+            : "다른 기기에서 메모보드를 변경했습니다. 새로고침한 뒤 다시 옮겨 주세요."
+          : error.message === "MEMO_EDGE_EXISTS"
+            ? "두 객체 사이에 이미 관계선이 있습니다."
+            : "메모보드를 저장하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.";
+      status.textContent = message;
+      const noteStatus = memoTextDialog?.querySelector("[role=status]");
+      if (noteStatus) noteStatus.textContent = message;
+    } finally {
+      if (memoOperation === attempt) memoOperation = null;
+    }
+  };
+  const open = (action, box, focus) => {
+    if (memoOperation || memoTextDialog?.open) return;
+    const modal = element("dialog", "", "record-dialog memo-text-dialog");
+    memoTextDialog = modal;
+    modal.setAttribute("aria-label", action === "edit" ? "글 상자 편집" : "글 상자 추가");
+    const form = element("form", "", "record-editor");
+    const title = element("h2", modal.getAttribute("aria-label"));
+    const text = element("textarea");
+    text.setAttribute("aria-label", "메모 본문");
+    text.rows = 8;
+    text.maxLength = 15000;
+    text.required = true;
+    if (box) text.value = box.editableText;
+    else if (!board && week) {
+      const span = days();
+      text.value = records("day_memo")
+        .map(({ value }) => value)
+        .filter(({ date, text }) => date >= span[0] && date <= span[6] && text?.trim())
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map(({ date, text }) => date + "\n" + text)
+        .join("\n\n");
+    }
+    const feedback = element("p", "", "status");
+    feedback.setAttribute("role", "status");
+    const actions = element("div", "", "actions");
+    const save = element("button", "저장", "primary");
+    save.type = "submit";
+    const close = element("button", "닫기", "quiet");
+    close.type = "button";
+    const dismiss = () => {
+      if (!memoOperation && (text.value === text.defaultValue || confirm("입력한 메모를 닫을까요?")))
+        modal.close();
+    };
+    text.defaultValue = text.value;
+    close.onclick = dismiss;
+    modal.oncancel = (event) => {
+      event.preventDefault();
+      dismiss();
+    };
+    modal.onclose = () => {
+      modal.remove();
+      if (memoTextDialog === modal) memoTextDialog = null;
+      if (focus.isConnected) focus.focus();
+    };
+    actions.append(save, close);
+    form.append(title, text, actions, feedback);
+    modal.append(form);
+    journal.append(modal);
+    modal.showModal();
+    text.focus();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (!text.value.trim() || memoOperation) return;
+      save.disabled = text.readOnly = true;
+      feedback.textContent = "저장하는 중입니다.";
+      await send({ action, ...(box ? { object: box.id } : {}), text: text.value });
+      save.disabled = text.readOnly = false;
+    };
+  };
+  const add = element("button", "글 상자 추가", "quiet journal-tool-link");
+  add.type = "button";
+  add.onclick = () => open("add", undefined, add);
+  function objectForm(box, focus, kind) {
+    if (memoOperation || memoTextDialog?.open) return;
+    const modal = (memoTextDialog = element("dialog", "", "record-dialog memo-text-dialog"));
+    const caption = kind === "caption";
+    const heading = caption ? "이미지 설명 편집" : box ? "링크 카드 편집" : "링크 카드 추가";
+    modal.setAttribute("aria-label", heading);
+    const form = element("form", "", "record-editor");
+    form.append(element("h2", heading));
+    const fields = caption
+      ? [["이미지 설명", box.caption, "text", 200]]
+      : [
+          ["링크 주소", box?.url, "url", 2048],
+          ["제목", box?.title, "text", 200],
+          ["설명", box?.body, "text", 200],
+        ];
+    const inputs = fields.map(([name, defaultValue, type, maxLength]) => {
+      const label = element("label", name);
+      const input = element("input");
+      input.type = type;
+      input.maxLength = maxLength;
+      input.defaultValue = defaultValue ?? "";
+      input.required = type === "url";
+      label.append(input);
+      form.append(label);
+      return input;
+    });
+    const feedback = element("p", "", "status");
+    feedback.setAttribute("role", "status");
+    const actions = element("div", "", "actions");
+    const save = element("button", "저장", "primary");
+    const dismiss = element("button", "닫기", "quiet");
+    save.type = "submit";
+    dismiss.type = "button";
+    const close = () => {
+      if (
+        !memoOperation &&
+        (!inputs.some((input) => input.value !== input.defaultValue) || confirm("입력한 내용을 닫을까요?"))
+      )
+        modal.close();
+    };
+    dismiss.onclick = close;
+    modal.oncancel = (event) => {
+      event.preventDefault();
+      close();
+    };
+    modal.onclose = () => {
+      modal.remove();
+      if (memoTextDialog === modal) memoTextDialog = null;
+      if (focus.isConnected) focus.focus();
+    };
+    actions.append(save, dismiss);
+    form.append(actions, feedback);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const [value, title, note] = inputs.map((input) => input.value.trim());
+      if (!caption) {
+        try {
+          const url = new URL(value);
+          if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error();
+        } catch {
+          feedback.textContent = "웹 링크 주소를 확인해 주세요.";
+          inputs[0].focus();
+          return;
+        }
+      }
+      for (const control of form.elements) control.disabled = true;
+      feedback.textContent = "저장하는 중입니다.";
+      await send(
+        caption
+          ? { action: kind, object: box.id, text: value }
+          : {
+              action: box ? "edit-link" : "add-link",
+              object: box?.id,
+              card: { url: value, title, note },
+            },
+      );
+      for (const control of form.elements) control.disabled = false;
+    };
+    modal.append(form);
+    journal.append(modal);
+    modal.showModal();
+    inputs[0].focus();
+  }
+  const addLink = element("button", "링크 카드 추가", "quiet journal-tool-link");
+  addLink.type = "button";
+  addLink.onclick = () => objectForm(undefined, addLink, "link");
+  return {
+    tools: [add, addLink, memoRelations(row?.value, send)].filter(Boolean),
+    edit: (box, button) => open("edit", box, button),
+    options(box, focus) {
+      const update =
+        (action, extra = {}) =>
+        () =>
+          void send({ action, object: box.id, ...extra });
+      return [
+        ...(box.kind === "link" ? [["링크 카드 편집", () => objectForm(box, focus, "link")]] : []),
+        ...(box.kind === "image" ? [["이미지 설명 편집", () => objectForm(box, focus, "caption")]] : []),
+        ["복제", update("duplicate")],
+        ["맨 앞으로", update("front")],
+        ["맨 뒤로", update("back")],
+        ...(box.position?.h ? [["높이를 내용에 맞춤", update("resize-height", { height: null })]] : []),
+      ];
+    },
+    place(grip, card, box, type, reflow) {
+      let drag;
+      const original = {
+        x: box.position.x,
+        y: box.position.y,
+        width: box.position.w,
+        height: box.position.h,
+      };
+      const apply = ({ x, y, width, height }) => {
+        card.style.setProperty("--memo-x", x + "px");
+        card.style.setProperty("--memo-y", y + "px");
+        card.style.setProperty("--memo-w", width + "px");
+        if (height) card.style.setProperty("--memo-h", height + "px");
+        else card.style.removeProperty("--memo-h");
+        reflow?.();
+      };
+      const moved = (dx, dy) =>
+        type === "move"
+          ? {
+              ...original,
+              x: Math.round(Math.max(0, Math.min(16000, original.x + dx))),
+              y: Math.round(Math.max(0, Math.min(16000, original.y + dy))),
+            }
+          : type === "height"
+            ? {
+                ...original,
+                height: Math.round(
+                  Math.max(80, Math.min(1200, (original.height ?? drag?.height ?? card.offsetHeight) + dy)),
+                ),
+              }
+            : { ...original, width: Math.round(Math.max(80, Math.min(1600, original.width + dx))) };
+      const finish = (next) => {
+        if (memoOperation || Object.keys(original).every((key) => next[key] === original[key])) {
+          apply(original);
+          return;
+        }
+        const geometry =
+          type === "move"
+            ? { action: "place", x: next.x, y: next.y }
+            : type === "height"
+              ? { action: "resize-height", height: next.height }
+              : { action: "resize", width: next.width };
+        void send({ object: box.id, ...geometry }, () => apply(original));
+      };
+      grip.onpointerdown = (event) => {
+        if (!event.isPrimary || event.button !== 0 || memoOperation) return;
+        event.preventDefault();
+        grip.focus();
+        grip.setPointerCapture(event.pointerId);
+        drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, height: card.offsetHeight };
+      };
+      grip.onpointermove = (event) => {
+        if (drag?.pointer === event.pointerId) apply(moved(event.clientX - drag.x, event.clientY - drag.y));
+      };
+      grip.onpointerup = (event) => {
+        if (drag?.pointer !== event.pointerId) return;
+        const next = moved(event.clientX - drag.x, event.clientY - drag.y);
+        drag = undefined;
+        finish(next);
+      };
+      grip.onlostpointercapture = () => {
+        if (drag) apply(original);
+        drag = undefined;
+      };
+      grip.onkeydown = (event) => {
+        const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[
+          event.key
+        ];
+        if (!step) return;
+        if ((type === "height" && step[1] === 0) || (type === "width" && step[0] === 0)) return;
+        event.preventDefault();
+        finish(moved(...step));
+      };
+    },
+  };
+}
+let dayMemoHandle;
+function mountDayMemoWidth(memo) {
+  if (!dayMemoHandle) {
+    const panel = element("div", "", "day-memo-panel");
+    panel.id = "day-memo-panel";
+    mountPanelResize(panel, {
+      key: "day-memo",
+      label: "주간 메모 너비 조절",
+      property: "--day-memo-width",
+      scope: columns,
+      direction: 1,
+      minimum: 220,
+      initial: 400,
+      maximum: 720,
+      media: widePanels,
+    });
+    dayMemoHandle = panel;
+  }
+  dayMemoHandle.querySelector("details")?.remove();
+  dayMemoHandle.prepend(memo);
+  return dayMemoHandle;
+}
 function boardMemo(categories) {
   const week = weekId(),
     date = selectedDate();
-  const note = records("week_note").find((r) => r.value.week_id === week)?.value;
+  const row = records("week_note").find((r) => r.value.week_id === week);
+  const note = row?.value;
+  const editing = memoEditing(row, week);
   const images = new Map(
     records("note_asset")
       .filter((r) => r.value.weekId === week)
@@ -1638,7 +2402,8 @@ function boardMemo(categories) {
   memo.append(
     element("summary", "주간 메모"),
     open,
-    renderNotes(week, note, [], images, memoRecords(week, categories), { canvas: true }),
+    ...(editing?.tools ?? []),
+    renderNotes(week, note, [], images, memoRecords(week, categories), { canvas: true, editing }),
   );
   return memo;
 }
@@ -1663,7 +2428,12 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
   const row = element("div", "", "week-days");
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", "요일 선택");
-  for (const [index, day] of week.entries()) row.append(weekDayButton(day, index, marks.get(day)));
+  for (const [index, day] of week.entries()) {
+    const selectDay = weekDayButton(day, index, marks.get(day));
+    const group = element("span", "", "board-day-choice");
+    group.append(selectDay, dayMenu(day, selectDay));
+    row.append(group);
+  }
   content.append(row);
   const list = element("div", "", "week-work-list");
   const previous = new Map();
@@ -1689,7 +2459,8 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
     const section = element("section", "", "week-work-group work-stripe");
     section.dataset.workColor = category.color;
     const label = element("header", "", "week-work-heading");
-    label.append(element("h2", category.name));
+    const name = element("h2", category.name);
+    label.append(name, workMenu(category, date, writable, name));
     appendWorkStatus(label, state);
     appendWorkTags(label, tagsByWork.get(category.id));
     section.append(label);
@@ -1886,7 +2657,10 @@ function renderImportantGroup(title, items, categories, completed = false) {
 
 function updateWorkFilter(categories) {
   if (!workFilter) return;
-  const selected = universeWorkToRestore ?? searchWorkToRestore ?? workFilter.value;
+  const selected =
+    universeWorkToRestore ??
+    searchWorkToRestore ??
+    (workFilter.options.length === 1 && view === "cabinet" ? (address.get("work") ?? "") : workFilter.value);
   universeWorkToRestore = searchWorkToRestore = undefined;
   const options = [...categories.values()].sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "ko"),
@@ -1950,6 +2724,7 @@ const openCabiNote =
     save: (payload) => request("/cabi-note", payload),
     reload: reloadWorkspace,
     sourceFor: cabiNoteSource,
+    listDocuments: () => records("cabi_note").map(({ key, value }) => ({ key, title: value.title })),
     images: cabiNoteImages,
     recover,
   });
@@ -1978,27 +2753,54 @@ function showCabinet(categories) {
     chooser.id = "cabinet-categories";
     chooser.setAttribute("aria-label", "자료 업무 선택");
     content.before(chooser);
+    mountPanelResize(chooser, {
+      key: "cabinet-work-list",
+      label: "Cabi.NET 업무 목록 너비 조절",
+      property: "--cabinet-list-width",
+      scope: columns,
+      direction: 1,
+      minimum: 128,
+      initial: 220,
+      maximum: 380,
+      media: "(min-width:768px)",
+    });
   }
-  chooser.replaceChildren(
-    ...[...workFilter.options].map((option) => {
-      const button = element("button", option.textContent, "quiet");
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(option.selected));
-      button.onclick = () => {
-        workFilter.value = option.value;
-        updateResults();
-      };
-      return button;
-    }),
+  const today = localDate();
+  const ongoing = new Set(
+    records("category_period")
+      .map(({ value }) => value)
+      .filter(({ start_date, end_date }) => start_date <= today && (!end_date || end_date >= today))
+      .map(({ category_id }) => category_id),
+  );
+  const onlyOngoing = cabinetScope.value === "ongoing";
+  if (onlyOngoing && workFilter.value && !ongoing.has(workFilter.value)) workFilter.value = "";
+  for (const option of workFilter.options)
+    option.hidden = Boolean(option.value && onlyOngoing && !ongoing.has(option.value));
+  for (const button of chooser.querySelectorAll("button")) button.remove();
+  chooser.prepend(
+    ...[...workFilter.options]
+      .filter((option) => !option.hidden)
+      .map((option) => {
+        const button = element("button", option.textContent, "quiet");
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(option.selected));
+        button.onclick = () => {
+          workFilter.value = option.value;
+          updateResults();
+        };
+        return button;
+      }),
   );
   const needle = cabinetQuery.value.trim().toLocaleLowerCase();
   const matches = entries.filter(
     ({ kind, value, categories }) =>
       (!cabinetKind.value || kind === cabinetKind.value) &&
+      (!onlyOngoing || categories.some(({ id }) => ongoing.has(id))) &&
       (!workFilter.value || categories.some(({ id }) => id === workFilter.value)) &&
       (!needle || [value.title, value.text].some((text) => text?.toLocaleLowerCase().includes(needle))),
   );
-  if (matches.length) content.append(renderCabinet(matches, selectedRecordKey, viewRecord));
+  if (matches.length)
+    content.append(renderCabinet(matches, selectedRecordKey, viewRecord, cabinetLayout.value));
   else
     content.append(
       element(
@@ -2032,6 +2834,7 @@ function showCabinet(categories) {
   const notePreview = noteSource ? element("div", "", "cabi-note-preview") : null;
   if (notePreview) notePreview.append(element("p", "업무노트를 불러오는 중입니다.", "status"));
   let boardPreview = null;
+  let boardActions;
   if (selected.kind === "board") {
     const relatedEntries = new Map(),
       byId = entriesById();
@@ -2052,15 +2855,19 @@ function showCabinet(categories) {
         .filter((e) => e.kind === "note")
         .map((e) => [e.value.id, { title: e.value.title, href: `/app/${id}/cabinet?material=${e.key}` }]),
     );
+    const editing = memoEditing(selected);
+    boardActions = editing?.tools;
     boardPreview = renderNotes("", selected.value, [], images, relatedEntries, {
       board: true,
       canvas: true,
       noteLinks,
+      editing,
     });
   }
   preview.replaceChildren(
     renderMaterial(selected, related, siblings, viewRecord, notePreview ?? boardPreview),
   );
+  if (boardActions) preview.prepend(...boardActions);
   if (notePreview) {
     const open = element("button", "업무노트 열기", "primary");
     open.type = "button";
@@ -2389,10 +3196,89 @@ function currentUniverse() {
   return universeGraph;
 }
 
+const evidencePack =
+  universePeriod &&
+  mountEvidencePack(pick("evidence-dialog"), {
+    scope: () => active?.startScope,
+    space: id,
+    graph: currentUniverse,
+    reload: reloadWorkspace,
+    download: downloadMarkdown,
+    buildPack: universeData.buildPack,
+    kinds: universeData.universeKinds,
+  });
+pick("universe-evidence")?.addEventListener("click", () => {
+  if (complete) evidencePack.open();
+});
+
+function collectEvidence(key) {
+  status.textContent = addEvidence(active?.startScope, id, key);
+}
+
+function renderUniverseTimebar(graph, anchor) {
+  const host = pick("universe-timebar");
+  const level = universePeriod.value;
+  const dates = [...graph.nodes.values()]
+    .filter((node) => node.kind === "entry" && node.date)
+    .map((node) => node.date);
+  const activeLevel = level === "all" ? "year" : level;
+  const buckets = universeData.timeBuckets(dates, activeLevel, anchor);
+  const highest = Math.max(1, ...buckets.map(({ count }) => count));
+  const drill = { year: "month", month: "week", week: "day", day: "day" };
+  const levels = element("div", "", "universe-time-levels");
+  const choose = (next, day = selectedDate()) => {
+    universePeriod.value = next;
+    changeDate(day);
+  };
+  for (const [value, name] of [
+    ["all", "전체"],
+    ["year", "년"],
+    ["month", "월"],
+    ["week", "주"],
+    ["day", "일"],
+  ]) {
+    const button = element("button", name, "quiet");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(level === value));
+    button.onclick = () => choose(value);
+    levels.append(button);
+  }
+  const bars = element("div", "", "universe-time-buckets");
+  for (const { label, from, count } of buckets) {
+    const button = element("button", "", "quiet");
+    button.type = "button";
+    button.setAttribute("aria-label", label + " · 기록 " + count + "개");
+    button.title = button.getAttribute("aria-label");
+    const bar = element("span", "", "universe-time-density");
+    bar.style.setProperty("--activity", (count / highest) * 100 + "%");
+    button.append(bar, element("span", label), element("small", String(count)));
+    button.onclick = () => choose(drill[activeLevel], from);
+    bars.append(button);
+  }
+  host.replaceChildren(levels, bars);
+  host.hidden = false;
+}
 function renderUniverse(categories) {
   const graph = currentUniverse();
+  const tag = universeTagToRestore ?? universeTag.value;
+  universeTagToRestore = undefined;
+  const tagOptions = [...graph.nodes.values()]
+    .filter(({ kind }) => kind === "tag")
+    .sort((a, b) => a.title.localeCompare(b.title, "ko"));
+  const allTags = element("option", "전체 태그");
+  allTags.value = "";
+  universeTag.replaceChildren(
+    allTags,
+    ...tagOptions.map(({ id, title }) => {
+      const option = element("option", title);
+      option.value = id;
+      return option;
+    }),
+  );
+  universeTag.value = tagOptions.some(({ id }) => id === tag) ? tag : "";
   const anchor = selectedDate();
   const range = universeData.universeRange(anchor, universePeriod.value);
+  renderUniverseTimebar(graph, anchor);
   pick("period-range").textContent = anchor;
   pick("universe-calendar").hidden = universePeriod.value === "all";
   pick("universe-range-status").textContent = range.label;
@@ -2400,6 +3286,7 @@ function renderUniverse(categories) {
     range,
     kind: universeKind.value,
     work: workFilter.value,
+    tag: universeTag.value,
     query: universeQuery.value,
   });
   const rotate = pick("universe-rotate");
@@ -2468,6 +3355,7 @@ function renderUniverse(categories) {
       anchor,
       select: viewRecord,
       categories,
+      collect: collectEvidence,
     }),
   );
   preview.hidden = false;
@@ -2551,6 +3439,8 @@ function render() {
     const row = records("app_meta")[0];
     workspaceSettings.update({
       look: row?.value.look ?? active,
+      holiday: row?.value.holiday ?? { krEnabled: true, off: [], company: [] },
+      rev: row?.rev ?? null,
       edit: row?.edit ?? null,
       writable: active.schema === 20 && (!row || Boolean(row.edit)),
     });
@@ -2652,6 +3542,12 @@ function render() {
         selectedDate(),
         categories,
       );
+    if (heading && knowledgeKey) {
+      const collect = element("button", "근거 묶음에 담기", "quiet");
+      collect.type = "button";
+      collect.onclick = () => collectEvidence(knowledgeKey);
+      heading.after(collect);
+    }
     if (heading && knowledgeKey !== focusedKnowledge) {
       heading.focus();
       focusedKnowledge = knowledgeKey;
@@ -2675,7 +3571,9 @@ function render() {
   }
   if (view === "notes") {
     const week = weekId();
-    const note = records("week_note").find(({ value }) => value.week_id === week)?.value;
+    const row = records("week_note").find(({ value }) => value.week_id === week);
+    const note = row?.value;
+    const editing = memoEditing(row, week);
     const oldMemos = records("day_memo")
       .map(({ value }) => value)
       .filter(({ date, text }) => inWeek(date) && text)
@@ -2688,7 +3586,8 @@ function render() {
     currentNoteMarkdown = noteMarkdown(week, note, oldMemos);
     notesDownload.disabled = !currentNoteMarkdown;
     content.append(
-      renderNotes(week, note, oldMemos, images, memoRecords(week, categories), { canvas: true }),
+      ...(editing?.tools ?? []),
+      renderNotes(week, note, oldMemos, images, memoRecords(week, categories), { canvas: true, editing }),
     );
     if (location.hash.startsWith("#memo-")) {
       const target = [...content.querySelectorAll(".note-card[id]")].find(
@@ -2756,7 +3655,8 @@ function render() {
   } else renderDayList(week, groups, memos.get(date), writable, marks, tagsByWork);
   const daily = element("div", "", "board-records");
   daily.append(...content.childNodes);
-  content.append(daily, boardMemo(categories));
+  const memo = boardMemo(categories);
+  content.append(daily, view === "day" ? mountDayMemoWidth(memo) : memo);
   if (moveModeButton) moveModeButton.hidden = !content.querySelector("[data-board-grip]");
   if (fromSearch && view === "day" && location.hash === "#day-memo") {
     const memo = pick("day-memo");
@@ -2838,6 +3738,10 @@ function renderMore() {
       const item = element("li");
       const link = element("a");
       link.href = target.startsWith("/") ? target : `/app/${id}/${target}?date=${selectedDate()}`;
+      if (target === "cabinet") {
+        link.target = "_blank";
+        link.rel = "noopener";
+      }
       link.insertAdjacentHTML("beforeend", iconLabel(icon, label));
       item.append(link);
       list.append(item);
@@ -3109,6 +4013,10 @@ function renderRecordPanel(categories, query) {
   heading.textContent = "기록 상세";
   const meta = element("p", `${category.name} · ${item.value.date}`, "record-meta");
   const actions = element("div", "", "actions record-panel-actions");
+  const collect = element("button", "근거 묶음에 담기", "quiet");
+  collect.type = "button";
+  collect.onclick = () => collectEvidence(item.key);
+  actions.append(collect);
   if (["search", "important"].includes(view)) {
     const source = element("a", "원래 날짜에서 열기", "journal-tool-link");
     const matched = view === "search" && searchHits.find(({ recordKey }) => recordKey === item.key);
@@ -3554,8 +4462,17 @@ if (universePeriod) {
     discardPanelSelection();
     render();
   }
-  for (const field of [universePeriod, universeKind, workFilter])
-    field.addEventListener("change", updateUniverseFilters);
+  for (const field of [universePeriod, universeKind, workFilter, universeTag])
+    field.addEventListener("change", () => {
+      updateUniverseFilters();
+      field.focus();
+    });
+  pick("universe-reset").onclick = () => {
+    universeKind.value = universeTag.value = workFilter.value = universeQuery.value = "";
+    universePeriod.value = "week";
+    universeTagToRestore = universeWorkToRestore = undefined;
+    updateUniverseFilters();
+  };
   universeQuery.addEventListener("input", (event) => {
     if (!event.isComposing) updateUniverseFilters();
   });
@@ -3598,7 +4515,8 @@ if (queryInput) {
   });
 }
 cabinetQuery?.addEventListener("input", updateResults);
-for (const filter of [cabinetQuery ? workFilter : null, cabinetKind])
+cabinetLayout?.addEventListener("change", render);
+for (const filter of [cabinetQuery ? workFilter : null, cabinetKind, cabinetScope])
   filter?.addEventListener("change", updateResults);
 if (view === "kanban") {
   for (const filter of [pick("board-period"), workFilter, pick("kanban-sort")]) {
@@ -3672,7 +4590,16 @@ sessionEvents?.addEventListener("message", (event) => {
     location.replace("/spaces?notice=space-removed");
   }
 });
-addEventListener("pagehide", () => reset({ preserveSearch: true }));
+addEventListener("pagehide", () => {
+  if (complete && hasCalendar)
+    rememberBoard(active?.startScope, id, view, {
+      date: selectedDate(),
+      vertical: content.closest(".journal-body").scrollTop,
+      horizontal: weekGridScroll,
+      focus: document.activeElement?.dataset.recordKey ?? selectedRecordKey,
+    });
+  reset({ preserveSearch: true });
+});
 addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
   restoreUniverseFilters();
@@ -3690,6 +4617,39 @@ document.addEventListener("pointerdown", (event) => {
   for (const details of popoverFilters()) if (!details.contains(event.target)) details.open = false;
 });
 document.addEventListener("keydown", (event) => {
+  if (
+    !event.defaultPrevented &&
+    event.altKey &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    event.code === "KeyW" &&
+    !document.querySelector("dialog[open]:modal")
+  ) {
+    event.preventDefault();
+    void showSpaces();
+    return;
+  }
+  if (
+    fromSearch &&
+    event.altKey &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.defaultPrevented
+  ) {
+    const direction = { ArrowLeft: "previous", ArrowRight: "next" }[event.key];
+    const step =
+      direction &&
+      [...document.querySelectorAll(`[data-trail-direction="${direction}"]`)].find(
+        (link) => link.getClientRects().length && (!dialog.matches(":modal") || dialog.contains(link)),
+      );
+    if (step) {
+      event.preventDefault();
+      step.click();
+      return;
+    }
+  }
   if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
   const openFilters = popoverFilters();
   if (!openFilters.length && contextHost && !draft && canLeaveRecord()) {

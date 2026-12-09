@@ -283,7 +283,7 @@ export function mountEntryStructure(
   });
 
   return {
-    open(selected) {
+    open(selected, action) {
       if (dialog.open) return;
       current = sourceFor(selected);
       if (!current) return;
@@ -292,6 +292,10 @@ export function mountEntryStructure(
       drawRows();
       dialog.showModal();
       list.querySelector('[aria-pressed="true"]')?.focus();
+      if (buttons.has(action) && enabled(action, key)) {
+        if (action === "delete" || action === "place") stage(action);
+        else request(key, action);
+      }
     },
     reset,
   };

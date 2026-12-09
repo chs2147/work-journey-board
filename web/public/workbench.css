@@ -143,7 +143,19 @@
   left: var(--memo-x);
   top: var(--memo-y);
   width: var(--memo-w);
+  height: var(--memo-h, auto);
   margin: 0;
+}
+.workbench .memo-spatial > .note-card[style*="--memo-h"] {
+  overflow: auto;
+}
+.memo-object-menu > summary {
+  cursor: pointer;
+}
+.memo-object-menu[open] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 #board-context {
   display: none;
@@ -217,6 +229,33 @@
   border-bottom: 1px solid var(--timeline-divider);
   padding: 8px 0;
 }
+.insight-multi > div {
+  display: grid;
+  max-height: 230px;
+  overflow: auto;
+}
+.insight-multi > div label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.insight-map-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.insight-map-options label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.insight-journey a[data-insight-range] {
+  background: var(--accent-soft);
+}
+.insight-journey a[aria-current="date"] {
+  outline: 1px solid var(--accent);
+}
 .insight-journey {
   margin: 8px 0;
   padding: 8px;
@@ -242,6 +281,7 @@
 }
 .heat-grid {
   width: 100%;
+  min-width: calc(100px + 15px * var(--heat-columns, 0));
   border-spacing: 1px;
   table-layout: fixed;
 }
@@ -275,6 +315,26 @@
 }
 .heat-dot[data-level="4"] {
   background: var(--accent);
+}
+.heat-grid tbody th small {
+  display: block;
+  color: var(--muted);
+  font-weight: normal;
+}
+.heat-dot[data-unavailable] {
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+.heat-dot[data-leave] {
+  box-shadow: inset 0 -3px var(--accent);
+}
+.heat-dot[aria-current="date"] {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+.heat-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .insight-fallback {
   margin-block: 12px;
@@ -378,13 +438,13 @@
   #board-context ~ .site-footer {
     grid-area: footer;
   }
-  .workbench:is([data-view="cabinet"], [data-view="export"]) .journal-body:has(> #board-context) {
+  .workbench[data-view="export"] .journal-body:has(> #board-context) {
     grid-template: "window" minmax(0, 1fr) "footer" auto / minmax(0, 1fr);
   }
-  .workbench:is([data-view="cabinet"], [data-view="export"]) #board-context {
+  .workbench[data-view="export"] #board-context {
     grid-area: window;
   }
-  .workbench:is([data-view="cabinet"], [data-view="export"]) #board-context + .workbench-surface {
+  .workbench[data-view="export"] #board-context + .workbench-surface {
     grid-area: window;
     z-index: 1;
     margin: clamp(18px, 4vh, 48px) auto;
@@ -455,12 +515,10 @@
   .workbench .memo-spatial > .note-card {
     position: static;
     width: auto;
+    height: auto;
   }
   .workbench .journal-tools {
     flex-wrap: wrap;
-  }
-  .heat-grid {
-    min-width: 540px;
   }
 }
 .board-record {
@@ -491,6 +549,40 @@
 }
 .workbench .board-record:is(:hover, :focus-within) .board-edit {
   opacity: 1;
+}
+.workbench .board-menu-trigger {
+  min-height: 28px;
+  width: 28px;
+  padding: 2px;
+  flex: none;
+  border-color: transparent;
+  background: transparent;
+}
+.board-day-choice,
+.board-work-menu {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.board-day-choice {
+  flex-direction: column;
+}
+.workbench .board-action-menu:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  width: min(230px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-1);
+  background: var(--surface-card);
+}
+.workbench .board-action-menu > button {
+  text-align: start;
 }
 .board-inline-editor .record-timing {
   grid-template-columns: minmax(0, 1fr);
@@ -565,10 +657,11 @@
 }
 @media (min-width: 1100px) {
   .workbench .progress-summary {
-    grid-template-columns: minmax(160px, 20%) minmax(0, 1fr);
+    grid-template-columns: var(--insight-list-width, 190px) minmax(0, 1fr);
     align-items: start;
   }
   .insight-work-list {
+    position: relative;
     display: grid;
     gap: 2px;
     padding: 8px;
@@ -582,7 +675,7 @@
   .insight-work-list button[aria-pressed="true"] {
     background: var(--accent-soft);
   }
-  .insight-main .progress-filters label:last-child {
+  .insight-main .progress-filters > .insight-single-work {
     display: none;
   }
 }
@@ -601,5 +694,400 @@
     ) {
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+.panel-resizer {
+  position: absolute;
+  z-index: 4;
+  inset-block: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline-offset: -2px;
+}
+.panel-resizer[data-edge="left"] {
+  inset-inline-start: 0;
+}
+.panel-resizer[data-edge="right"] {
+  inset-inline-end: 0;
+}
+.panel-resizer:is(:hover, :focus-visible, [data-dragging]) {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.record-dialog:modal > .panel-resizer {
+  display: none;
+}
+.workbench[data-layout="wide"] #record-dialog:not(:modal) {
+  width: min(100%, var(--workbench-detail-width, 26rem));
+}
+@media (min-width: 768px) {
+  .workbench[data-layout="split"] .journal-columns.has-detail:has(> #record-dialog > .panel-resizer) {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, var(--workbench-detail-width, 320px));
+  }
+}
+.workbench .day-memo-panel {
+  min-width: 0;
+}
+@media (max-width: 1099px) {
+  .workbench .journal-day .day-memo-panel {
+    order: -1;
+  }
+}
+@media (min-width: 1100px) {
+  .workbench .journal-day:has(> .day-memo-panel) {
+    grid-template-columns: minmax(220px, var(--day-memo-width, 34%)) minmax(0, 1fr);
+  }
+  .workbench .journal-day .day-memo-panel {
+    position: relative;
+    grid-column: 1;
+    grid-row: 1;
+    padding-inline-end: 7px;
+    border-right: 1px solid var(--line-strong);
+  }
+  .workbench .journal-day .day-memo-panel .board-memo {
+    border-right: 0;
+  }
+  .workbench .workbench-surface:has(> .panel-resizer) {
+    position: relative;
+  }
+  .workbench .journal-body:has(> #board-context) {
+    grid-template-columns: minmax(0, 1fr) var(--workbench-panel-width, 460px);
+  }
+  .workbench[data-view="important"] .journal-body:has(> #board-context) {
+    grid-template-columns: var(--workbench-panel-width, 340px) minmax(0, 1fr);
+  }
+  .workbench[data-view="export"] .journal-body:has(> #board-context) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench[data-view="export"] #board-context + .workbench-surface {
+    width: min(92%, var(--workbench-panel-width, 720px));
+    max-width: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .workbench [data-board-row]:has([data-board-grip]) .week-entry-control {
+    cursor: grab;
+  }
+  .workbench [data-board-dragging] .week-entry-control {
+    cursor: grabbing;
+  }
+}
+
+.universe-timebar {
+  padding: 6px 12px;
+  border-block: 1px solid var(--line);
+  background: var(--surface-sub);
+}
+.universe-time-levels,
+.universe-time-buckets {
+  display: flex;
+  gap: 4px;
+}
+.universe-time-levels {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.universe-time-levels button[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+.universe-time-buckets {
+  overflow-x: auto;
+}
+.universe-time-buckets button {
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 46px;
+  display: grid;
+  justify-items: center;
+  padding: 4px;
+  white-space: nowrap;
+}
+.universe-time-density {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: var(--activity);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.memo-object-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.memo-object-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.memo-text-dialog {
+  width: min(500px, calc(100% - 24px));
+}
+.memo-text-dialog textarea {
+  width: 100%;
+}
+@media (max-width: 639px) {
+  .memo-object-grip {
+    display: none;
+  }
+}
+
+@media (min-width: 1100px) {
+  .workbench[data-view="universe"] .journal-columns:has(> .universe-filters[open]) {
+    display: grid;
+    grid-template-columns: var(--universe-filter-width, 250px) minmax(0, 1fr);
+    padding: 0;
+    gap: 0;
+    align-items: start;
+  }
+  .workbench[data-view="universe"] .journal-columns.has-detail:has(> .universe-filters[open]) {
+    grid-template-columns: var(--universe-filter-width, 250px) minmax(0, 1fr) minmax(
+        280px,
+        var(--workbench-detail-width, 300px)
+      );
+  }
+  .workbench .journal-columns > .universe-filters {
+    position: relative;
+    min-width: 0;
+    border-inline-end: 1px solid var(--line);
+  }
+  .workbench .journal-columns > .universe-filters:not([open]),
+  .workbench .journal-columns > .universe-filters > summary {
+    display: none;
+  }
+  .workbench .journal-columns > .universe-filters .universe-filter-fields {
+    display: grid;
+    padding: 12px;
+    margin: 0;
+  }
+  .workbench .journal-columns > .universe-filters .journal-period {
+    flex-wrap: wrap;
+  }
+  .workbench .journal-columns > .universe-filters ~ #journal-content {
+    min-width: 0;
+  }
+  .workbench .journal-columns > .universe-filters[open] ~ #record-dialog:not(:modal) {
+    min-width: 0;
+  }
+  .workbench .universe-map-view {
+    min-block-size: clamp(400px, 62dvh, 760px);
+  }
+}
+
+/* Cabi.NET uses a separate document without the main board behind the hub. */
+.workbench[data-tool-window] {
+  display: grid;
+  grid-template: "header" auto "body" minmax(0, 1fr) / minmax(0, 1fr);
+}
+.workbench[data-tool-window] .workspace-nav {
+  display: none;
+}
+.workbench[data-tool-window] .journal-body {
+  padding-bottom: 0;
+}
+.material-list[data-layout="cards"] .material-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+.material-list[data-layout="cards"] .material-group h2 {
+  grid-column: 1 / -1;
+}
+.material-list[data-layout="cards"] .material-row {
+  min-block-size: 82px;
+  align-content: start;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .workbench .journal-columns:has(> .cabinet-categories) {
+    grid-template-columns: var(--cabinet-list-width, 220px) minmax(0, 1fr);
+  }
+  .workbench .cabinet-categories {
+    position: relative;
+    padding-inline-end: 8px;
+  }
+}
+@media (min-width: 1100px) {
+  .workbench[data-view="cabinet"] .journal-columns.has-detail:has(> .cabinet-categories) {
+    grid-template-columns: var(--cabinet-list-width, 220px) minmax(240px, 1fr) minmax(
+        280px,
+        var(--workbench-detail-width, 416px)
+      );
+  }
+  .workbench[data-view="cabinet"] .journal-columns.has-detail #record-dialog:not(:modal) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+.week-col-resizer {
+  touch-action: none;
+}
+#year-map {
+  width: min(416px, calc(100% - 16px));
+}
+#year-map-body {
+  padding: 8px 12px;
+}
+.year-map-nav,
+.year-map-month {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.year-map-nav {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.year-map-month {
+  margin-block: 3px;
+}
+.year-map-month span {
+  flex: 0 0 35px;
+}
+.workbench .year-map-month button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 2px;
+  font-size: var(--fs-xs);
+}
+.year-map-month button[data-density="0"] {
+  background: var(--heat-0);
+}
+.year-map-month button[data-density="1"] {
+  background: var(--heat-1);
+}
+.year-map-month button[data-density="2"] {
+  background: var(--heat-2);
+}
+.year-map-month button[data-density="3"] {
+  background: var(--heat-3);
+  color: var(--heat-on-strong);
+}
+.year-map-month button[data-density="4"] {
+  background: var(--heat-4);
+  color: var(--heat-on-strong);
+}
+.year-map-month button[aria-current] {
+  border-color: var(--today-mark);
+}
+.year-map-month button[aria-pressed="true"] {
+  text-decoration: underline;
+  font-weight: bold;
+}
+.memo-connection-label {
+  text-anchor: middle;
+  fill: var(--text-1);
+  stroke: none;
+  font-size: 12px;
+}
+.memo-connection-arrow {
+  fill: var(--line-strong);
+  stroke: none;
+}
+.calendar-setting-lists {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  margin-block: var(--sp-3);
+}
+.calendar-setting-lists fieldset {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+}
+.calendar-settings-list {
+  list-style: none;
+  padding: 0;
+}
+.calendar-settings-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-block: var(--sp-2);
+}
+.calendar-settings-list input {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+.evidence-dialog textarea {
+  width: 100%;
+}
+#evidence-items:empty {
+  display: none;
+}
+#evidence-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-block: 4px;
+}
+#evidence-items li span {
+  flex: 1 1 8rem;
+  overflow-wrap: anywhere;
+}
+#cabi-note-editor .record-panel-header {
+  flex-wrap: wrap;
+}
+.cabi-note-tabs:not([hidden]) {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 4px;
+  overflow: auto;
+}
+.cabi-note-tabs button {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cabi-note-tabs button[aria-pressed="true"] {
+  border-bottom: 2px solid var(--accent);
+  border-radius: 0;
+}
+.cabi-note-autosave:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media print {
+  .workbench:has(#cabi-note-editor[data-printing]) {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+  .workbench:has(#cabi-note-editor[data-printing]) > :not(#cabi-note-editor),
+  #cabi-note-editor[data-printing] > :not(.cabi-note-scroll),
+  #cabi-note-editor[data-printing] :is(#cabi-note-title, #cabi-note-status, #cabi-note-conflict) {
+    display: none !important;
+  }
+  .workbench #cabi-note-editor[data-printing]:modal {
+    display: block;
+    position: static;
+    inset: auto;
+    width: auto;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    overflow: visible;
+    color: black;
+    background: white;
+  }
+  #cabi-note-editor[data-printing]::backdrop {
+    display: none;
+  }
+  #cabi-note-editor[data-printing] .cabi-note-scroll {
+    overflow: visible;
+  }
+  #cabi-note-editor[data-printing] #cabi-note-print-title {
+    display: block !important;
   }
 }

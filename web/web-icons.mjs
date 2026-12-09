@@ -3,6 +3,7 @@
 // 데스크탑에 없는 별·도움말·휴가·태그·계정·설정·문서는 같은 선 굵기로 웹에서 그렸다. 마크업에 인라인 SVG로 넣는다(CSP img-src 'self').
 export const WEB_ICONS = {
   close: '<path d="m4 4 8 8m0-8-8 8"/>',
+  more: '<circle cx="3.5" cy="8" r="0.7"/><circle cx="8" cy="8" r="0.7"/><circle cx="12.5" cy="8" r="0.7"/>',
   up: '<path d="M8 12V4m-4 4 4-4 4 4"/>',
   down: '<path d="M8 4v8m-4-4 4 4 4-4"/>',
   logout: '<path d="M7 2H2v12h5m2-9 4 3-4 3m-3-3h7"/>',

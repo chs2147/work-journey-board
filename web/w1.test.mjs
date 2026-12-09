@@ -1,4 +1,4 @@
-/* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator, structuredClone, DataTransfer, ClipboardEvent */
+/* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator, structuredClone, DataTransfer, ClipboardEvent, window */
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { chromium } from "@playwright/test";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 import { fingerprint } from "../src/domain/knowledgeCard.ts";
 import { CLOUD_TARGETS } from "../poc/v2-cloud/cloud-environment.mjs";
@@ -579,10 +580,13 @@ async function fixture(
             });
           if (url.pathname.endsWith("/records")) {
             assert.equal(body.params.manifestHash, manifest);
-            if (body.params.limit === 1 && body.params.after?.[0] === "cabi_note") {
+            if (
+              body.params.limit === 1 &&
+              ["cabi_note", "cabi_board", "week_note"].includes(body.params.after?.[0])
+            ) {
               const key = (BigInt("0x" + body.params.after[1]) + 1n).toString(16).padStart(64, "0");
               const records = [...libraryRows, ...additionalBoardRecords].filter(
-                (row) => row.key === key && row.table === "cabi_note",
+                (row) => row.key === key && row.table === body.params.after[0],
               );
               return Response.json({ records, more: false });
             }
@@ -1221,12 +1225,27 @@ async function fixture(
             operations.set(opId, { changes, receipt });
             return Response.json(receipt);
           }
+          if (["week_note", "cabi_board"].includes(changes?.[0]?.table)) {
+            const [change] = changes;
+            const seed = [...libraryRows, ...additionalBoardRecords].find(({ key }) => key === change.key);
+            const previous = entryWrites.get(change.key);
+            const revision = previous?.rev ?? (seed ? 0 : null);
+            if (change.baseRev !== revision) return Response.json({ applied: false });
+            writeFixtureRecord(change.table, change.key, change.value, revision ?? 0);
+            return Response.json({ applied: true });
+          }
           if (changes.some(({ table }) => table === "cabi_note")) {
-            if (operations.has(opId)) {
-              assert.deepEqual(operations.get(opId), changes);
-              return Response.json({ applied: true, replayed: true });
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.changes, changes);
+              return Response.json({ ...replay.receipt, replayed: true });
             }
-            const initial = new Set([categoryKey, documentKey, ...libraryRows.map(({ key }) => key)]);
+            const initial = new Set([
+              categoryKey,
+              ...(weeklyLayout ? [categoryBKey] : []),
+              documentKey,
+              ...libraryRows.map(({ key }) => key),
+            ]);
             const revision = (key) => entryWrites.get(key)?.rev ?? (initial.has(key) ? 0 : null);
             if (changes.some(({ key, baseRev }) => baseRev !== revision(key)))
               return Response.json({ applied: false });
@@ -1238,8 +1257,9 @@ async function fixture(
               }
               writeFixtureRecord(table, key, value, revision(key) ?? 0);
             }
-            operations.set(opId, changes);
-            return Response.json({ applied: true });
+            const receipt = { applied: true, records: changes.map(({ key }) => entryWrites.get(key)) };
+            operations.set(opId, { changes, receipt });
+            return Response.json(receipt);
           }
           const summaryChange = changes[0];
           if (summaryChange.table === "weekly_summary") {
@@ -1648,6 +1668,7 @@ test("library views project authorized text and links without folder paths or do
       id: "text-box",
       kind: "text",
       body: "주간 검토 메모",
+      editableText: "주간 검토 메모",
       background: "yellow",
       position: { x: 0, y: 20, w: 260 },
     },
@@ -1661,8 +1682,49 @@ test("library views project authorized text and links without folder paths or do
       position: { x: 0, y: 140, w: 260 },
     },
   ]);
+  const before = notes.records.find(({ key }) => key === noteKey);
+  const memoPath = `/api/spaces/${spaceId}/memo-board`;
+  const payload = {
+    board: before.boardEdit,
+    action: "edit",
+    object: "text-box",
+    text: "웹에서 고친 메모",
+    opId: randomUUID(),
+  };
+  assert.equal((await request(memoPath, { cookies: other, payload })).status >= 400, true);
+  assert.equal((await request(memoPath, { cookies: owner, payload })).status, 200);
+  const refreshed = await (
+    await request(`/api/spaces/${spaceId}/changes?after=0&view=notes`, { cookies: owner })
+  ).json();
+  const updatedMemo = refreshed.records.find(({ key }) => key === noteKey);
+  assert.equal(updatedMemo.value.boxes[0].body, "웹에서 고친 메모");
+  assert.deepEqual(updatedMemo.value.boxes.slice(1), before.value.boxes.slice(1));
+  assert.deepEqual(updatedMemo.value.edges, before.value.edges);
+  const resized = await request(memoPath, {
+    cookies: owner,
+    payload: {
+      board: updatedMemo.boardEdit,
+      action: "resize",
+      object: "text-box",
+      width: 121,
+      opId: randomUUID(),
+    },
+  });
+  assert.equal(resized.status, 200);
+  const moved = await (
+    await request(`/api/spaces/${spaceId}/changes?after=0&view=notes`, { cookies: owner })
+  ).json();
+  assert.deepEqual(moved.records.find(({ key }) => key === noteKey).value.boxes[0].position, {
+    x: 0,
+    y: 20,
+    w: 160,
+  });
+  assert.equal(
+    (await request(memoPath, { cookies: owner, payload: { ...payload, opId: randomUUID() } })).status,
+    409,
+  );
   assert.deepEqual(notes.records.find(({ key }) => key === noteKey).value.edges, [
-    { from: "text-box", to: "link-box", label: "검토 근거", dir: "one" },
+    { id: "memo-edge", from: "text-box", to: "link-box", label: "검토 근거", dir: "one" },
   ]);
   assert.deepEqual(notes.records.find(({ table }) => table === "note_entry_link").value, {
     note_week_id: "2026-W01",
@@ -2123,7 +2185,10 @@ test("workspace appearance preserves settings and protects the desktop revision"
   ).json();
   assert.equal(page.records.length, 1);
   const base = page.records[0];
-  assert.deepEqual(base.value, { look: { name: "검증 일지", color: "c4", icon: "briefcase" } });
+  assert.deepEqual(base.value, {
+    look: { name: "검증 일지", color: "c4", icon: "briefcase" },
+    holiday: { krEnabled: true, off: [], company: [] },
+  });
   assert.equal(base.rev, 0);
   assert.doesNotMatch(JSON.stringify(page), /nudgeWeeks|updatedAt/);
   const payload = {
@@ -2152,6 +2217,30 @@ test("workspace appearance preserves settings and protects the desktop revision"
   assert.deepEqual(listed.spaces[0], { id: spaceId, ...saved.record.value.look });
   const snapshot = await (await request(api + "/changes?view=settings&after=0", { cookies: owner })).json();
   assert.deepEqual(snapshot.records[0].value, saved.record.value);
+  const calendar = {
+    edit: saved.record.edit,
+    opId: randomUUID(),
+    krEnabled: false,
+    company: [{ date: "02-29", name: "회사 기념일" }],
+    off: ["2026-12-25"],
+  };
+  const saveCalendar = (payload, account = owner) =>
+    request(api + "/calendar", { payload, cookies: account });
+  assert.equal((await saveCalendar(calendar, other)).status, 400);
+  assert.equal(
+    (await saveCalendar({ ...calendar, company: [{ date: "2026-02-29", name: "잘못된 날짜" }] })).status,
+    400,
+  );
+  const changedCalendar = await (await saveCalendar(calendar)).json();
+  assert.equal(changedCalendar.record.rev, 2);
+  assert.deepEqual(changedCalendar.record.value.look, saved.record.value.look);
+  assert.deepEqual(changedCalendar.record.value.holiday, {
+    krEnabled: false,
+    company: calendar.company,
+    off: calendar.off,
+  });
+  assert.equal((await (await saveCalendar(calendar)).json()).record.rev, 2);
+  assert.equal((await saveCalendar({ ...calendar, opId: randomUUID() })).status, 409);
 });
 
 test("weekly summary writes use the desktop key and preserve AI fields across create, retry and conflict", async (t) => {
@@ -2820,12 +2909,21 @@ test(
     await sourceMemo.waitFor();
     assert.equal(await sourceMemo.evaluate((node) => node === document.activeElement), true);
     await other.setViewportSize({ width: 390, height: 844 });
-    await other.locator(".workspace-nav").getByRole("link", { name: "Cabi.NET", exact: true }).tap();
-    assert.equal(new URL(other.url()).searchParams.get("date"), "2025-12-29");
-    const materialSearch = other.getByRole("searchbox", { name: "자료 검색" });
+    const mainAddress = other.url();
+    const [cabinetPage] = await Promise.all([
+      other.waitForEvent("popup"),
+      other.locator(".workspace-nav").getByRole("link", { name: "Cabi.NET", exact: true }).tap(),
+    ]);
+    await cabinetPage.waitForURL("**/cabinet?**");
+    await cabinetPage.setViewportSize({ width: 390, height: 844 });
+    assert.equal(other.url(), mainAddress);
+    assert.equal(await cabinetPage.locator("#board-context").count(), 0);
+    assert.equal(await cabinetPage.evaluate(() => window.opener), null);
+    assert.equal(new URL(cabinetPage.url()).searchParams.get("date"), "2025-12-29");
+    const materialSearch = cabinetPage.getByRole("searchbox", { name: "자료 검색" });
     await materialSearch.fill("업무노트 본문");
-    await other.getByRole("button", { name: /운영 업무노트/ }).tap();
-    const material = other.getByRole("dialog", { name: "자료 상세" });
+    await cabinetPage.getByRole("button", { name: /운영 업무노트/ }).tap();
+    const material = cabinetPage.getByRole("dialog", { name: "자료 상세" });
     await material.getByText("업무노트 본문", { exact: true }).waitFor();
     const notePreview = material.locator(".cabi-note-preview .ProseMirror");
     await notePreview.locator("th").getByText("머리글", { exact: true }).waitFor();
@@ -2847,28 +2945,56 @@ test(
     assert.equal(previewStyle.divider, "1px");
     assert.equal(previewStyle.column, "140px");
     assert.equal(await notePreview.locator("li[data-cabi-number='3.']").count(), 1);
-    await other.waitForFunction(() => document.querySelector(".cabi-note-preview img")?.naturalWidth === 1);
+    await cabinetPage.waitForFunction(
+      () => document.querySelector(".cabi-note-preview img")?.naturalWidth === 1,
+    );
 
     assert.equal(await material.evaluate((panel) => panel.matches(":modal")), true);
     await material.getByRole("button", { name: "업무노트 열기", exact: true }).tap();
-    const noteEditor = other.getByRole("dialog", { name: "업무노트", exact: true });
+    const noteEditor = cabinetPage.getByRole("dialog", { name: "업무노트", exact: true });
     const documentBody = noteEditor.getByRole("textbox", { name: "업무노트 본문" });
+    const [markdown] = await Promise.all([
+      cabinetPage.waitForEvent("download"),
+      noteEditor.getByRole("button", { name: "Markdown 내보내기" }).tap(),
+    ]);
+    assert.match(markdown.suggestedFilename(), /\.zip$/);
+    const archive = await JSZip.loadAsync(await readFile(await markdown.path()));
+    const [bodyFile] = archive.file(/\.md$/);
+    const [imageFile] = archive.file(/_images\/1\.png$/);
+    const exportedBody = await bodyFile.async("string");
+    assert.match(exportedBody, /업무노트 본문/);
+    assert.ok(exportedBody.includes(`](<${imageFile.name}>)`));
+    assert.ok((await imageFile.async("uint8array")).length > 0);
+    await cabinetPage.emulateMedia({ media: "print" });
+    await cabinetPage.evaluate(() => {
+      window.print = () => {
+        const title = document.querySelector("#cabi-note-print-title");
+        const header = document.querySelector("#cabi-note-editor .record-panel-header");
+        document.documentElement.dataset.printedTitle =
+          getComputedStyle(title).display === "block" && getComputedStyle(header).display === "none"
+            ? title.textContent
+            : "";
+      };
+    });
+    await noteEditor.getByRole("button", { name: "인쇄 또는 PDF 저장" }).tap();
+    assert.equal(await cabinetPage.locator("html").getAttribute("data-printed-title"), "운영 업무노트");
+    await cabinetPage.emulateMedia({ media: "screen" });
     await documentBody.waitFor();
     assert.deepEqual(await documentBody.evaluate(noteStyle), previewStyle);
     await documentBody.getByText("편집할 칸").click();
-    await other.keyboard.press("End");
-    await other.keyboard.insertText(" 변경");
+    await cabinetPage.keyboard.press("End");
+    await cabinetPage.keyboard.insertText(" 변경");
     await documentBody.getByText("편집할 칸 변경").waitFor();
     const noteTools = noteEditor.getByRole("group", { name: "업무노트 편집 도구" });
     await noteTools.getByRole("button", { name: "추가", exact: true }).waitFor();
     assert.equal(await noteTools.getByRole("button", { name: /블록 작업/ }).count(), 0);
-    other.once("dialog", (confirmation) => confirmation.accept());
+    cabinetPage.once("dialog", (confirmation) => confirmation.accept());
     await noteEditor.getByRole("button", { name: "취소", exact: true }).tap();
     await noteEditor.getByText("업무노트 본문", { exact: true }).waitFor();
     await noteEditor.getByRole("button", { name: "편집", exact: true }).tap();
     await documentBody.getByText("편집할 칸").click();
-    await other.keyboard.press("End");
-    await other.keyboard.insertText(" 저장");
+    await cabinetPage.keyboard.press("End");
+    await cabinetPage.keyboard.insertText(" 저장");
     await noteEditor.getByRole("button", { name: "저장", exact: true }).tap();
     await noteEditor.waitFor({ state: "hidden" });
     await notePreview.getByText("편집할 칸 저장", { exact: true }).waitFor();
@@ -2877,9 +3003,9 @@ test(
     await material.waitFor({ state: "hidden" });
     assert.equal(await materialSearch.inputValue(), "업무노트 본문");
     await materialSearch.fill("");
-    await other.getByRole("combobox", { name: "자료 유형" }).selectOption("folder");
-    assert.equal(await other.getByRole("button", { name: /운영 업무노트/ }).count(), 0);
-    const folder = other.getByRole("button", { name: /검토 자료 폴더/ });
+    await cabinetPage.getByRole("combobox", { name: "자료 유형" }).selectOption("folder");
+    assert.equal(await cabinetPage.getByRole("button", { name: /운영 업무노트/ }).count(), 0);
+    const folder = cabinetPage.getByRole("button", { name: /검토 자료 폴더/ });
     assert.deepEqual(
       await folder.evaluate((node) => {
         const css = getComputedStyle(node);
@@ -2901,15 +3027,33 @@ test(
       `/app/${spaceId}/day?date=${fixtureDate}&record=${itemKey}`,
     );
     assert.equal(await material.getByRole("link", { name: "링크 열기" }).count(), 0);
-    await other.setViewportSize({ width: 768, height: 844 });
-    await other.locator('.journal[data-layout="split"]').waitFor();
+    await cabinetPage.setViewportSize({ width: 768, height: 844 });
+    await cabinetPage.locator('.journal[data-layout="split"]').waitFor();
     assert.equal(await material.evaluate((panel) => panel.matches(":modal")), false);
-    assert.equal(await other.locator(".material-list").isVisible(), true);
-    assert.equal(await other.locator("html").evaluate((el) => el.scrollWidth), 768);
-    await other.goBack();
+    assert.equal(await cabinetPage.locator(".material-list").isVisible(), true);
+    assert.equal(await cabinetPage.locator("html").evaluate((el) => el.scrollWidth), 768);
+    await cabinetPage.goBack();
     await material.waitFor({ state: "hidden" });
     assert.equal(await folder.evaluate((node) => node === document.activeElement), true);
+    const cabiLayout = cabinetPage.getByRole("combobox", { name: "자료 보기 방식" });
+    await cabiLayout.selectOption("cards");
+    await cabinetPage.locator('.material-list[data-layout="cards"]').waitFor();
+    const cabiScope = cabinetPage.getByRole("combobox", { name: "업무 상태" });
+    await cabiScope.selectOption("ongoing");
+    assert.equal(await cabinetPage.locator("html").evaluate((el) => el.scrollWidth), 768);
+    await cabiScope.selectOption("all");
 
+    await cabinetPage.getByRole("combobox", { name: "자료 유형" }).selectOption("note");
+    await cabinetPage.getByRole("button", { name: /운영 업무노트/ }).tap();
+    await cabinetPage.getByRole("button", { name: "업무노트 열기", exact: true }).tap();
+    await documentBody.waitFor();
+    await noteEditor.locator("#cabi-note-file").setInputFiles({
+      name: "검토.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("## Markdown 확인\n\n본문을 불러왔습니다."),
+    });
+    await documentBody.getByText("본문을 불러왔습니다.", { exact: true }).waitFor();
+    await cabinetPage.close();
     await other.setViewportSize({ width: 320, height: 844 });
     await other.goto(`${origin}/app/${spaceId}/day?date=${fixtureDate}`);
     await other.locator(`[data-record-key="${itemKey}"]`).tap();
@@ -3947,7 +4091,25 @@ test(
     await page.goto(`${origin}/app/${spaceId}/week?date=${fixtureDate}`);
 
     const cell = (key, day) => page.locator(`[data-board-category="${key}"][data-board-date="${day}"]`);
-    const grip = page.getByRole("button", { name: "드래그할 본 항목 이동 손잡이" });
+    const grip = page.locator(`[data-record-key="${parent}"]`);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await grip.scrollIntoViewIfNeeded();
+    const scroller = page.locator(".board-grid-scroll");
+    const scrollBefore = await scroller.evaluate((element) => element.scrollLeft);
+    const scrollBounds = await scroller.boundingBox();
+    const initialGrip = await grip.boundingBox();
+    const y = initialGrip.y + initialGrip.height / 2;
+    await page.mouse.move(initialGrip.x + initialGrip.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(scrollBounds.x + scrollBounds.width - 8, y, { steps: 5 });
+    await page.waitForFunction(
+      (previous) => document.querySelector(".board-grid-scroll").scrollLeft > previous,
+      scrollBefore,
+    );
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await cell(categoryKey, fixtureDate).locator(`[data-record-key="${parent}"]`).count(), 1);
+    await page.setViewportSize({ width: 1440, height: 1000 });
     const destination = cell(categoryBKey, fixtureDate);
     await grip.scrollIntoViewIfNeeded();
     await destination.scrollIntoViewIfNeeded();
@@ -4008,8 +4170,8 @@ test(
     const moveMode = page.getByRole("button", { name: "기록 옮기기", exact: true });
     await moveMode.tap();
     assert.equal(await moveMode.getAttribute("aria-pressed"), "true");
-    await grip.scrollIntoViewIfNeeded();
-    const [touchStart, touchTarget] = await Promise.all([grip.boundingBox(), original.boundingBox()]);
+    await hiddenGrip.scrollIntoViewIfNeeded();
+    const [touchStart, touchTarget] = await Promise.all([hiddenGrip.boundingBox(), original.boundingBox()]);
     assert.ok(touchStart && touchTarget);
     const cdp = await page.context().newCDPSession(page);
     const dispatch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
@@ -4565,15 +4727,22 @@ test(
     const snippets = rows.filter({ has: page.getByRole("link", { name: "업무 검토 문서" }) });
     await snippets.locator(".search-context mark").getByText("정산", { exact: true }).waitFor();
     assert.ok((await snippets.locator(".search-context").textContent()).length < 140);
-    await rows.getByRole("link", { name: "업무 검토 문서" }).tap();
-    const material = page.getByRole("dialog", { name: "자료 상세" });
+    const [cabinetPage] = await Promise.all([
+      page.waitForEvent("popup"),
+      rows.getByRole("link", { name: "업무 검토 문서" }).tap(),
+    ]);
+    await cabinetPage.setViewportSize({ width: 320, height: 844 });
+    const material = cabinetPage.getByRole("dialog", { name: "자료 상세" });
     await material.getByRole("heading", { name: "업무 검토 문서" }).waitFor();
     const links = material.getByRole("navigation", { name: "검색 결과 이동" });
-    await links.getByText(/검색 결과 \d+ \/ 5/).waitFor();
+    await links.waitFor({ timeout: 3000 });
+    assert.match(await links.locator(".trail-count").textContent(), /\d+ \/ 5/);
     const step = links.getByRole("link", { name: "다음 결과" });
     const next = await step.getAttribute("href");
     await step.tap();
-    await page.waitForURL((url) => url.pathname + url.search + url.hash === next);
+    await cabinetPage.waitForURL((url) => url.pathname + url.search + url.hash === next);
+    assert.equal(await search.inputValue(), "정산");
+    await cabinetPage.close();
 
     await page.goto(`${origin}/app/${spaceId}/search?date=${searchDate}`);
     await type.selectOption("knowledge");
@@ -4683,6 +4852,31 @@ test(
     assert.equal(await save.textContent(), "");
     await save.tap();
     await detail.getByText("새 작업의 결정 사항").waitFor();
+    await detail.getByRole("button", { name: "업무노트 열기" }).tap();
+    await body.fill("다른 문서를 보면서 남긴 초안");
+    const otherNote = editor.getByRole("combobox", { name: "다른 업무노트 열기" });
+    await otherNote.selectOption(documentKey);
+    await body.getByText("업무노트 본문", { exact: true }).waitFor();
+    await editor.getByRole("button", { name: "모바일 신규 노트", exact: true }).tap();
+    await body.getByText("다른 문서를 보면서 남긴 초안", { exact: true }).waitFor();
+    await editor.getByRole("checkbox", { name: "자동 저장" }).check();
+    await editor.getByText("저장했습니다.", { exact: true }).waitFor();
+    const [autosaved] = await Promise.all([
+      page.waitForResponse(
+        (response) => response.request().method() === "POST" && response.url().endsWith("/cabi-note"),
+      ),
+      body.fill("자동 저장한 두 번째 수정"),
+    ]);
+    assert.equal(autosaved.status(), 200);
+    await editor.getByText("저장했습니다.", { exact: true }).waitFor();
+    await editor.getByRole("button", { name: "뒤로", exact: true }).tap();
+    await detail.getByText("자동 저장한 두 번째 수정").waitFor();
+    await detail.getByRole("button", { name: "다른 업무로 옮기기", exact: true }).tap();
+    const moveNote = page.getByRole("dialog", { name: "다른 업무로 옮기기", exact: true });
+    await moveNote.getByLabel("연결할 업무").selectOption("category-b");
+    await moveNote.getByRole("button", { name: "다른 업무로 옮기기", exact: true }).tap();
+    await detail.getByRole("list", { name: "연결 업무" }).getByText("운영", { exact: true }).waitFor();
+    await detail.getByText("자동 저장한 두 번째 수정").waitFor();
     async function noteCommand(name) {
       await detail.getByRole("button", { name, exact: true }).tap();
       const panel = page.getByRole("dialog", { name, exact: true });
@@ -4857,7 +5051,7 @@ test(
     await page.getByRole("button", { name: "2D", exact: true }).tap();
     assert.equal(await page.getByRole("button", { name: "자동 회전", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "목록", exact: true }).tap();
-    const filters = page.getByText("기간·검색 필터", { exact: true });
+    const filters = page.locator("#universe-filters > summary");
     await filters.tap();
     const period = page.getByLabel("표시 기간", { exact: true });
     await period.selectOption("day");
@@ -4898,8 +5092,21 @@ test(
     await detail.getByRole("heading", { name: "주간 검토 메모" }).waitFor();
     const memo = detail.getByRole("link", { name: "원본 열기" });
     assert.equal(await memo.getAttribute("href"), `/app/${spaceId}/notes?date=2025-12-29#memo-text-box`);
+    await detail.getByRole("button", { name: "근거 묶음에 담기", exact: true }).tap();
     await detail.getByRole("button", { name: "닫기", exact: true }).tap();
     await detail.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "근거 묶음", exact: true }).tap();
+    const pack = page.getByRole("dialog", { name: "근거 묶음", exact: true });
+    await pack.getByLabel("질문").fill("검토 내용의 근거는 무엇인가요?");
+    assert.match(await pack.getByLabel("미리보기").inputValue(), /주간 검토 메모/);
+    const [evidence] = await Promise.all([
+      page.waitForEvent("download"),
+      pack.getByRole("button", { name: "Markdown 다운로드" }).tap(),
+    ]);
+    const evidenceText = await readFile(await evidence.path(), "utf8");
+    assert.match(evidenceText, /검토 내용의 근거는 무엇인가요\?/);
+    assert.match(evidenceText, /주간 검토 메모/);
+    await pack.getByRole("button", { name: "닫기", exact: true }).tap();
     assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), 320);
 
     await page.setViewportSize({ width: 768, height: 840 });
@@ -4985,6 +5192,12 @@ test(
     await page.reload();
     await page.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
     assert.equal(await page.getByRole("link", { name: "웹 둘러보기", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "검증 일지 목록에서 숨기기" }).tap();
+    assert.equal(await page.getByRole("link", { name: "검증 일지", exact: true }).count(), 0);
+    await page.reload();
+    await page.getByText("숨긴 워크스페이스", { exact: true }).tap();
+    await page.getByRole("button", { name: "검증 일지 목록에 다시 표시" }).tap();
+    await page.getByRole("link", { name: "검증 일지", exact: true }).waitFor();
     await page.getByRole("link", { name: "웹 설정", exact: true }).tap();
 
     const theme = page.locator("#web-theme");
@@ -5071,13 +5284,17 @@ test(
   "Chromium keeps the v2 board context, editor draft and insight sources across responsive layouts",
   { skip: !process.env.WJB_TEST_CHROMIUM },
   async (t) => {
+    const taskDocument = JSON.parse(libraryRows.find((r) => r.table === "week_note").value.doc);
+    taskDocument.boxes.find(({ id }) => id === "link-box").y = 420;
     const taskBoard = {
       table: "cabi_board",
       key: hash(["cabi_board", ["board-a"]]),
       value: {
         id: "board-a",
         category_id: "category-a",
-        doc: libraryRows.find((r) => r.table === "week_note").value.doc,
+        revision: 1,
+        format_version: 2,
+        doc: JSON.stringify(taskDocument),
       },
     };
     const { origin, changeFromDesktop } = await fixture(t, {
@@ -5150,14 +5367,34 @@ test(
       await (width >= 640 ? grid : page.getByRole("group", { name: "요일 선택" })).waitFor();
       assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);
     }
-    for (const view of ["important", "search", "summary", "cabinet", "export"]) {
+    const column = grid.getByRole("separator", { name: "업무 열 너비 조절" });
+    await grid.getByRole("button", { name: "브라우저 수정본", exact: true }).press("Shift+F10");
+    const boardMenu = page.getByRole("menu", { name: "기록 작업" });
+    await boardMenu.getByRole("menuitem", { name: "기록 상세" }).waitFor();
+    await page.keyboard.press("Escape");
+    await boardMenu.waitFor({ state: "hidden" });
+    await column.focus();
+    const original = Number(await column.getAttribute("aria-valuenow"));
+    await column.press("ArrowRight");
+    await page.reload();
+    assert.equal(Number(await column.getAttribute("aria-valuenow")), original + 10);
+    await column.dblclick();
+    assert.equal(await column.getAttribute("aria-valuetext"), "자동");
+    await page.getByRole("button", { name: "연간 기록", exact: true }).click();
+    const yearMap = page.getByRole("dialog", { name: "연간 기록" });
+    assert.ok((await yearMap.locator("button[data-density]").count()) >= 52);
+    const recordedWeek = yearMap.locator("button[aria-current=date]");
+    await recordedWeek.click();
+    await yearMap.waitFor({ state: "hidden" });
+    assert.ok(new URL(page.url()).searchParams.has("date"));
+    for (const view of ["important", "search", "summary", "export"]) {
       await page.goto(route(view));
       const board = page.locator("#board-context");
       await board.getByText("브라우저 수정본", { exact: true }).waitFor();
       const background = await board.boundingBox();
       const panel = await page.locator(".workbench-surface").boundingBox();
       if (view === "important") assert.ok(panel.x + panel.width <= background.x + 1);
-      else if (view === "cabinet" || view === "export")
+      else if (view === "export")
         assert.ok(
           panel.x > background.x && panel.x < background.x + background.width && panel.y > background.y,
         );
@@ -5167,13 +5404,91 @@ test(
     const boardPreview = page.getByRole("region", { name: "업무 메모보드" });
     await boardPreview.locator("#memo-text-box").getByText("주간 검토 메모", { exact: true }).waitFor();
     await boardPreview.getByRole("link", { name: "브라우저 수정본", exact: true }).waitFor();
-    assert.equal(await boardPreview.locator(".memo-connections line").count(), 1);
+    await boardPreview.locator(".memo-connection[marker-end]").waitFor({ state: "attached" });
+    await page.getByRole("button", { name: "관계선 관리" }).click();
+    const relations = page.getByRole("dialog", { name: "메모 관계선 관리" });
+    await relations.getByLabel("관계선", { exact: true }).selectOption("memo-edge");
+    await relations.getByLabel("이름표").fill("웹 관계선");
+    await relations.getByLabel("선 모양").selectOption("dash");
+    await relations.getByRole("button", { name: "저장", exact: true }).click();
+    await relations.waitFor({ state: "hidden" });
+    await boardPreview.locator(".memo-connection[stroke-dasharray]").waitFor({ state: "attached" });
+    await boardPreview.locator(".memo-connection-label").getByText("웹 관계선").waitFor();
+    await page.goto(route("day"));
+    const divider = page.getByRole("separator", { name: "주간 메모 너비 조절" });
+    await divider.waitFor();
+    const originalWidth = Number(await divider.getAttribute("aria-valuenow"));
+    await divider.press("ArrowRight");
+    assert.equal(Number(await divider.getAttribute("aria-valuenow")), originalWidth + 10);
+    await page.reload();
+    assert.equal(Number(await divider.getAttribute("aria-valuenow")), originalWidth + 10);
+    const edge = await divider.boundingBox();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + edge.width / 2 + 30, edge.y + 20, { steps: 4 });
+    await page.mouse.up();
+    assert.equal(Number(await divider.getAttribute("aria-valuenow")), originalWidth + 40);
+    await divider.dblclick();
+    assert.equal(Number(await divider.getAttribute("aria-valuenow")), originalWidth);
+    await page.goto(origin + "/app/" + spaceId + "/notes?date=2025-12-29");
+    await page.getByRole("button", { name: "글 상자 추가" }).click();
+    const memo = page.getByRole("dialog", { name: "글 상자 추가" });
+    await memo.getByRole("textbox", { name: "메모 본문" }).fill("웹에서 작성한 메모");
+    await memo.getByRole("button", { name: "저장", exact: true }).click();
+    await page.getByText("웹에서 작성한 메모", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "링크 카드 추가" }).click();
+    const memoLink = page.getByRole("dialog", { name: "링크 카드 추가" });
+    await memoLink.getByLabel("링크 주소").fill("https://example.invalid/parity");
+    await memoLink.getByLabel("제목", { exact: true }).fill("검증용 웹 링크");
+    await memoLink.getByRole("button", { name: "저장", exact: true }).click();
+    await page.getByRole("heading", { name: "검증용 웹 링크" }).waitFor();
+    await page.reload();
+    await page.getByText("웹에서 작성한 메모", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "검증용 웹 링크" }).waitFor();
+    await page.goto(route("universe"));
+    const filterWidth = page.getByRole("separator", { name: "Universe 필터 너비 조절" });
+    await filterWidth.waitFor();
+    const initialFilter = Number(await filterWidth.getAttribute("aria-valuenow"));
+    await filterWidth.press("ArrowRight");
+    assert.equal(Number(await filterWidth.getAttribute("aria-valuenow")), initialFilter + 10);
+    const timebar = page.getByRole("region", { name: "Universe 시간 막대" });
+    await timebar.getByRole("button", { name: "년", exact: true }).click();
+    await timebar.getByRole("button", { name: /12월 · 기록/ }).click();
+    assert.equal(new URL(page.url()).searchParams.get("period"), "month");
     await page.goto(route("summary") + "&tab=progress&work=category-a");
     await page.waitForURL("**/insights?**");
     await page.getByRole("navigation", { name: "프로젝트 경과 지도" }).waitFor();
+    const timelineQuery = page.getByRole("searchbox", { name: "타임라인 검색" });
+    await timelineQuery.fill("수정본");
+    await page.locator(".progress-results mark").getByText("수정본", { exact: true }).waitFor();
+    await timelineQuery.fill("");
+    await page.getByRole("combobox", { name: "경과 지도 단위" }).selectOption("month");
+    assert.match(
+      await page
+        .getByRole("navigation", { name: "프로젝트 경과 지도" })
+        .getByRole("link")
+        .first()
+        .textContent(),
+      /^\d{4}-\d{2}$/,
+    );
+    const insightDivider = page.getByRole("separator", { name: "인사이트 업무 목록 너비 조절" });
+    const insightWidth = Number(await insightDivider.getAttribute("aria-valuenow"));
+    await insightDivider.press("ArrowRight");
+    assert.equal(Number(await insightDivider.getAttribute("aria-valuenow")), insightWidth + 10);
     await page.getByRole("link", { name: "브라우저 수정본", exact: true }).waitFor();
     await page.getByRole("button", { name: "활동", exact: true }).click();
-    await page.getByRole("table", { name: "업무별 기록 밀도" }).waitFor();
+    const activityGrid = page.getByRole("table", { name: "업무별 기록 밀도" });
+    await activityGrid.waitFor();
+    await activityGrid.locator('.heat-dot[tabindex="0"]').press("ArrowRight");
+    assert.equal(
+      await activityGrid
+        .locator("tbody tr")
+        .first()
+        .locator(".heat-dot")
+        .nth(1)
+        .evaluate((cell) => cell === document.activeElement),
+      true,
+    );
     await page.getByText("기록이 있는 날짜 목록", { exact: true }).click();
     const source = page.locator(".insight-fallback a").first();
     assert.ok((await source.getAttribute("href")).includes("/day?date="));

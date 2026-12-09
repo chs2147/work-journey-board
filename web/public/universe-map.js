@@ -1,5 +1,7 @@
 /* global cancelAnimationFrame, document, matchMedia, requestAnimationFrame, ResizeObserver, window */
 
+import { layoutGalaxy, layoutFocus, neighborhood } from "/assets/universe-data.js";
+
 const kindColor = {
   category: "#84b7f8",
   entry: "#d4b0fb",
@@ -18,25 +20,50 @@ function mapNodes(rows, graph, key, mode, limit) {
       ...(graph.children.get(member.key) ?? []),
     ]);
   const canonical = (node) => nodes.get(alias.get(node.key) ?? node.key) ?? node;
-  const candidates =
-    mode === "focus" && selected
-      ? [selected, ...neighbors(selected).map(canonical)]
-      : selected && !rows.slice(0, limit).some(({ key }) => key === selected.key)
-        ? [selected, ...rows]
-        : rows;
-  const visible = [...new Map(candidates.map((node) => [node.key, node])).values()].slice(
-    0,
-    mode === "focus" ? Math.min(18, limit) : limit,
-  );
-  const index = new Map(visible.map((node, i) => [node.key, i]));
-  const edges = new Set();
-  for (const [i, node] of visible.entries()) {
+  const candidates = new Map();
+  const seed = mode === "focus" && selected ? neighbors(selected).map(canonical) : [];
+  const ordered = selected ? [selected, ...seed, ...rows] : rows;
+  for (const node of ordered) {
+    if (candidates.size >= limit) break;
+    candidates.set(node.key, node);
+  }
+  const edges = new Map();
+  for (const node of candidates.values()) {
     for (const other of neighbors(node)) {
-      const j = index.get(canonical(other).key);
-      if (j !== undefined && i !== j) edges.add(i < j ? `${i}:${j}` : `${j}:${i}`);
+      const target = canonical(other);
+      if (target.key === node.key || !candidates.has(target.key)) continue;
+      const endpoints = [node.key, target.key].sort();
+      const source = node.kind === "tag" || target.kind === "tag" ? "tag" : "contains";
+      edges.set(endpoints.join(":"), {
+        from: node.kind === "tag" ? target.key : node.key,
+        to: node.kind === "tag" ? node.key : target.key,
+        source,
+      });
     }
   }
-  return { visible, selected: selected?.key, edges: [...edges].map((edge) => edge.split(":").map(Number)) };
+  const projection = {
+    nodes: [...candidates.values()].map((node) => ({
+      ...node,
+      categoryId: node.category,
+      id: node.key,
+      ws: "current",
+    })),
+    edges: [...edges.values()],
+  };
+  const focus = mode === "focus" && selected && neighborhood(projection, selected.key);
+  const visible = focus ? focus.nodes : projection.nodes;
+  const layout = focus ? layoutFocus(focus, 800, 640) : layoutGalaxy(projection, 800, 640);
+  const indexes = new Map(visible.map((node, index) => [node.key, index]));
+  return {
+    visible,
+    selected: selected?.key,
+    layout,
+    edges: (focus ? focus.edges : projection.edges).flatMap(({ from, to }) => {
+      const a = indexes.get(from);
+      const b = indexes.get(to);
+      return a === undefined || b === undefined ? [] : [[a, b]];
+    }),
+  };
 }
 
 export function mountUniverseMap(host, preferences, chooseNode, fallback) {
@@ -160,19 +187,22 @@ export function mountUniverseMap(host, preferences, chooseNode, fallback) {
     const signature = JSON.stringify([
       next.visible.map(({ key, title, kind }) => [key, title, kind]),
       next.edges,
+      preferences.mode,
       preferences.dimension,
+      preferences.mode === "focus" && next.selected,
     ]);
     selected = next.visible.findIndex(({ key }) => key === next.selected);
     if (source !== signature) {
       source = signature;
       model = next;
       positions = next.visible.map((node, index) => {
-        const radius = index === 0 ? 0 : Math.sqrt(index / Math.max(1, next.visible.length - 1));
-        const angle = index * 2.399963 + 0.6;
+        const point = next.layout.get(node.key);
+        const x = point ? (point.x - 400) / 170 : 0;
+        const y = point ? (320 - point.y) / 160 : 0;
         return {
-          x: radius * Math.cos(angle) * 1.9,
-          y: radius * Math.sin(angle) * 1.65,
-          z: Math.sin(index * 1.7) * radius * 0.8,
+          x,
+          y,
+          z: Math.sin(index * 1.7) * Math.hypot(x, y) * 0.35,
           color: kindColor[node.kind] ?? "#e1c3fd",
         };
       });

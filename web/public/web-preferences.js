@@ -1,7 +1,7 @@
 /* global localStorage, sessionStorage */
 const startKey = "wj-web-start-view";
 const welcomeKey = "wj-web-help-seen";
-const views = ["day", "week", "kanban"];
+const views = ["day", "week", "kanban", "last-board"];
 const workspaceId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const recentKey = (scope) => (/^[a-f0-9]{64}$/.test(scope ?? "") ? "wj-web-recent:" + scope : null);
 
@@ -47,8 +47,37 @@ export const startView = () => {
 
 export const storeStartView = (value) => views.includes(value) && storeWebPreference(startKey, value);
 
-export function spaceStart(id) {
-  return workspaceId.test(id ?? "") ? `/app/${id}/${startView()}` : "/spaces";
+const boardKey = (scope, id) =>
+  recentKey(scope) && workspaceId.test(id ?? "") ? `wj-web-board:${scope}:${id}` : null;
+
+export function rememberBoard(scope, id, mode, state) {
+  const key = boardKey(scope, id);
+  if (!key || !["day", "week"].includes(mode)) return;
+  try {
+    const existing = JSON.parse(sessionStorage.getItem(key) ?? "{}");
+    sessionStorage.setItem(key, JSON.stringify({ ...existing, mode, [mode]: state }));
+  } catch {
+    // Return to the configured start view when session storage is unavailable.
+  }
+}
+
+export function boardMemory(scope, id) {
+  const key = boardKey(scope, id);
+  try {
+    return key && JSON.parse(sessionStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+export function spaceStart(id, scope) {
+  if (!workspaceId.test(id ?? "")) return "/spaces";
+  const mode = startView();
+  if (mode !== "last-board") return `/app/${id}/${mode}`;
+  const board = boardMemory(scope, id);
+  const view = board?.mode === "week" ? "week" : "day";
+  const date = board?.[view]?.date;
+  return `/app/${id}/${view}` + (/^\d{4}-\d{2}-\d{2}$/.test(date ?? "") ? "?date=" + date : "");
 }
 
 export function recentWorkspace(scope) {

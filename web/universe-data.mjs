@@ -4,6 +4,9 @@ import { addDays, formatDate, parseDate, weekIdOf, weekRange, weekStart } from "
 import { fingerprint } from "../src/domain/knowledgeCard.ts";
 import { hash } from "../poc/v2-sync/hash-core.mjs";
 
+export { layoutGalaxy, layoutFocus, neighborhood, timeBuckets } from "../src/domain/universe.ts";
+export { buildPack } from "../src/domain/contextPack.ts";
+
 export const universeKinds = {
   entry: "업무 기록",
   category: "업무",
@@ -214,12 +217,18 @@ export function buildUniverse(rows) {
   return { nodes, links, children, sources, noteRefs };
 }
 
-export function browseUniverse(graph, { range, kind, work, query }) {
+export function browseUniverse(graph, { range, kind, work, tag, query }) {
   const groups = new Map();
   const others = [];
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const matchesText = (node) =>
     terms.every((term) => (node.title + " " + node.text).toLocaleLowerCase().includes(term));
+  const tagged = tag && [...graph.nodes.values()].find((node) => node.kind === "tag" && node.id === tag);
+  const taggedWorks = new Set(
+    (graph.links.get(tagged?.key) ?? [])
+      .filter(({ node, label }) => node.kind === "category" && label === "업무 태그")
+      .map(({ node }) => node.id),
+  );
   for (const node of graph.nodes.values()) {
     if (kind && kind !== node.kind) continue;
     if (node.date && range.start && (node.date > range.end || (node.until ?? node.date) < range.start))
@@ -231,6 +240,13 @@ export function browseUniverse(graph, { range, kind, work, query }) {
     )
       continue;
     if (node.parent) continue;
+    if (
+      tag &&
+      node !== tagged &&
+      !taggedWorks.has(node.category) &&
+      !graph.links.get(node.key)?.some(({ node: other }) => taggedWorks.has(other.category))
+    )
+      continue;
     const children = graph.children.get(node.key) ?? [];
     if (node.kind === "entry" && !node.text.trim() && !children.some(({ text }) => text.trim())) continue;
     if (!matchesText(node) && !children.some(matchesText)) continue;
