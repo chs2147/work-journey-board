@@ -2,7 +2,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
-import { CARD_LIMITS, RELATION_NOTE_MAX } from "./.vercel/generated/universe-source.mjs";
+import { CARD_LIMITS, CARD_STATUSES, RELATION_NOTE_MAX } from "./.vercel/generated/universe-source.mjs";
 import { editableMemoDocument, memoDocumentText } from "./.vercel/generated/memo-document.mjs";
 import { WebError } from "./upstream.mjs";
 import {
@@ -1009,7 +1009,7 @@ export function createWorkspaceAccess(upstream, secret) {
       if (saved.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
-    async saveUniverseText(session, id, { edit, opId, editedAt, values }) {
+    async saveUniverseText(session, id, { edit, opId, editedAt, values, action = "edit" }) {
       const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
       if (
         typeof opId !== "string" ||
@@ -1024,14 +1024,22 @@ export function createWorkspaceAccess(upstream, secret) {
         throw invalid();
       const base = open(session, id, edit, universeEditPurpose);
       const limits = universeEditableFields[base.table];
+      const { status, ...fields } = values;
+      const removing = action === "delete-relation";
       if (
         !limits ||
-        Object.keys(values).length !== Object.keys(limits).length ||
-        Object.entries(limits).some(
-          ([name, max]) =>
-            typeof values[name] !== "string" || [...values[name]].length > max || values[name].includes("\0"),
-        ) ||
-        (base.table === "knowledge_card" && (!values.title.trim() || /[\r\n]/.test(values.title)))
+        !["edit", "delete-relation"].includes(action) ||
+        (status !== undefined && (base.table !== "knowledge_card" || !CARD_STATUSES.includes(status))) ||
+        (removing
+          ? base.table !== "universe_relation" || Object.keys(values).length !== 0
+          : Object.keys(fields).length !== Object.keys(limits).length ||
+            Object.entries(limits).some(
+              ([name, max]) =>
+                typeof fields[name] !== "string" ||
+                [...fields[name]].length > max ||
+                fields[name].includes("\0"),
+            ) ||
+            (base.table === "knowledge_card" && (!fields.title.trim() || /[\r\n]/.test(fields.title))))
       )
         throw invalid();
       const info = await header(session, id);
@@ -1047,12 +1055,20 @@ export function createWorkspaceAccess(upstream, secret) {
         row.value.revision >= Number.MAX_SAFE_INTEGER
       )
         throw new WebError("UNIVERSE_EDIT_CONFLICT", 409);
+      const updatedAt = new Date(Math.max(at, (Date.parse(row.value.updated_at) || 0) + 1)).toISOString();
       const value = {
         ...row.value,
-        ...Object.fromEntries(Object.keys(limits).map((name) => [name, values[name].trim()])),
+        ...(removing
+          ? { deleted_at: updatedAt }
+          : Object.fromEntries(Object.keys(limits).map((name) => [name, fields[name].trim()]))),
         revision: row.value.revision + 1,
-        updated_at: new Date(Math.max(at, (Date.parse(row.value.updated_at) || 0) + 1)).toISOString(),
+        updated_at: updatedAt,
       };
+      if (status !== undefined && status !== row.value.status) {
+        value.status = status;
+        if (status === "reviewed") value.reviewed_at = updatedAt;
+        if (status === "draft") value.reviewed_at = null;
+      }
       const outcome = await upstream.pushChanges(session, id, opId, [
         { table: base.table, key: base.key, baseRev: base.rev, value },
       ]);

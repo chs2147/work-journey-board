@@ -1248,12 +1248,19 @@ async function fixture(
             }
             if (change.baseRev !== (prior.rev ?? 0)) return Response.json({ applied: false });
             const mutable =
-              change.table === "knowledge_card" ? ["title", "summary", "conditions", "body"] : ["note"];
+              change.table === "knowledge_card"
+                ? ["title", "summary", "conditions", "body", "status", "reviewed_at"]
+                : ["note", "deleted_at"];
             const preserved = Object.keys(prior.value).filter(
               (field) => ![...mutable, "revision", "updated_at"].includes(field),
             );
             for (const field of preserved) assert.deepEqual(change.value[field], prior.value[field]);
             assert.equal(change.value.revision, prior.value.revision + 1);
+            if (change.value.deleted_at != null)
+              assert.equal(change.value.deleted_at, change.value.updated_at);
+            if (change.value.status === "draft") assert.equal(change.value.reviewed_at, null);
+            if (change.value.status === "reviewed" && prior.value.status !== "reviewed")
+              assert.equal(change.value.reviewed_at, change.value.updated_at);
             writeFixtureRecord(change.table, change.key, change.value, prior.rev ?? 0);
             operations.set(opId, { changes });
             return Response.json({ applied: true });
@@ -5264,6 +5271,18 @@ test("Universe and card projections scope cross-week links, excerpts and board b
     (await request(changes, { cookies: owner, payload: { ...payload, opId: randomUUID() } })).status,
     409,
   );
+  const cardEdit = {
+    ...payload,
+    edit: card.find(({ edit }) => edit).edit,
+    opId: randomUUID(),
+    values: {},
+    action: "delete-relation",
+  };
+  assert.equal((await request(changes, { cookies: owner, payload: cardEdit })).status, 400);
+  assert.equal(
+    (await request(changes, { cookies: owner, payload: { ...cardEdit, edit, opId: randomUUID() } })).status,
+    409,
+  );
 });
 
 test(
@@ -5352,6 +5371,12 @@ test(
     const memo = detail.getByRole("link", { name: "원본 열기" });
     assert.equal(await memo.getAttribute("href"), `/app/${spaceId}/notes?date=2025-12-29#memo-text-box`);
     await detail.getByRole("button", { name: "근거 묶음에 담기", exact: true }).tap();
+    await detail.getByRole("button", { name: "관계 메모 편집", exact: true }).tap();
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await editRelation.getByRole("button", { name: "연결 삭제", exact: true }).tap();
+    await editRelation.waitFor({ state: "hidden" });
+    await detail.getByRole("button", { name: "관계 메모 편집", exact: true }).waitFor({ state: "detached" });
+    await detail.getByRole("heading", { name: "주간 검토 메모" }).waitFor();
     await detail.getByRole("button", { name: "닫기", exact: true }).tap();
     await detail.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "근거 묶음", exact: true }).tap();
@@ -5380,9 +5405,11 @@ test(
     await page.getByRole("button", { name: "지식 카드 편집", exact: true }).click();
     const editCard = page.getByRole("dialog", { name: "지식 카드 편집" });
     await editCard.getByLabel("본문", { exact: true }).fill("서로 다른 원문을 비교합니다.");
+    await editCard.getByLabel("상태", { exact: true }).selectOption("archived");
     await editCard.getByRole("button", { name: "저장", exact: true }).click();
     await editCard.waitFor({ state: "hidden" });
     await page.getByText("서로 다른 원문을 비교합니다.", { exact: true }).waitFor();
+    await page.getByText(/길잡이 · 보관/).waitFor();
     const expected = ["위치 변경", "내용 변경", "원문 없음", "일치", "비교 제한"];
     assert.deepEqual(await sources.locator(".source-state").allTextContents(), expected);
     await sources.getByText("내용 변경", { exact: true }).click();

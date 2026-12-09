@@ -243,6 +243,9 @@
   max-height: 92dvh;
   overflow: auto;
 }
+.universe-edit-dialog .danger-action {
+  color: var(--danger);
+}
 .cabi-web-block-grip {
   width: 26px;
   min-height: 26px;

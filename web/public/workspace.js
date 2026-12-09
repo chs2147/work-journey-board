@@ -4003,9 +4003,12 @@ function renderUniverse(categories) {
       collect: collectEvidence,
       editRelation: (key) => {
         const row = keys.get("universe_relation:" + key);
-        return universeEditButton(row, "관계 메모 편집", [
-          { name: "note", label: "관계 메모", max: universeData.RELATION_NOTE_MAX },
-        ]);
+        return universeEditButton(
+          row,
+          "관계 메모 편집",
+          [{ name: "note", label: "관계 메모", max: universeData.RELATION_NOTE_MAX }],
+          true,
+        );
       },
     }),
   );
@@ -4014,7 +4017,7 @@ function renderUniverse(categories) {
   if (restoreFocus) heading.focus();
 }
 
-function universeEditButton(row, title, fields) {
+function universeEditButton(row, title, fields, canDelete = false) {
   if (!row?.edit || active.schema !== 20) return null;
   const trigger = element("button", title, "quiet");
   trigger.type = "button";
@@ -4024,11 +4027,14 @@ function universeEditButton(row, title, fields) {
       title,
       fields: fields.map((field) => ({ ...field, value: row.value[field.name] })),
       trigger,
+      canDelete,
       send: (payload) => request("/universe-edit", { ...payload, edit: row.edit }),
-      saved: async () => {
+      saved: async (action) => {
         const loaded = await reloadWorkspace();
         status.textContent = loaded
-          ? "변경 내용을 저장했습니다."
+          ? action === "delete-relation"
+            ? "연결을 삭제했습니다."
+            : "변경 내용을 저장했습니다."
           : "저장했습니다. 새로고침으로 확인해 주세요.";
       },
       recover,
@@ -4226,6 +4232,7 @@ function render() {
         { name: "summary", label: "요약", max: limits.summary },
         { name: "conditions", label: "적용 조건", max: limits.conditions },
         { name: "body", label: "본문", max: limits.body },
+        { name: "status", label: "상태", options: searchUi.cardStatuses },
       ]);
       if (edit) collect.after(edit);
     }

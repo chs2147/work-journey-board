@@ -1,6 +1,6 @@
 /* global document, crypto, confirm */
 
-export function openUniverseEdit({ host, title, fields, trigger, send, saved, recover }) {
+export function openUniverseEdit({ host, title, fields, trigger, send, saved, recover, canDelete }) {
   const dialog = document.createElement("dialog");
   dialog.className = "record-dialog universe-edit-dialog";
   dialog.setAttribute("aria-label", title);
@@ -21,31 +21,47 @@ export function openUniverseEdit({ host, title, fields, trigger, send, saved, re
   close.type = "button";
   close.className = "quiet";
   close.textContent = "닫기";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "quiet danger-action";
+  remove.textContent = "연결 삭제";
   let pending;
   let busy = false;
   form.append(heading);
-  const inputs = fields.map(({ name, label, value, max, singleLine }) => {
+  const inputs = fields.map(({ name, label, value, max, singleLine, options }) => {
     const wrapper = document.createElement("label");
     wrapper.textContent = label;
-    const control = document.createElement(singleLine ? "input" : "textarea");
+    const control = document.createElement(options ? "select" : singleLine ? "input" : "textarea");
     control.name = name;
     control.setAttribute("aria-label", label);
-    control.maxLength = max;
-    control.defaultValue = value ?? "";
+    if (options) {
+      for (const [key, text] of Object.entries(options)) {
+        const item = document.createElement("option");
+        item.value = key;
+        item.textContent = text;
+        item.defaultSelected = key === value;
+        control.append(item);
+      }
+    } else {
+      control.maxLength = max;
+      control.defaultValue = value ?? "";
+    }
     if (name === "title") control.required = true;
-    if (!singleLine) control.rows = name === "body" ? 6 : 3;
+    if (!singleLine && !options) control.rows = name === "body" ? 6 : 3;
     wrapper.append(control);
     form.append(wrapper);
     return control;
   });
+  const initial = inputs.map(({ value }) => value);
   actions.append(save, close);
+  if (canDelete) actions.append(remove);
   form.append(actions, status);
   dialog.append(form);
   host.append(dialog);
   const dismiss = () => {
     if (
       !busy &&
-      (!inputs.some((control) => control.value !== control.defaultValue) ||
+      (!inputs.some((control, index) => control.value !== initial[index]) ||
         confirm("편집한 내용을 닫을까요?"))
     )
       dialog.close();
@@ -62,23 +78,34 @@ export function openUniverseEdit({ host, title, fields, trigger, send, saved, re
   form.oninput = () => {
     pending = undefined;
   };
-  form.onsubmit = async (event) => {
+  form.onsubmit = (event) => {
     event.preventDefault();
+    void submit("edit");
+  };
+  remove.onclick = () => {
+    if (!busy && confirm("이 연결을 삭제할까요? 연결된 기록과 메모는 유지됩니다."))
+      void submit("delete-relation");
+  };
+  async function submit(action) {
     if (busy) return;
-    const values = Object.fromEntries(inputs.map((control) => [control.name, control.value.trim()]));
+    const values =
+      action === "edit"
+        ? Object.fromEntries(inputs.map((control) => [control.name, control.value.trim()]))
+        : {};
     if ("title" in values && !values.title) {
       status.textContent = "제목을 입력해 주세요.";
       inputs[0].focus();
       return;
     }
-    pending ??= { values, opId: crypto.randomUUID(), editedAt: new Date().toISOString() };
+    if (pending?.action !== action)
+      pending = { action, values, opId: crypto.randomUUID(), editedAt: new Date().toISOString() };
     busy = true;
-    for (const control of [...inputs, save, close]) control.disabled = true;
-    status.textContent = "저장하는 중입니다.";
+    for (const control of [...inputs, save, close, remove]) control.disabled = true;
+    status.textContent = action === "edit" ? "저장하는 중입니다." : "연결을 삭제하는 중입니다.";
     try {
       await send(pending);
       dialog.close();
-      await saved();
+      await saved(action);
     } catch (error) {
       if (error.status === 401 || error.status === 404) {
         dialog.close();
@@ -94,9 +121,9 @@ export function openUniverseEdit({ host, title, fields, trigger, send, saved, re
       }
     } finally {
       busy = false;
-      for (const control of [...inputs, save, close]) control.disabled = false;
+      for (const control of [...inputs, save, close, remove]) control.disabled = false;
     }
-  };
+  }
   dialog.showModal();
   inputs[0].focus();
 }

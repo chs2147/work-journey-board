@@ -1,5 +1,6 @@
 /* global document, URL, location, sessionStorage */
 import { cardStatuses, cardTypes, searchTypes, snippet } from "/assets/search-data.js";
+export { cardStatuses };
 import { iconGlyph } from "/assets/web-icons.js";
 
 export const searchResultLimit = 100;
