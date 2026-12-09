@@ -1,11 +1,13 @@
 // 이미지 상자(weekly-note-spec 4-4): 그림은 일지 파일 안(note_asset), 표시는 data: 주소.
 // 그림을 끌면 이동, 선택된 그림을 한 번 더 누르면 크게 보기, 오른쪽 아래 손잡이 = 크기(비율 유지), 아래 한 줄 설명.
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ImageBox } from "../../domain/note";
 import { STR } from "../../shared/strings";
 import { onSelectedBoxKey, startBoxDrag, useBoxFrame } from "./boxShared";
 import { FullImageCanvas, NoteImageCanvas } from "./noteImage";
 import { useImageZoom } from "./useImageZoom";
+import { useBoxMenu } from "./useBoxMenu";
+import { IconActualSize, IconClose, IconExportFile, IconFit, IconMinus, IconPlus } from "../common/icons";
 import {
   noteRepo,
   bringToFront,
@@ -36,38 +38,9 @@ export function ImageBoxView({
   const captionRef = useRef<HTMLInputElement>(null);
   const img = useNote((s) => s.assets[box.asset]);
   const zoom = useNote((s) => s.zoom);
-  const [menuOpen, setMenuOpen] = useState(false);
-  /** 우클릭으로 연 메뉴의 자리(상자 안 좌표, 배율 전) — ⋯로 열면 null(오른쪽 위) */
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-  // 메뉴 밖을 누르거나 Esc면 닫기(우클릭 메뉴는 ⋯ 단추를 다시 누를 일이 없으므로)
-  useEffect(() => {
-    if (!menuOpen) return;
-    const away = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [menuOpen]);
-  /**
-   * 우클릭 = 앱 메뉴(hotfix 1.57.1). 판의 그림은 표시용 작은 사본(긴 변 800)이라 브라우저 기본 메뉴의 "이미지 다운로드"는
-   * 저해상도 사본을 저장했다 — 대신 같은 메뉴를 그 자리에 띄워 [이미지로 저장…](원본)을 쓰게 한다.
-   */
-  const openContextMenu = (e: MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    selectBox(box.id);
-    const r = wrapRef.current?.getBoundingClientRect();
-    const k = r && wrapRef.current!.offsetWidth ? r.width / wrapRef.current!.offsetWidth : 1;
-    setMenuAt(r ? { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k } : null);
-    setMenuOpen(true);
-  };
+  const menu = useBoxMenu(wrapRef, box.id);
+  const menuOpen = menu.open;
+  const setMenuOpen = menu.setOpen;
   const pulse = useNote((s) => s.pulseId === box.id);
   const edges = useEdgeCount(box.id);
   useBoxFrame(wrapRef, box.id, selected);
@@ -105,7 +78,7 @@ export function ImageBoxView({
       onContextMenu={(e) => {
         // 설명 칸은 글 편집 메뉴(복사·붙여넣기) 그대로
         if ((e.target as HTMLElement).closest("input")) return;
-        openContextMenu(e);
+        menu.onContextMenu(e);
       }}
     >
       <button
@@ -124,10 +97,7 @@ export function ImageBoxView({
         aria-expanded={menuOpen}
         tabIndex={-1}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => {
-          setMenuAt(null);
-          setMenuOpen((o) => !o);
-        }}
+        onClick={menu.toggle}
       >
         ⋯
       </button>
@@ -136,7 +106,7 @@ export function ImageBoxView({
           className={styles.menu}
           role="menu"
           data-testid="note-image-menu"
-          style={menuAt ? { left: menuAt.x, top: menuAt.y, right: "auto" } : undefined}
+          style={menu.style}
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
@@ -242,6 +212,12 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
   useEffect(() => {
     zoomKeyRef.current = zoom.onKey;
   });
+  /** 우클릭 메뉴(improve-v30 — 브라우저 기본 메뉴 대신): 저장·맞춤·원본 크기·닫기 */
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
+  const ctxOpenRef = useRef(false);
+  useEffect(() => {
+    ctxOpenRef.current = !!ctx;
+  }, [ctx]);
   useEffect(() => {
     const dlg = ref.current;
     if (!dlg) return;
@@ -256,7 +232,8 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
       e.stopPropagation(); // 전역 단축키(주 이동·뷰 전환 등)가 뒤 화면을 바꾸지 않게
       if (e.key === "Escape") {
         e.preventDefault();
-        onCloseRef.current();
+        if (ctxOpenRef.current) setCtx(null);
+        else onCloseRef.current();
         return;
       }
       if (zoomKeyRef.current(e)) e.preventDefault();
@@ -278,55 +255,89 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
       className={styles.preview}
       aria-label={N.previewTitle}
       data-testid="note-image-preview"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => {
+        if (ctx && !(e.target as HTMLElement).closest("[role=menu]")) {
+          setCtx(null);
+          if (e.button === 0) return; // 메뉴 닫기만
+        }
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if ((e.target as HTMLElement).closest("[role=menu]")) return;
+        setCtx({ x: e.clientX, y: e.clientY });
+      }}
     >
       <div className={styles.previewBar}>
         <span className={styles.previewCaption}>{box.caption || N.previewTitle}</span>
-        <div className={styles.previewTools} role="group">
+        <div className={styles.previewTools} role="group" aria-label={N.previewTitle}>
+          <div className={styles.zoomGroup} role="group" aria-label={N.zoomLevel}>
+            <button
+              type="button"
+              className={styles.iconButton}
+              title={N.previewOut}
+              aria-label={N.previewOut}
+              onClick={zoom.out}
+              data-testid="preview-zoom-out"
+            >
+              <IconMinus />
+            </button>
+            <span className={styles.previewLevel} data-testid="preview-zoom-level" aria-live="polite">
+              {N.previewLevel(Math.round(zoom.view.scale * 100))}
+            </span>
+            <button
+              type="button"
+              className={styles.iconButton}
+              title={N.previewIn}
+              aria-label={N.previewIn}
+              onClick={zoom.in}
+              data-testid="preview-zoom-in"
+            >
+              <IconPlus />
+            </button>
+          </div>
           <button
             type="button"
-            className={styles.headButton}
-            title={N.previewOut}
-            aria-label={N.previewOut}
-            onClick={zoom.out}
-            data-testid="preview-zoom-out"
-          >
-            −
-          </button>
-          <span className={styles.previewLevel} data-testid="preview-zoom-level" aria-live="polite">
-            {N.previewLevel(Math.round(zoom.view.scale * 100))}
-          </span>
-          <button
-            type="button"
-            className={styles.headButton}
-            title={N.previewIn}
-            aria-label={N.previewIn}
-            onClick={zoom.in}
-            data-testid="preview-zoom-in"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className={styles.headButton}
+            className={styles.iconButton}
             title={N.previewFit}
+            aria-label={N.previewFit}
             aria-pressed={zoom.fitted}
             onClick={zoom.fit}
             data-testid="preview-zoom-fit"
           >
-            {N.previewFitLabel}
+            <IconFit />
           </button>
           <button
             type="button"
-            className={styles.headButton}
+            className={styles.iconButton}
             title={N.previewActual}
+            aria-label={N.previewActual}
             onClick={zoom.actual}
             data-testid="preview-zoom-actual"
           >
-            {N.previewActualLabel}
+            <IconActualSize />
           </button>
-          <button ref={closeRef} type="button" className={styles.headButton} onClick={onClose}>
-            {N.close}
+          <button
+            type="button"
+            className={styles.iconButton}
+            title={N.saveImage}
+            aria-label={N.saveImage}
+            onClick={() => void saveImage(box.id)}
+            data-testid="preview-save"
+          >
+            <IconExportFile />
+          </button>
+          <span className={styles.headSep} aria-hidden="true" />
+          <button
+            ref={closeRef}
+            type="button"
+            className={styles.iconButton}
+            title={N.previewClose}
+            aria-label={N.close}
+            onClick={onClose}
+            data-testid="preview-close"
+          >
+            <IconClose />
           </button>
         </div>
       </div>
@@ -352,6 +363,35 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
           }}
         />
       </div>
+      {ctx && (
+        <div
+          className={styles.menu}
+          role="menu"
+          data-testid="note-image-preview-menu"
+          style={{ position: "fixed", left: ctx.x, top: ctx.y, right: "auto", zIndex: 1 }}
+        >
+          {(
+            [
+              [N.saveImage, () => void saveImage(box.id)],
+              [N.previewFit, zoom.fit],
+              [N.previewActual, zoom.actual],
+              [N.close, onClose],
+            ] as const
+          ).map(([label, run]) => (
+            <button
+              key={label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setCtx(null);
+                run();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </dialog>
   );
 }

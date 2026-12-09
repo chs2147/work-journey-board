@@ -11,6 +11,7 @@ import { reportError, toast } from "../board/boardStore";
 import { onSelectedBoxKey, startBoxDrag, useBoxFrame } from "./boxShared";
 import { ACCEPT_TYPES } from "./imageProcess";
 import { NoteImageCanvas } from "./noteImage";
+import { useBoxMenu } from "./useBoxMenu";
 import {
   bringToFront,
   clearLinkThumb,
@@ -34,7 +35,9 @@ export function LinkBoxView({ box, selected }: { box: LinkBox; selected: boolean
   const fileRef = useRef<HTMLInputElement>(null);
   const thumb = useNote((s) => (box.asset ? s.assets[box.asset] : undefined));
   const zoom = useNote((s) => s.zoom);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useBoxMenu(wrapRef, box.id);
+  const menuOpen = menu.open;
+  const setMenuOpen = menu.setOpen;
   const pulse = useNote((s) => s.pulseId === box.id);
   const [editing, setEditing] = useState(false);
   const edges = useEdgeCount(box.id);
@@ -75,6 +78,10 @@ export function LinkBoxView({ box, selected }: { box: LinkBox; selected: boolean
       ].join(" ")}
       style={{ left: box.x, top: box.y, width: box.w, zIndex: menuOpen ? 100000 : box.z + 1 }}
       tabIndex={-1}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest("input, textarea")) return; // 편집 칸은 글 편집 메뉴
+        menu.onContextMenu(e);
+      }}
       role="group"
       aria-label={
         edges
@@ -111,12 +118,19 @@ export function LinkBoxView({ box, selected }: { box: LinkBox; selected: boolean
         aria-expanded={menuOpen}
         tabIndex={-1}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => setMenuOpen((o) => !o)}
+        onClick={menu.toggle}
       >
         ⋯
       </button>
       {menuOpen && (
-        <div className={styles.menu} role="menu" onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          className={styles.menu}
+          role="menu"
+          data-testid="note-link-menu"
+          style={menu.style}
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <button type="button" role="menuitem" onClick={run(() => openLink(box.url))}>
             {STR.links.open}
           </button>

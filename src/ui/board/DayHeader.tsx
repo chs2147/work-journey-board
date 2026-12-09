@@ -92,6 +92,7 @@ export function DayHeader({ day, index, narrow }: Props) {
   return (
     <div
       ref={wrapRef}
+      data-context-menu
       className={[
         styles.colHeader,
         styles.dayHeader,
@@ -146,6 +147,7 @@ export function DayHeader({ day, index, narrow }: Props) {
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           data-testid={`day-menu-${day}`}
+          data-context-trigger
           onClick={() => {
             setPrevDay(undefined);
             setMenuOpen((o) => !o);

@@ -777,18 +777,22 @@
 .previewTools {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   flex: 0 0 auto;
 }
 
-.previewTools > .headButton[aria-pressed="true"] {
-  outline: 1px solid rgb(255 255 255 / 0.6);
+/* 크게 보기 도구(improve-v30): 메모보드 도구와 같은 아이콘 단추·[− % +] 묶음 */
+.previewTools {
+  color: var(--text-1);
 }
 
 .previewLevel {
-  min-width: 48px;
+  min-width: 52px;
+  padding: 0 4px;
   text-align: center;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
+  color: var(--text-1);
 }
 
 .busy {

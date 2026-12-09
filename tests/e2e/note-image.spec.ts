@@ -213,7 +213,7 @@ test("크기 손잡이(비율 유지, 최소 80) · 그림 끌어 옮기기 · �
   await expect(images(page).locator("canvas")).toBeVisible();
 });
 
-test("⋯ → 이미지로 저장…: .webp/.png로 저장(형식 바꿈), 다른 확장자·backups 폴더는 거부", async ({
+test("⋯ → 이미지로 저장…: .png/.jpg로 저장(형식 바꿈, improve-v30), 다른 확장자(.webp 포함)·backups 폴더는 거부", async ({
   page,
 }) => {
   await goW44(page);
@@ -237,8 +237,8 @@ test("⋯ → 이미지로 저장…: .webp/.png로 저장(형식 바꿈), 다�
   const download = page.waitForEvent("download");
   await saveAs((d) => ((defaultName = d), d));
   await download;
-  expect(defaultName).toMatch(/[\\/]exports[\\/]메모이미지_2026-W44_1\.(webp|png)$/);
-  await expect(page.getByText(/이미지를 저장했습니다: 메모이미지_2026-W44_1\./)).toBeVisible();
+  expect(defaultName).toMatch(/[\\/]exports[\\/]메모이미지_2026-W44_1\.png$/);
+  await expect(page.getByText(/이미지를 저장했습니다: 메모이미지_2026-W44_1\.png/)).toBeVisible();
   expect((await last())?.size).toBeGreaterThan(100);
 
   const png = page.waitForEvent("download");
@@ -246,11 +246,18 @@ test("⋯ → 이미지로 저장…: .webp/.png로 저장(형식 바꿈), 다�
   await png; // (헤드리스 브라우저는 한글 내려받기 이름을 "download"로 바꾸므로 경로는 저장 기록으로 본다)
   await expect.poll(async () => (await last())?.path).toBe("/demo/WorkJourney/exports/가상.png");
 
+  // .jpg = JPEG로 바꿔 저장
+  const jpg = page.waitForEvent("download");
   await saveAs("/demo/WorkJourney/exports/가상.jpg");
-  await expect(page.getByText("이미지 파일(.png 또는 .webp)로만 저장할 수 있습니다")).toBeVisible();
+  const jpgFile = await (await jpg).path();
+  const head = (await (await import("node:fs/promises")).readFile(jpgFile!)).subarray(0, 3);
+  expect([...head]).toEqual([0xff, 0xd8, 0xff]); // JPEG 머리
+  await expect.poll(async () => (await last())?.path).toBe("/demo/WorkJourney/exports/가상.jpg");
+  await saveAs("/demo/WorkJourney/exports/가상.webp");
+  await expect(page.getByText("이미지 파일(.png 또는 .jpg)로만 저장할 수 있습니다")).toBeVisible();
   await saveAs("/demo/WorkJourney/backups/가상.png");
   await expect(page.getByText("백업 폴더에는 내보낼 수 없습니다")).toBeVisible();
-  expect((await last())?.path).toBe("/demo/WorkJourney/exports/가상.png");
+  expect((await last())?.path).toBe("/demo/WorkJourney/exports/가상.jpg");
 });
 
 test("그림이 아닌 파일·너무 큰 파일은 넣지 않고 안내", async ({ page }) => {

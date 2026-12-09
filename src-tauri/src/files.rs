@@ -435,7 +435,7 @@ fn norm(p: &str) -> String {
 /// 윈도우 경로를 어느 플랫폼에서든 같게 다루려고 문자열로 본다(`\\`·`/` 모두 구분자).
 /// 내보낼 수 있는 확장자: 엑셀 + 메모 이미지 + 메모 보드 마크다운(CLAUDE.md 4-3 내보내기 예외, weekly-note-spec 11절 #3,
 /// features-1102-spec F4)
-const EXPORT_EXTS: [&str; 5] = [".xlsx", ".png", ".webp", ".md", ".pdf"];
+const EXPORT_EXTS: [&str; 7] = [".xlsx", ".png", ".webp", ".jpg", ".jpeg", ".md", ".pdf"];
 /// 마크다운과 함께 쓰는 이미지 폴더(`<문서 이름>_images`) 안에서만 허용하는 원본 이미지 확장자
 const MD_IMAGE_EXTS: [&str; 5] = [".png", ".webp", ".jpg", ".jpeg", ".gif"];
 const MD_IMAGE_DIR_SUFFIX: &str = "_images";
@@ -459,7 +459,7 @@ fn export_path_allowed(path: &str, data_dir: Option<&str>) -> Result<(), String>
         .ends_with(MD_IMAGE_DIR_SUFFIX);
     if !has_ext(name, &EXPORT_EXTS) && !(in_md_images && has_ext(name, &MD_IMAGE_EXTS)) {
         return Err(format!(
-            "엑셀(.xlsx)·이미지(.png·.webp)·마크다운(.md)·PDF(.pdf) 파일로만 저장할 수 있습니다: {name}"
+            "엑셀(.xlsx)·이미지(.png·.jpg·.webp)·마크다운(.md)·PDF(.pdf) 파일로만 저장할 수 있습니다: {name}"
         ));
     }
     if let Some(dir) = data_dir {
@@ -620,12 +620,15 @@ mod tests {
         }
         // 설정을 못 읽어도 확장자 검사는 한다
         assert!(export_path_allowed("C:\\x\\a.db", None).is_err());
-        // 메모 이미지 저장(.png·.webp)도 같은 규칙
+        // 메모 이미지 저장(.png·.jpg — improve-v30, 스냅샷 .webp)도 같은 규칙
         assert!(export_path_allowed("D:\\캡처\\메모이미지_2026-W43_1.webp", Some(dir)).is_ok());
         assert!(export_path_allowed("D:\\캡처\\a.PNG", Some(dir)).is_ok());
+        assert!(export_path_allowed("D:\\캡처\\a.jpg", Some(dir)).is_ok());
+        assert!(export_path_allowed("D:\\캡처\\a.JPEG", Some(dir)).is_ok());
         for no in [
             "C:\\Users\\u\\WorkJourney\\backups\\a.png",
-            "D:\\x\\a.jpg",
+            "C:\\Users\\u\\WorkJourney\\backups\\a.jpg",
+            "D:\\x\\.jpg",
             "D:\\x\\a.svg",
             "D:\\x\\.webp",
             "D:\\x\\a.png.exe",
@@ -645,7 +648,7 @@ mod tests {
             export_path_allowed("D:\\보고\\메모보드_2026-W43_images\\box-2.GIF", Some(dir)).is_ok()
         );
         for no in [
-            "D:\\보고\\a.jpg",
+            "D:\\보고\\a.gif",
             "D:\\보고\\x_images\\a.exe",
             "D:\\보고\\x_images\\a.md.bat",
             "C:\\Users\\u\\WorkJourney\\backups\\a.md",

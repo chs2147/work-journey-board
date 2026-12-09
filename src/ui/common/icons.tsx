@@ -40,6 +40,22 @@ export const IconFit = () => (
   </Svg>
 );
 
+/** 원본 크기(100%): 1:1 */
+export const IconActualSize = () => (
+  <Svg>
+    <path d="M4 5.5l1.5-1v7M11 5.5l1.5-1v7" />
+    <circle cx="8.5" cy="7" r=".35" fill="currentColor" />
+    <circle cx="8.5" cy="10" r=".35" fill="currentColor" />
+  </Svg>
+);
+
+/** 닫기: X */
+export const IconClose = () => (
+  <Svg>
+    <path d="M4 4l8 8M12 4l-8 8" />
+  </Svg>
+);
+
 /** 텍스트 상자 추가: 상자 + T */
 export const IconTextBox = () => (
   <Svg>

@@ -147,6 +147,7 @@ export function CategoryHeader({
       draggable={!editing}
       title={STR.categoryMenu.dragHint}
       data-testid="category-header"
+      data-context-menu
       data-category-id={category.id}
       onDragStart={(e: DragEvent<HTMLDivElement>) => {
         e.dataTransfer.effectAllowed = "move";
@@ -207,6 +208,7 @@ export function CategoryHeader({
           <button
             type="button"
             className={styles.menuButton}
+            data-context-trigger
             aria-label={STR.categoryMenu.open(category.name)}
             title={STR.categoryMenu.open(category.name)}
             aria-expanded={menuOpen}

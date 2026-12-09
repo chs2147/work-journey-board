@@ -341,6 +341,11 @@ export const tauriPlatform: Platform = {
         ? [{ name: "PDF", extensions: ["pdf"] }]
         : kind === "image"
           ? [{ name: "이미지", extensions: ["png", "webp"] }]
+          : kind === "photo"
+            ? [
+                { name: "PNG", extensions: ["png"] },
+                { name: "JPEG", extensions: ["jpg", "jpeg"] },
+              ]
           : kind === "markdown"
             ? [{ name: "Markdown", extensions: ["md"] }]
             : [{ name: "Excel", extensions: ["xlsx"] }];

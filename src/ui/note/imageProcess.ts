@@ -14,6 +14,8 @@ export const IMAGE_TARGET_BYTES = 8 * 1024 * 1024;
 /** WebP가 담을 수 있는 긴 변 한계 — 넘으면 JPEG */
 export const WEBP_MAX_EDGE = 16383;
 const WEBP_STEPS = [WEBP_QUALITY, 0.7, 0.6];
+/** [이미지로 저장…] JPG 화질 */
+const JPEG_SAVE_QUALITY = 0.92;
 const JPEG_STEPS = [0.9, 0.8, 0.7];
 
 /**
@@ -144,14 +146,29 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
   }
 }
 
-/** [이미지로 저장…]: 고른 확장자(.png/.webp)로 바꾼 바이트 */
-export async function exportImageBytes(mime: string, data: string, as: "png" | "webp"): Promise<Uint8Array> {
+/** [이미지로 저장…]: 고른 확장자(.png/.jpg — improve-v30, 스냅샷 등은 .webp도)로 바꾼 바이트 */
+export async function exportImageBytes(
+  mime: string,
+  data: string,
+  as: "png" | "jpeg" | "webp",
+): Promise<Uint8Array> {
   const want = `image/${as}`;
   if (mime === want) return base64Bytes(data);
   const bitmap = await createImageBitmap(new Blob([base64Bytes(data)], { type: mime }));
   try {
     const canvas = drawn(bitmap, bitmap.width, bitmap.height);
-    const blob = await toBlob(canvas, want, as === "webp" ? WEBP_QUALITY : undefined);
+    if (as === "jpeg") {
+      // JPEG는 투명을 못 담는다 — 흰 바탕 위에 다시 그린다
+      const ctx = canvas.getContext("2d")!;
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    const blob = await toBlob(
+      canvas,
+      want,
+      as === "webp" ? WEBP_QUALITY : as === "jpeg" ? JPEG_SAVE_QUALITY : undefined,
+    );
     if (!blob || blob.type !== want) throw new ImageInputError(STR.note.imageSaveType);
     return new Uint8Array(await blob.arrayBuffer());
   } finally {
