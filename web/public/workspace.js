@@ -1,4 +1,5 @@
 import { mountProgressSummary } from "/assets/progress-summary.js";
+import { installContextMenuPolicy } from "/assets/context-menu-policy.js";
 import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.js";
 import { mountAddWork } from "/assets/add-work.js";
 import { memoExportControls } from "/assets/memo-export-controls.js";
@@ -46,6 +47,7 @@ import {
   sectionPeriods,
 } from "/assets/kanban.js";
 const journal = document.querySelector("#journal");
+installContextMenuPolicy();
 const id = journal.dataset.id;
 const view = journal.dataset.view;
 const address = new URLSearchParams(location.search);

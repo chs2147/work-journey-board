@@ -4851,6 +4851,67 @@ test(
     const memoArchive = await JSZip.loadAsync(await readFile(await imageMarkdown.path()));
     assert.equal(memoArchive.file(/\.png$/).length, 1);
     assert.match(await memoArchive.file(/\.md$/)[0].async("string"), /주간 검토 메모/);
+    const capture = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 2400;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await page.route("**/note-image/**", (route) =>
+      route.fulfill({ contentType: "image/png", body: Buffer.from(capture, "base64") }),
+    );
+    await page.reload();
+    const imageAction = page.getByRole("button", { name: "이미지 크게 보기", exact: true });
+    await imageAction.click({ button: "right" });
+    await page
+      .getByRole("menu", { name: "메모 객체 작업" })
+      .getByRole("menuitem", { name: "이미지 크게 보기" })
+      .click();
+    const viewer = page.getByRole("dialog", { name: "이미지 크게 보기" });
+    const viewport = viewer.locator(".memo-image-viewport");
+    const level = viewer.locator("output");
+    await level.getByText(/\d+%/).waitFor();
+    const fitted = await level.textContent();
+    await viewer.getByRole("button", { name: "확대", exact: true }).tap();
+    assert.notEqual(await level.textContent(), fitted);
+    await viewport.press("1");
+    assert.equal(await level.textContent(), "100%");
+    const original = viewer.getByRole("img");
+    const atTop = await original.evaluate((image) => image.style.transform);
+    await viewport.press("ArrowDown");
+    assert.notEqual(await original.evaluate((image) => image.style.transform), atTop);
+    await viewport.click({ button: "right" });
+    const imageMenu = viewer.getByRole("menu", { name: "이미지 보기 작업" });
+    await imageMenu.waitFor();
+    await page.keyboard.press("Escape");
+    await imageMenu.waitFor({ state: "hidden" });
+    assert.ok(await viewer.isVisible());
+    for (const format of ["PNG", "JPEG"]) {
+      await viewer.getByRole("button", { name: "이미지로 저장", exact: true }).tap();
+      const [file] = await Promise.all([
+        page.waitForEvent("download"),
+        viewer.getByRole("button", { name: format + "로 저장", exact: true }).tap(),
+      ]);
+      const data = await readFile(await file.path());
+      assert.match(file.suggestedFilename(), format === "PNG" ? /\.png$/ : /\.jpg$/);
+      assert.equal(data.subarray(0, 2).toString("hex"), format === "PNG" ? "8950" : "ffd8");
+      assert.deepEqual(
+        await page.evaluate(
+          async (bytes) => {
+            const image = await globalThis.createImageBitmap(new globalThis.Blob([new Uint8Array(bytes)]));
+            return [image.width, image.height];
+          },
+          [...data],
+        ),
+        [120, 2400],
+      );
+    }
+    await page.keyboard.press("Escape");
+    await viewer.waitFor({ state: "hidden" });
+    await page.unroute("**/note-image/**");
     await page.goto(`${origin}/app/${spaceId}/cabinet`);
     await page.getByRole("combobox", { name: "업무", exact: true }).selectOption("category-a");
     await page.getByRole("button", { name: "링크 등록", exact: true }).tap();

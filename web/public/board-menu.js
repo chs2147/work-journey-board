@@ -1,5 +1,6 @@
-/* global document, innerWidth, innerHeight */
+/* global document, window, innerWidth, innerHeight */
 import { iconGlyph } from "/assets/web-icons.js";
+import { contextMenuAction } from "/assets/context-menu-policy.js";
 
 export function mountBoardMenu(host) {
   const menu = document.createElement("div");
@@ -61,6 +62,7 @@ export function mountBoardMenu(host) {
   });
 
   return {
+    show,
     trigger(label, actions, context) {
       const button = document.createElement("button");
       button.type = "button";
@@ -72,6 +74,11 @@ export function mountBoardMenu(host) {
       button.onclick = () => show(button, label, actions());
       if (context) {
         context.addEventListener("contextmenu", (event) => {
+          if (
+            event.defaultPrevented ||
+            contextMenuAction(event.target, window.getSelection()?.toString() ?? "") === "system"
+          )
+            return;
           event.preventDefault();
           show(context, label, actions(), { x: event.clientX, y: event.clientY });
         });

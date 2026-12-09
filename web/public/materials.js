@@ -2,6 +2,7 @@
 import { routeEdge } from "/assets/note-edge.js";
 import { noteAnchor } from "/assets/note-anchor.js";
 import { enableCardReordering } from "/assets/kanban.js";
+import { mountBoardMenu } from "/assets/board-menu.js";
 function element(tag, text = "", className = "") {
   const el = document.createElement(tag);
   el.textContent = text;
@@ -17,13 +18,32 @@ function externalLink(url) {
   return link;
 }
 
-function noteImage(card, src, caption) {
+function noteImage(card, src, caption, week, index) {
   const fallback = element("div", "", "note-image-state");
   const message = element("p", "첨부 정보를 찾을 수 없습니다.", "record-meta");
   message.setAttribute("role", "status");
   fallback.append(message);
   card.append(fallback);
-  if (!src) return;
+  if (!src) return null;
+
+  const opener = element("button", "", "memo-image-opener");
+  opener.type = "button";
+  opener.setAttribute("aria-label", "이미지 크게 보기");
+  opener.setAttribute("aria-haspopup", "dialog");
+  const open = async (saveOnOpen = false) => {
+    if (opener.disabled) return;
+    opener.disabled = true;
+    try {
+      const { openNoteImage } = await import("/assets/note-image-view.js");
+      if (opener.isConnected) openNoteImage({ src, caption, anchor: opener, week, index, saveOnOpen });
+    } catch {
+      fallback.hidden = false;
+      message.textContent = "이미지 뷰어를 열지 못했습니다.";
+    } finally {
+      opener.disabled = false;
+    }
+  };
+  opener.onclick = () => void open();
 
   const retry = element("button", "이미지 다시 불러오기", "quiet");
   retry.type = "button";
@@ -42,7 +62,8 @@ function noteImage(card, src, caption) {
       "load",
       () => {
         fallback.hidden = true;
-        if (retrying) card.querySelector("h2")?.focus();
+        opener.hidden = false;
+        if (retrying) opener.focus();
       },
       { once: true },
     );
@@ -50,6 +71,7 @@ function noteImage(card, src, caption) {
       "error",
       () => {
         img.remove();
+        opener.hidden = true;
         message.textContent = "이미지를 불러올 수 없습니다.";
         retry.disabled = false;
         fallback.hidden = false;
@@ -58,11 +80,13 @@ function noteImage(card, src, caption) {
       { once: true },
     );
     img.src = src;
-    card.insertBefore(img, fallback);
+    opener.replaceChildren(img);
+    card.insertBefore(opener, fallback);
   }
 
   retry.addEventListener("click", () => load(true));
   load(false);
+  return open;
 }
 
 export function renderRelatedList(label, links) {
@@ -238,8 +262,11 @@ export function renderNotes(
   const positioned = canvas && boxes.length && boxes.every((box) => box.position);
   if (positioned) host.classList.add("memo-spatial");
   const connections = positioned && note?.edges?.length ? memoConnections(host, note.edges) : null;
+  const menu = mountBoardMenu(host);
+  let imageIndex = 0;
   for (const box of boxes) {
     const card = element("article", "", "note-card");
+    let openImage;
     if (positioned) {
       card.style.setProperty("--memo-x", box.position.x + "px");
       card.style.setProperty("--memo-y", box.position.y + "px");
@@ -275,7 +302,7 @@ export function renderNotes(
       const title = element("h2", "이미지");
       title.tabIndex = -1;
       card.append(title);
-      noteImage(card, images.get(box.imageId), box.caption);
+      openImage = noteImage(card, images.get(box.imageId), box.caption, weekId, ++imageIndex);
       if (box.caption) card.append(element("p", box.caption, "summary-text"));
     } else if (noteLinks?.has(box.noteId)) {
       const source = noteLinks.get(box.noteId);
@@ -290,21 +317,21 @@ export function renderNotes(
     const linkedMemos = renderRelatedList("연결 메모", relatedMemos(note?.edges ?? [], box, boxesById));
     if (linkedEntries) card.append(linkedEntries);
     if (linkedMemos) card.append(linkedMemos);
-    if (editing && box.id) {
+    if ((editing && box.id) || openImage) {
       const actions = element("div", "", "memo-object-actions");
-      if (box.editableText !== undefined) {
+      if (editing && box.editableText !== undefined) {
         const edit = element("button", "글 편집", "quiet");
         edit.type = "button";
         edit.onclick = () => editing.edit(box, edit);
         actions.append(edit);
       }
-      if (box.editableText !== undefined || box.richContent) {
+      if (editing && (box.editableText !== undefined || box.richContent)) {
         const format = element("button", "서식 편집", "quiet");
         format.type = "button";
         format.onclick = () => editing.rich(box, format);
         actions.append(format);
       }
-      if (positioned) {
+      if (editing && positioned) {
         for (const [type, label] of [
           ["move", "위치 이동"],
           ["width", "너비 조절"],
@@ -322,20 +349,20 @@ export function renderNotes(
           actions.append(grip);
         }
       }
-      const menu = element("details", "", "memo-object-menu");
-      const summary = element("summary", "⋯");
-      summary.setAttribute("aria-label", "메모 객체 작업");
-      menu.append(summary);
-      for (const [label, run] of editing.options(box, summary)) {
-        const button = element("button", label, "quiet");
-        button.type = "button";
-        button.onclick = () => {
-          menu.open = false;
-          run();
-        };
-        menu.append(button);
-      }
-      actions.append(menu);
+      const trigger = menu.trigger(
+        "메모 객체 작업",
+        () => [
+          ...(openImage
+            ? [
+                ["이미지 크게 보기", () => openImage()],
+                ["이미지로 저장", () => openImage(true)],
+              ]
+            : []),
+          ...(editing && box.id ? editing.options(box, trigger) : []),
+        ],
+        card,
+      );
+      actions.append(trigger);
       card.prepend(actions);
     }
     host.append(card);

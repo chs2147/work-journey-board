@@ -26,6 +26,10 @@ export const WEB_ICONS = {
   space: '<path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 8l5.5-3.5M8 8v6.5"/>',
   link: '<path d="m6.6 9.4 2.8-2.8m-2.6-.7 2.3-2.3a2.5 2.5 0 0 1 3.5 3.5l-2 2m-1.4 1-2.3 2.3a2.5 2.5 0 0 1-3.5-3.5l2-2"/>',
   plus: '<path d="M8 2.5v11m-5.5-5.5h11"/>',
+  minus: '<path d="M3.5 8h9"/>',
+  fit: '<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>',
+  actual:
+    '<path d="M4 5.5l1.5-1v7M11 5.5l1.5-1v7"/><circle cx="8.5" cy="7" r=".35" fill="currentColor"/><circle cx="8.5" cy="10" r=".35" fill="currentColor"/>',
   check: '<path d="m3 8 3 3 7-7"/>',
   edit: '<path d="m2.5 10.5 8-8 3 3-8 8h-3zm5.5-5.5 3 3"/>',
   type: '<path d="m1.5 12 3.5-8 3.5 8M3 9h4m6-2a2 2 0 0 0-2 2v1a2 2 0 0 0 2 2h1V7z"/>',

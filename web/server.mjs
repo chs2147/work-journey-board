@@ -92,6 +92,15 @@ const assets = new Map(
     ["/assets/cabi-document.css", ["text/css; charset=utf-8", "./.vercel/generated/cabi-document.css"]],
     ["/assets/memo-document.js", ["text/javascript; charset=utf-8", "./.vercel/generated/memo-document.js"]],
     ["/assets/memo-export.js", ["text/javascript; charset=utf-8", "./.vercel/generated/memo-export.js"]],
+    [
+      "/assets/note-image-data.js",
+      ["text/javascript; charset=utf-8", "./.vercel/generated/note-image-data.js"],
+    ],
+    ["/assets/note-image-view.js", ["text/javascript; charset=utf-8", "./public/note-image-view.js"]],
+    [
+      "/assets/context-menu-policy.js",
+      ["text/javascript; charset=utf-8", "./.vercel/generated/context-menu-policy.js"],
+    ],
     ["/assets/memo-markdown.js", ["text/javascript; charset=utf-8", "./.vercel/generated/memo-markdown.js"]],
     [
       "/assets/memo-export-controls.js",

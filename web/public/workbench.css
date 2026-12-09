@@ -149,12 +149,89 @@
 .workbench .memo-spatial > .note-card[style*="--memo-h"] {
   overflow: auto;
 }
-.memo-object-menu > summary {
-  cursor: pointer;
+.memo-image-opener {
+  display: block;
+  border: 0;
+  padding: 0;
+  max-width: 100%;
+  background: transparent;
+  cursor: zoom-in;
 }
-.memo-object-menu[open] {
+.memo-image-opener[hidden] {
+  display: none;
+}
+.memo-image-dialog {
+  width: min(1120px, calc(100% - 16px));
+  height: min(880px, 94dvh);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--surface-page);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.memo-image-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.memo-image-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.memo-image-tools,
+.memo-image-zoom {
   display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.memo-image-tools {
+  justify-content: flex-end;
   flex-wrap: wrap;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.memo-image-level {
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.memo-image-tool {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+.memo-image-viewport {
+  position: relative;
+  touch-action: none;
+  overflow: hidden;
+  background: var(--surface-sub);
+  user-select: none;
+}
+.memo-image-original {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: none;
+  max-height: none;
+  transform-origin: 0 0;
+  cursor: grab;
+}
+.memo-image-viewport:active .memo-image-original {
+  cursor: grabbing;
+}
+.memo-image-status {
+  margin: 0;
+  padding: 4px 12px;
+}
+.memo-image-status:empty {
+  padding: 0;
+}
+.memo-image-formats:popover-open {
+  inset: 0;
+  margin: auto;
+  display: grid;
   gap: 4px;
 }
 #board-context {
