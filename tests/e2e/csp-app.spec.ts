@@ -219,7 +219,7 @@ test("보드·주간 메모 편집기(서식 전부)·엑셀 내보내기 — CS
   await page.keyboard.press("Escape");
   const b64 = await page.evaluate(() => {
     const cv = document.createElement("canvas");
-    [cv.width, cv.height] = [2000, 1000];
+    [cv.width, cv.height] = [4000, 3000]; // 보통 비율 큰 그림 → 긴 변 1600(improve-v29)
     const ctx = cv.getContext("2d")!;
     ctx.fillStyle = "#2a78d6";
     ctx.fillRect(100, 100, 800, 600);

@@ -1,13 +1,16 @@
-// 메모 이미지 줄이기·바꾸기(weekly-note-spec 4-4): 화면의 canvas로 긴 변 1600px 안으로 줄이고 WebP(품질 0.82)로 저장.
+// 메모 이미지 줄이기·바꾸기(weekly-note-spec 4-4 · improve-v29-spec 1절): 화면의 canvas로 fitImage 크기(보통 비율 = 긴 변 1600,
+// 길쭉한 그림 = 짧은 변 1200·800만 화소 안)로 줄이고 WebP(품질 0.82)로 저장. 저장 크기가 4MB를 넘으면 더 줄인다.
 // 라이브러리·네트워크 없음. 메모 판 표시는 <canvas>에 직접 그린다(optimize-1031-plan O2 — data: 주소 <img>는 주를 오갈수록
 // 메모리가 쌓였다). 실앱 CSP `img-src 'self' data:`는 그대로(blob: 주소 안 씀).
-import { fitForText, fitWithin, IMAGE_MAX_SOURCE_BYTES, type ImageMime } from "../../domain/note";
+import { fitImage, IMAGE_MAX_SOURCE_BYTES, type ImageMime } from "../../domain/note";
 import { STR } from "../../shared/strings";
 
 export const WEBP_QUALITY = 0.82;
+/** 줄인 뒤 저장 크기 목표(일지 한도 5MB 안) — 넘으면 비율대로 더 줄인다 */
+export const IMAGE_TARGET_BYTES = 4 * 1024 * 1024;
 
 /**
- * 그림 줄이기 방식: 로컬 = 긴 변 1600(지금 그대로), 온라인 공간 = 글씨가 읽히는 폭·화소 기준(fitForText, 96).
+ * 공간 종류(로컬·온라인). 1.57.0부터 두 공간 모두 같은 줄이기 규칙(fitImage)을 쓴다 — 표식은 별도 창 주소 호환으로 남긴다.
  * 온라인 공간의 메인 창이 정하고, 별도 창(노트·메모보드)은 열 때 주소의 img=online으로 받는다.
  */
 export type ImageProfile = "local" | "online";
@@ -89,15 +92,25 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
     throw new ImageInputError(STR.note.imageBroken);
   }
   try {
-    const size =
-      profile === "online" ? fitForText(bitmap.width, bitmap.height) : fitWithin(bitmap.width, bitmap.height);
-    const resized = size.width !== bitmap.width;
+    let size = fitImage(bitmap.width, bitmap.height);
+    let resized = size.width !== bitmap.width;
     // 줄일 필요가 없는 GIF는 그대로(움직이는 그림 유지)
-    if (!resized && file.type === "image/gif")
+    if (!resized && file.type === "image/gif" && file.size <= IMAGE_TARGET_BYTES)
       return { mime: "image/gif", data: await blobToBase64(file), ...size, bytes: file.size };
-    const out = await encode(drawn(bitmap, size.width, size.height));
+    let out = await encode(drawn(bitmap, size.width, size.height));
+    // 글씨가 빽빽한 큰 그림은 WebP도 클 수 있다 — 목표 크기 안이 될 때까지 비율대로(최대 4번)
+    for (let i = 0; i < 4 && out.size > IMAGE_TARGET_BYTES; i++) {
+      const k = Math.sqrt(IMAGE_TARGET_BYTES / out.size) * 0.95;
+      size = {
+        width: Math.max(1, Math.round(size.width * k)),
+        height: Math.max(1, Math.round(size.height * k)),
+      };
+      resized = true;
+      out = await encode(drawn(bitmap, size.width, size.height));
+    }
     // 줄이지 않았고 원본이 더 작으면 원본 그대로(PNG·JPEG·WebP)
-    const keep = !resized && file.type !== "image/bmp" && file.size <= out.size;
+    const keep =
+      !resized && file.type !== "image/bmp" && file.size <= out.size && file.size <= IMAGE_TARGET_BYTES;
     const blob = keep ? file : out;
     return {
       mime: blob.type as ImageMime,

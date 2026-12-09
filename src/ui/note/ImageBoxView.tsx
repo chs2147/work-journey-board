@@ -5,6 +5,7 @@ import type { ImageBox } from "../../domain/note";
 import { STR } from "../../shared/strings";
 import { onSelectedBoxKey, startBoxDrag, useBoxFrame } from "./boxShared";
 import { FullImageCanvas, NoteImageCanvas } from "./noteImage";
+import { useImageZoom } from "./useImageZoom";
 import {
   noteRepo,
   bringToFront,
@@ -175,7 +176,8 @@ export function ImageBoxView({
   );
 }
 
-/** 크게 보기: 원본 크기(넘치면 스크롤), Esc·바깥 클릭으로 닫기.
+/** 크게 보기(improve-v29-spec 2절): 처음엔 화면에 다 들어오는 크기, 확대·축소(+/-·Ctrl+휠·두 손가락·두 번 누르기)·
+ * 이동(끌기·휠·화살표), Esc·바깥 누르기로 닫기.
  * 1.24.2: 네이티브 <dialog>.showModal()로 브라우저 최상위 레이어(top layer)에 띄운다 — 부모의 z-index·쌓임 맥락과
  * 상관없이 앱 전체 위에 오고, 나머지 화면은 inert(누르기·초점·화면 읽기 차단). 뒤에 더해지는 기능의 z-index가
  * 아무리 커도 이 위로 올라오지 못한다. 키 입력은 창 밖(전역 단축키)으로 새지 않게 여기서 멈춘다. */
@@ -188,6 +190,12 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
     onCloseRef.current = onClose;
   }, [onClose]);
   const ready = !!img;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const zoom = useImageZoom(bodyRef, img ? img.width : 1, img ? img.height : 1);
+  const zoomKeyRef = useRef(zoom.onKey);
+  useEffect(() => {
+    zoomKeyRef.current = zoom.onKey;
+  });
   useEffect(() => {
     const dlg = ref.current;
     if (!dlg) return;
@@ -203,7 +211,9 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
       if (e.key === "Escape") {
         e.preventDefault();
         onCloseRef.current();
+        return;
       }
+      if (zoomKeyRef.current(e)) e.preventDefault();
     };
     dlg.addEventListener("cancel", cancel);
     dlg.addEventListener("keydown", key);
@@ -215,27 +225,85 @@ export function ImagePreview({ box, onClose }: { box: ImageBox; onClose(): void 
     };
   }, [ready]);
   if (!img) return null;
+  const N = STR.note;
   return (
     <dialog
       ref={ref}
       className={styles.preview}
-      aria-label={STR.note.previewTitle}
+      aria-label={N.previewTitle}
       data-testid="note-image-preview"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className={styles.previewBar}>
-        <span>{box.caption || STR.note.previewTitle}</span>
-        <button ref={closeRef} type="button" className={styles.headButton} onClick={onClose}>
-          {STR.note.close}
-        </button>
+        <span className={styles.previewCaption}>{box.caption || N.previewTitle}</span>
+        <div className={styles.previewTools} role="group">
+          <button
+            type="button"
+            className={styles.headButton}
+            title={N.previewOut}
+            aria-label={N.previewOut}
+            onClick={zoom.out}
+            data-testid="preview-zoom-out"
+          >
+            −
+          </button>
+          <span className={styles.previewLevel} data-testid="preview-zoom-level" aria-live="polite">
+            {N.previewLevel(Math.round(zoom.view.scale * 100))}
+          </span>
+          <button
+            type="button"
+            className={styles.headButton}
+            title={N.previewIn}
+            aria-label={N.previewIn}
+            onClick={zoom.in}
+            data-testid="preview-zoom-in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className={styles.headButton}
+            title={N.previewFit}
+            aria-pressed={zoom.fitted}
+            onClick={zoom.fit}
+            data-testid="preview-zoom-fit"
+          >
+            {N.previewFitLabel}
+          </button>
+          <button
+            type="button"
+            className={styles.headButton}
+            title={N.previewActual}
+            onClick={zoom.actual}
+            data-testid="preview-zoom-actual"
+          >
+            {N.previewActualLabel}
+          </button>
+          <button ref={closeRef} type="button" className={styles.headButton} onClick={onClose}>
+            {N.close}
+          </button>
+        </div>
       </div>
-      <div className={styles.previewBody} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={bodyRef}
+        className={`${styles.previewBody} ${zoom.pannable ? styles.previewPannable : ""} ${zoom.dragging ? styles.previewDragging : ""}`}
+        data-testid="note-image-preview-body"
+        {...zoom.handlers(onClose)}
+      >
         <FullImageCanvas
           repo={noteRepo()}
           assetId={box.asset}
-          label={STR.note.imageAlt(box.caption)}
+          label={N.imageAlt(box.caption)}
           width={img.width}
           height={img.height}
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            transformOrigin: "0 0",
+            transform: `translate(${zoom.view.x}px, ${zoom.view.y}px) scale(${zoom.view.scale})`,
+            visibility: zoom.measured ? "visible" : "hidden",
+          }}
         />
       </div>
     </dialog>

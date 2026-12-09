@@ -1,4 +1,4 @@
-// 주간 메모 이미지 상자 E2E(weekly-note-spec N2): 파일에서·캡처 붙여넣기·끌어다 놓기, 줄여서 저장(긴 변 1600·WebP),
+// 주간 메모 이미지 상자 E2E(weekly-note-spec N2): 파일에서·캡처 붙여넣기·끌어다 놓기, 줄여서 저장(improve-v29 fitImage — 보통 비율 긴 변 1600·길쭉하면 짧은 변 1200·WebP),
 // 크기(비율 유지)·설명·크게 보기·이미지로 저장·삭제/되돌리기, 다른 주에 다녀와도 그대로, 자동 집계 `- (이미지) 설명`.
 // 그림은 테스트가 그 자리에서 그린 단색 도형(가상 이미지)만 쓴다.
 import { expect, test, type Page } from "@playwright/test";
@@ -63,7 +63,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("week-title")).toContainText("2026-W43");
 });
 
-test("[이미지 넣기] → 큰 그림은 긴 변 1600px로 줄여 저장, 처음 폭 480, 설명은 자동 집계에, 다른 주에 다녀와도 그대로", async ({
+test("[이미지 넣기] → 큰 그림은 줄여 저장(3200×1800 → 짧은 변 1200), 처음 폭 480, 설명은 자동 집계에, 다른 주에 다녀와도 그대로", async ({
   page,
 }) => {
   await goW44(page);
@@ -74,7 +74,7 @@ test("[이미지 넣기] → 큰 그림은 긴 변 1600px로 줄여 저장, 처�
   await expect(images(page)).toHaveCount(1);
   await expect(page.getByTestId("note-box")).toHaveCount(0);
   const info = await assetInfo(page);
-  expect([info?.w, info?.h]).toEqual([1600, 900]);
+  expect([info?.w, info?.h]).toEqual([2133, 1200]);
   // Chromium은 WebP로 바꿔 저장(WebKit처럼 WebP로 못 쓰는 엔진은 PNG)
   expect(["image/webp", "image/png"]).toContain(info?.mime);
   const box = images(page).first();
@@ -301,4 +301,54 @@ test("보드 칸에서 캡처를 붙이면 안내 → [메모에 붙이기]로 �
   await expect(page.getByTestId("note-dock")).toHaveAttribute("data-dock-mode", "auto");
   await expect(images(page)).toHaveCount(1);
   await expect(page.getByTestId("note-box")).toHaveCount(1); // 예전 요일 메모 상자 아래에 붙음
+});
+
+test("세로로 긴 스크롤 캡처는 폭을 지켜 저장 · 크게 보기는 화면 맞춤으로 열고 확대·축소·이동·바깥 누르기 닫기(improve-v29)", async ({
+  page,
+}) => {
+  await goW44(page);
+  await page
+    .getByTestId("note-image-input")
+    .setInputFiles({ name: "scroll.png", mimeType: "image/png", buffer: await makePng(page, 1200, 6000) });
+  await expect(images(page)).toHaveCount(1);
+  const info = await assetInfo(page);
+  expect([info?.w, info?.h]).toEqual([1200, 6000]); // 짧은 변·800만 화소 안이라 그대로(예전 로컬 = 320×1600)
+  const box = images(page).first();
+  await box.locator("canvas").click(); // 선택된 그림을 한 번 더 누르면 크게 보기
+  const preview = page.getByTestId("note-image-preview");
+  await expect(preview).toBeVisible();
+  const level = page.getByTestId("preview-zoom-level");
+  const full = page.getByTestId("note-image-full");
+  const fitPct = Number((await level.textContent())!.replace("%", ""));
+  expect(fitPct).toBeLessThan(20); // 화면(900px 높이)에 다 들어오는 배율
+  const body = (await page.getByTestId("note-image-preview-body").boundingBox())!;
+  const fb = (await full.boundingBox())!;
+  expect(fb.height).toBeLessThanOrEqual(body.height);
+  await expect(page.getByTestId("preview-zoom-fit")).toHaveAttribute("aria-pressed", "true");
+  // + 단추·키로 확대
+  await page.getByTestId("preview-zoom-in").click();
+  await expect(level).not.toHaveText(`${fitPct}%`);
+  await page.keyboard.press("1");
+  await expect(level).toHaveText("100%");
+  // 끌어서 이동(아래쪽 내용 보기)
+  const before = (await full.boundingBox())!.y;
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2 - 300, { steps: 5 });
+  await page.mouse.up();
+  await expect(preview).toBeVisible(); // 끌기는 닫기가 아니다
+  expect((await full.boundingBox())!.y).toBeLessThan(before - 200);
+  // 휠 = 이동, Ctrl+휠 = 확대·축소
+  const y1 = (await full.boundingBox())!.y;
+  await page.mouse.wheel(0, 400);
+  expect((await full.boundingBox())!.y).toBeLessThan(y1 - 100);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, 500);
+  await page.keyboard.up("Control");
+  expect(Number((await level.textContent())!.replace("%", ""))).toBeLessThan(100);
+  // 맞춤으로 돌아가기 → 그림 밖 빈 곳 누르면 닫기
+  await page.keyboard.press("0");
+  await expect(level).toHaveText(`${fitPct}%`);
+  await page.mouse.click(body.x + 20, body.y + body.height / 2);
+  await expect(preview).toHaveCount(0);
 });
