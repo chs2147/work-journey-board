@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "product": "Work Journey Board",
-  "catalogVersion": "1.56.0",
-  "asOfDate": "2026-12-02",
-  "baseRelease": "1.56.0",
-  "sourceCommit": "b6ac7f1",
+  "catalogVersion": "1.57.0",
+  "asOfDate": "2026-12-09",
+  "baseRelease": "1.57.0",
+  "sourceCommit": "76d95b2",
   "appSchemaVersion": 20,
   "versionDefinition": "최초 제공 = 비RC 출시 이력에서 기능 제공이 확인된 최초 버전(0.x 개발판 포함); RC는 preview로 별도 기록",
   "verificationScope": "문서·출시 이력·현행 소스 위치 대조. 기능별 실기 전수 검증을 뜻하지 않음.",
@@ -3663,20 +3663,30 @@
           "type": "changed",
           "description": "표시용 사본·canvas로 메모리 사용 개선",
           "source": "docs/release-notes/v0.4.0.md"
+        },
+        {
+          "version": "1.57.0",
+          "type": "changed",
+          "description": "저장 크기 = 긴 변 1600 또는 짧은 변 1200 중 큰 쪽(800만 화소·긴 변 16000 안, 4MB 넘으면 더 줄임) — 세로·가로로 긴 스크롤 캡처도 글씨가 읽힘, 이 PC·온라인 공간 같은 규칙(업무노트 그림 포함).",
+          "source": "docs/release-notes/v1.57.0.md"
         }
       ],
       "sources": [
         "docs/weekly-note-spec.md",
-        "README.md"
+        "README.md",
+        "docs/release-notes/v1.57.0.md",
+        "docs/improve-v29-spec.md"
       ],
       "implementation": [
-        "src/ui/note"
+        "src/ui/note",
+        "src/domain/note.ts",
+        "src/ui/note/imageProcess.ts"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "0.4.0",
+      "lastChanged": "1.57.0",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
@@ -3749,21 +3759,32 @@
           "type": "changed",
           "description": "메모 사진 크게 보기를 네이티브 모달(<dialog> 최상위 레이어)로 — 앱 화면 전체 흐림, 뒤 화면 조작·전역 단축키 차단, 이후 기능이 위로 올라오지 않음.",
           "source": "docs/release-notes/v1.24.2.md"
+        },
+        {
+          "version": "1.57.0",
+          "type": "changed",
+          "description": "크게 보기를 화면 맞춤으로 열고 확대·축소(+/-·Ctrl+휠·두 손가락·두 번 누르기)·이동(끌기·휠·화살표)·맞춤/원본 크기 단추.",
+          "source": "docs/release-notes/v1.57.0.md"
         }
       ],
       "sources": [
         "docs/weekly-note-spec.md",
         "README.md",
-        "docs/release-notes/v1.24.2.md"
+        "docs/release-notes/v1.24.2.md",
+        "docs/release-notes/v1.57.0.md",
+        "docs/improve-v29-spec.md"
       ],
       "implementation": [
-        "src/ui/note"
+        "src/ui/note",
+        "src/domain/imageView.ts",
+        "src/ui/note/useImageZoom.ts",
+        "src/ui/note/ImageBoxView.tsx"
       ],
       "verification": "출시 이력·현행 명세 확인",
       "reviewStatus": "미검토",
       "reviewNote": "",
       "kind": "제품 기능",
-      "lastChanged": "1.24.2",
+      "lastChanged": "1.57.0",
       "schemaRequirement": "공간 일지의 현재 지원 구조 v16"
     },
     {
