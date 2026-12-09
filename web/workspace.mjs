@@ -454,7 +454,12 @@ export function createWorkspaceAccess(upstream, secret) {
       const image = noteImage(record.value);
       if (!image) return result;
       const { id: imageId, weekId, ...content } = image;
-      result.value = { id: imageId, weekId, token: seal(session, id, content, "/note-image") };
+      result.value = {
+        id: imageId,
+        weekId,
+        mime: content.mime,
+        token: seal(session, id, content, "/note-image"),
+      };
       return result;
     }
     if (record.table === "cabi_asset") {
@@ -466,6 +471,7 @@ export function createWorkspaceAccess(upstream, secret) {
           result.value = {
             id: image.id,
             boardId: value.owner_id,
+            mime,
             token: seal(session, id, { objectId, bytes, mime }, "/note-image"),
           };
         }

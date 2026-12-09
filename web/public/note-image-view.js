@@ -18,7 +18,7 @@ function element(tag, className, text) {
   return node;
 }
 
-export function openNoteImage({ src, caption, anchor, week, index, saveOnOpen }) {
+export function openNoteImage({ src, caption, anchor, week, index, saveOnOpen, mime }) {
   const dialog = element("dialog", "memo-image-dialog");
   dialog.setAttribute("aria-label", "이미지 크게 보기");
   const tools = element("div", "memo-image-tools");
@@ -38,7 +38,7 @@ export function openNoteImage({ src, caption, anchor, week, index, saveOnOpen })
   formats.setAttribute("aria-label", "이미지 저장 형식");
   let view;
   let fitted = true;
-  let imageFormat;
+  let imageFormat = mime;
   let saving = false;
   const size = () => [
     picture.naturalWidth,

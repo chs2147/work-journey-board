@@ -1786,6 +1786,7 @@ test("library views project authorized text and links without folder paths or do
     images.filter(({ value }) => value !== null).map(({ value }) => value.id),
     [imageId, "boundary"],
   );
+  assert.equal(images.find(({ value }) => value?.id === imageId).value.mime, "image/png");
   const imagePath = `/api/spaces/${spaceId}/note-image/${images[0].value.token}`;
   assert.equal((await request(imagePath)).status, 401);
   assert.equal((await request(imagePath, { cookies: other })).status, 404);
@@ -4907,6 +4908,13 @@ test(
     const atTop = await original.evaluate((image) => image.style.transform);
     await viewport.press("ArrowDown");
     assert.notEqual(await original.evaluate((image) => image.style.transform), atTop);
+    const afterArrow = await original.evaluate((image) => image.style.transform);
+    await viewport.hover();
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(
+      (previous) => document.querySelector(".memo-image-original").style.transform !== previous,
+      afterArrow,
+    );
     await viewport.click({ button: "right" });
     const imageMenu = viewer.getByRole("menu", { name: "이미지 보기 작업" });
     await imageMenu.waitFor();
@@ -4915,6 +4923,13 @@ test(
     assert.ok(await viewer.isVisible());
     for (const format of ["PNG", "JPEG"]) {
       await viewer.getByRole("button", { name: "이미지로 저장", exact: true }).tap();
+      if (format === "PNG")
+        assert.equal(
+          await viewer
+            .getByRole("button", { name: "PNG로 저장" })
+            .evaluate((button) => button === document.activeElement),
+          true,
+        );
       const [file] = await Promise.all([
         page.waitForEvent("download"),
         viewer.getByRole("button", { name: format + "로 저장", exact: true }).tap(),

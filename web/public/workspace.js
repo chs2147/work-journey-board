@@ -2908,16 +2908,24 @@ function mountDayMemoWidth(memo) {
   dayMemoHandle.prepend(memo);
   return dayMemoHandle;
 }
+function memoImageAssets(rows) {
+  const images = new Map();
+  const imageFormats = new Map();
+  for (const { value } of rows) {
+    images.set(value.id, base + "/note-image/" + value.token);
+    imageFormats.set(value.id, value.mime);
+  }
+  return { images, imageFormats };
+}
+
 function boardMemo(categories) {
   const week = weekId(),
     date = selectedDate();
   const row = records("week_note").find((r) => r.value.week_id === week);
   const note = row?.value;
   const editing = memoEditing(row, week);
-  const images = new Map(
-    records("note_asset")
-      .filter((r) => r.value.weekId === week)
-      .map((r) => [r.value.id, base + "/note-image/" + r.value.token]),
+  const { images, imageFormats } = memoImageAssets(
+    records("note_asset").filter(({ value }) => value.weekId === week),
   );
   const memo = element("details", "", "board-memo");
   memo.open = memoExpanded ?? matchMedia("(min-width:1100px)").matches;
@@ -2931,7 +2939,7 @@ function boardMemo(categories) {
     open,
     ...(editing?.tools ?? []),
     memoExportControls(week + " 주간 메모", note, [], images, related, status),
-    renderNotes(week, note, [], images, related, { canvas: true, editing }),
+    renderNotes(week, note, [], images, related, { canvas: true, editing, imageFormats }),
   );
   return memo;
 }
@@ -3457,10 +3465,8 @@ function showCabinet(categories) {
       if (!relatedEntries.has(value.box_id)) relatedEntries.set(value.box_id, []);
       relatedEntries.get(value.box_id).push(source);
     }
-    const images = new Map(
-      records("cabi_asset")
-        .filter((r) => r.value.boardId === selected.value.id)
-        .map((r) => [r.value.id, base + "/note-image/" + r.value.token]),
+    const { images, imageFormats } = memoImageAssets(
+      records("cabi_asset").filter(({ value }) => value.boardId === selected.value.id),
     );
     const noteLinks = new Map(
       entries
@@ -3484,6 +3490,7 @@ function showCabinet(categories) {
       canvas: true,
       noteLinks,
       editing,
+      imageFormats,
     });
   }
   preview.replaceChildren(
@@ -4252,10 +4259,8 @@ function render() {
       .map(({ value }) => value)
       .filter(({ date, text }) => inWeek(date) && text)
       .sort((a, b) => a.date.localeCompare(b.date));
-    const images = new Map(
-      records("note_asset")
-        .filter(({ value }) => value.weekId === week)
-        .map(({ value }) => [value.id, `${base}/note-image/${value.token}`]),
+    const { images, imageFormats } = memoImageAssets(
+      records("note_asset").filter(({ value }) => value.weekId === week),
     );
     currentNoteMarkdown = noteMarkdown(week, note, oldMemos);
     notesDownload.disabled = !currentNoteMarkdown;
@@ -4263,7 +4268,7 @@ function render() {
     content.append(
       ...(editing?.tools ?? []),
       memoExportControls(week + " 주간 메모", note, oldMemos, images, related, status),
-      renderNotes(week, note, oldMemos, images, related, { canvas: true, editing }),
+      renderNotes(week, note, oldMemos, images, related, { canvas: true, editing, imageFormats }),
     );
     if (location.hash.startsWith("#memo-")) {
       const target = [...content.querySelectorAll(".note-card[id]")].find(

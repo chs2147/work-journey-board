@@ -18,7 +18,7 @@ function externalLink(url) {
   return link;
 }
 
-function noteImage(card, src, caption, week, index) {
+function noteImage(card, src, caption, week, index, mime) {
   const fallback = element("div", "", "note-image-state");
   const message = element("p", "첨부 정보를 찾을 수 없습니다.", "record-meta");
   message.setAttribute("role", "status");
@@ -35,7 +35,7 @@ function noteImage(card, src, caption, week, index) {
     opener.disabled = true;
     try {
       const { openNoteImage } = await import("/assets/note-image-view.js");
-      if (opener.isConnected) openNoteImage({ src, caption, anchor: opener, week, index, saveOnOpen });
+      if (opener.isConnected) openNoteImage({ src, caption, anchor: opener, week, index, saveOnOpen, mime });
     } catch {
       fallback.hidden = false;
       message.textContent = "이미지 뷰어를 열지 못했습니다.";
@@ -240,7 +240,7 @@ export function renderNotes(
   memos,
   images,
   related,
-  { board = false, noteLinks, canvas = false, editing } = {},
+  { board = false, noteLinks, canvas = false, editing, imageFormats } = {},
 ) {
   const host = element("section", "", "note-cards");
   host.setAttribute("aria-label", board ? "업무 메모보드" : weekId + " 주간 메모");
@@ -302,7 +302,14 @@ export function renderNotes(
       const title = element("h2", "이미지");
       title.tabIndex = -1;
       card.append(title);
-      openImage = noteImage(card, images.get(box.imageId), box.caption, weekId, ++imageIndex);
+      openImage = noteImage(
+        card,
+        images.get(box.imageId),
+        box.caption,
+        weekId,
+        ++imageIndex,
+        imageFormats?.get(box.imageId),
+      );
       if (box.caption) card.append(element("p", box.caption, "summary-text"));
     } else if (noteLinks?.has(box.noteId)) {
       const source = noteLinks.get(box.noteId);
