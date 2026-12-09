@@ -352,3 +352,31 @@ test("세로로 긴 스크롤 캡처는 폭을 지켜 저장 · 크게 보기는
   await page.mouse.click(body.x + 20, body.y + body.height / 2);
   await expect(preview).toHaveCount(0);
 });
+
+test("아주 긴 스크롤 캡처(1440×20000)도 폭 1200으로 저장 · 이미지로 저장한 파일도 같은 해상도(hotfix 1.57.1)", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await goW44(page);
+  await page
+    .getByTestId("note-image-input")
+    .setInputFiles({ name: "long.png", mimeType: "image/png", buffer: await makePng(page, 1440, 20000) });
+  await expect(images(page)).toHaveCount(1, { timeout: 20_000 });
+  const info = await assetInfo(page);
+  expect([info?.w, info?.h]).toEqual([1200, 16667]); // 1.57.0은 800만 화소 상한으로 693×11547
+  // 긴 변이 WebP 한계(16383)를 넘어 JPEG(WebP로 못 쓰는 엔진은 PNG·크면 JPEG)
+  expect(["image/jpeg", "image/png"]).toContain(info?.mime);
+  const box = images(page).first();
+  page.once("dialog", (d) => void d.accept(d.defaultValue()));
+  const download = page.waitForEvent("download");
+  await box.getByRole("button", { name: "상자 메뉴" }).click();
+  await box.getByRole("menuitem", { name: "이미지로 저장…" }).click();
+  const file = await (await download).path();
+  const b64 = (await (await import("node:fs/promises")).readFile(file!)).toString("base64");
+  const dims = await page.evaluate(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes]));
+    return [bmp.width, bmp.height];
+  }, b64);
+  expect(dims).toEqual([1200, 16667]);
+});

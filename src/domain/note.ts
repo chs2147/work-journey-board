@@ -138,8 +138,8 @@ export const IMAGE_MAX_W = 1600;
 export const IMAGE_FIRST_W = 480;
 /** 저장할 때 긴 변 최대(넘으면 줄인다) */
 export const IMAGE_MAX_SIDE = 1600;
-/** 받는 원본 파일 최대 크기 */
-export const IMAGE_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+/** 받는 원본 파일 최대 크기 — 고해상도 전체 페이지 캡처 PNG도 받게 50MB(hotfix 1.57.1, 예전 10MB). 저장은 줄인 크기 */
+export const IMAGE_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 export const CAPTION_MAX = 200;
 export const IMAGE_MIMES = ["image/webp", "image/png", "image/jpeg", "image/gif"] as const;
 export type ImageMime = (typeof IMAGE_MIMES)[number];
@@ -199,15 +199,16 @@ export function fitWithin(
 }
 
 /**
- * 메모·업무노트 그림 저장 크기(improve-v29-spec 1절 — 로컬·온라인 공간 같은 규칙).
- * 보통 비율(4:3 등)은 예전처럼 긴 변 1600, 가로·세로로 긴 그림(스크롤 캡처)은 **짧은 변 1200**을 지켜 글씨가 읽히게 하고,
- * 전체 화소 800만·긴 변 16000(WebP 한계 16383 안)을 넘지 않게 줄인다. 둘 중 더 크게 남는 쪽을 쓴다.
- * 예) 4000×3000 → 1600×1200 · 1920×1080 그대로 · 1200×4000 그대로(예전 로컬 480×1600) · 1200×12000 → 894×8944
+ * 메모·업무노트 그림 저장 크기(improve-v29-spec 1절·5절 — 로컬·온라인 공간 같은 규칙).
+ * 보통 비율(4:3 등)은 예전처럼 긴 변 1600, 가로·세로로 긴 그림(스크롤 캡처)은 **짧은 변 1200**을 지켜 글씨가 읽히게 한다.
+ * 둘 중 더 크게 남는 쪽. 상한은 전체 2400만 화소·긴 변 30000(캔버스 한계 안) — 1.57.0의 800만 화소 상한은 아주 긴 캡처의
+ * 폭을 620px대로 줄여 내려받은 그림을 읽을 수 없었다(hotfix 1.57.1). 용량은 저장 때 화질 단계로 맞춘다(imageProcess).
+ * 예) 4000×3000 → 1600×1200 · 1920×1080 그대로 · 1200×4000 그대로 · 1200×12000 그대로 · 1440×30000 → 1200×25000
  */
 export const IMAGE_LONG_EDGE = 1600;
 export const IMAGE_SHORT_EDGE = 1200;
-export const IMAGE_MAX_PIXELS = 8_000_000;
-export const IMAGE_MAX_EDGE = 16_000;
+export const IMAGE_MAX_PIXELS = 30_000_000;
+export const IMAGE_MAX_EDGE = 30_000;
 export function fitImage(width: number, height: number): { width: number; height: number } {
   const long = Math.max(width, height),
     short = Math.min(width, height);

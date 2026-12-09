@@ -21,9 +21,11 @@ describe("fitImage", () => {
     expect(r.width).toBeGreaterThan(900);
     expect(r.width * r.height).toBeLessThanOrEqual(IMAGE_MAX_PIXELS + r.width + r.height);
   });
-  it("화소·긴 변 한도", () => {
-    const a = fitImage(1200, 12000);
-    expect(a).toEqual({ width: 894, height: 8944 });
+  it("화소·긴 변 한도 — 아주 긴 캡처도 짧은 변 1200을 지킨다(hotfix 1.57.1, 1.57.0은 1200×12000 → 894×8944)", () => {
+    expect(fitImage(1200, 12000)).toEqual({ width: 1200, height: 12000 });
+    expect(fitImage(1440, 30000)).toEqual({ width: 1200, height: 25000 });
+    const a = fitImage(1200, 40000);
+    expect(Math.max(a.width, a.height)).toBeLessThanOrEqual(IMAGE_MAX_EDGE);
     const b = fitImage(800, 30000);
     expect(Math.max(b.width, b.height)).toBeLessThanOrEqual(IMAGE_MAX_EDGE);
     expect(b.height / b.width).toBeCloseTo(30000 / 800, 0);

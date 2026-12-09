@@ -6,8 +6,15 @@ import { fitImage, IMAGE_MAX_SOURCE_BYTES, type ImageMime } from "../../domain/n
 import { STR } from "../../shared/strings";
 
 export const WEBP_QUALITY = 0.82;
-/** 줄인 뒤 저장 크기 목표(일지 한도 5MB 안) — 넘으면 비율대로 더 줄인다 */
-export const IMAGE_TARGET_BYTES = 4 * 1024 * 1024;
+/**
+ * 줄인 뒤 저장 크기 목표(일지 한 장 한도 10MB·온라인 서버 10MB 안, hotfix 1.57.1) — 넘으면 **먼저 화질을 낮추고**
+ * (WebP 0.82 → 0.7 → 0.6, JPEG 0.9 → 0.8 → 0.7) 그래도 넘을 때만 크기를 줄인다(글씨 폭을 지키려고).
+ */
+export const IMAGE_TARGET_BYTES = 8 * 1024 * 1024;
+/** WebP가 담을 수 있는 긴 변 한계 — 넘으면 JPEG */
+export const WEBP_MAX_EDGE = 16383;
+const WEBP_STEPS = [WEBP_QUALITY, 0.7, 0.6];
+const JPEG_STEPS = [0.9, 0.8, 0.7];
 
 /**
  * 공간 종류(로컬·온라인). 1.57.0부터 두 공간 모두 같은 줄이기 규칙(fitImage)을 쓴다 — 표식은 별도 창 주소 호환으로 남긴다.
@@ -72,13 +79,22 @@ function drawn(source: CanvasImageSource, width: number, height: number): HTMLCa
   return canvas;
 }
 
-/** WebP로 — 이 브라우저가 WebP로 못 쓰면(일부 WebKit) PNG로 */
-async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
-  const webp = await toBlob(canvas, "image/webp", WEBP_QUALITY);
+/**
+ * WebP로 — 이 브라우저가 WebP로 못 쓰면(일부 WebKit) PNG, 긴 변이 WebP 한계를 넘거나 PNG가 목표보다 크면 JPEG.
+ * step = 화질 단계(0 = 기본).
+ */
+async function encode(canvas: HTMLCanvasElement, step = 0): Promise<Blob> {
+  const jpeg = async () => {
+    const b = await toBlob(canvas, "image/jpeg", JPEG_STEPS[Math.min(step, JPEG_STEPS.length - 1)]);
+    if (!b) throw new ImageInputError(STR.note.imageBroken);
+    return b;
+  };
+  if (Math.max(canvas.width, canvas.height) > WEBP_MAX_EDGE) return jpeg();
+  const webp = await toBlob(canvas, "image/webp", WEBP_STEPS[Math.min(step, WEBP_STEPS.length - 1)]);
   if (webp && webp.type === "image/webp") return webp;
   const png = await toBlob(canvas, "image/png");
-  if (!png) throw new ImageInputError(STR.note.imageBroken);
-  return png;
+  if (png && png.size <= IMAGE_TARGET_BYTES) return png;
+  return jpeg();
 }
 
 /** 붙여넣기·파일·끌어다 놓기로 받은 그림을 저장할 모양으로 */
@@ -97,8 +113,11 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
     // 줄일 필요가 없는 GIF는 그대로(움직이는 그림 유지)
     if (!resized && file.type === "image/gif" && file.size <= IMAGE_TARGET_BYTES)
       return { mime: "image/gif", data: await blobToBase64(file), ...size, bytes: file.size };
-    let out = await encode(drawn(bitmap, size.width, size.height));
-    // 글씨가 빽빽한 큰 그림은 WebP도 클 수 있다 — 목표 크기 안이 될 때까지 비율대로(최대 4번)
+    let canvas = drawn(bitmap, size.width, size.height);
+    let out = await encode(canvas);
+    // 글씨가 빽빽한 큰 그림: 먼저 화질 단계를 낮추고(크기 유지), 그래도 크면 비율대로 줄인다(최대 4번)
+    for (let step = 1; step < WEBP_STEPS.length && out.size > IMAGE_TARGET_BYTES; step++)
+      out = await encode(canvas, step);
     for (let i = 0; i < 4 && out.size > IMAGE_TARGET_BYTES; i++) {
       const k = Math.sqrt(IMAGE_TARGET_BYTES / out.size) * 0.95;
       size = {
@@ -106,7 +125,8 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
         height: Math.max(1, Math.round(size.height * k)),
       };
       resized = true;
-      out = await encode(drawn(bitmap, size.width, size.height));
+      canvas = drawn(bitmap, size.width, size.height);
+      out = await encode(canvas, WEBP_STEPS.length - 1);
     }
     // 줄이지 않았고 원본이 더 작으면 원본 그대로(PNG·JPEG·WebP)
     const keep =
