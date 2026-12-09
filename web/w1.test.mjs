@@ -3730,6 +3730,9 @@ test(
     const { origin, changeFromDesktop } = await fixture(t, {
       weeklyLayout: true,
       categoryOrderEnabled: true,
+      additionalBoardRecords: lifecycleRecords.filter(({ value }) =>
+        ["category-a", "category-b"].includes(value.category_id),
+      ),
     });
     const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
     t.after(() => browser.close());
@@ -3782,6 +3785,21 @@ test(
     const headers = page.getByRole("table", { name: "업무와 요일별 주간 기록" }).getByRole("rowheader");
     await headers.first().getByText("운영", { exact: true }).waitFor();
     assert.ok((await headers.allTextContents()).join(" ").indexOf("프로젝트") > 0);
+    await headers.getByRole("button", { name: "운영 순서 이동", exact: true }).press("ArrowDown");
+    await headers.first().getByText("프로젝트", { exact: true }).waitFor();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const workList = page.locator(".week-work-list");
+    const mobileGrip = workList.getByRole("button", { name: "운영 순서 이동", exact: true });
+    changeFromDesktop("보드에서도 충돌을 방지합니다");
+    await mobileGrip.press("ArrowUp");
+    await page.getByText(/다른 기기에서 업무가 바뀌었습니다/).waitFor();
+    await mobileGrip.press("ArrowUp");
+    await workList
+      .locator("[data-board-category-order]")
+      .first()
+      .getByRole("heading", { name: "운영" })
+      .waitFor();
   },
 );
 
@@ -5504,6 +5522,34 @@ test(
     await page.reload();
     await page.getByText("웹에서 작성한 메모", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "검증용 웹 링크" }).waitFor();
+    const filePicker = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Markdown 가져오기", exact: true }).click();
+    await (
+      await filePicker
+    ).setFiles([
+      { name: "one.md", mimeType: "text/markdown", buffer: Buffer.from("# 첫 번째 가져오기") },
+      {
+        name: "two.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from("[원문 안내](https://example.invalid/memo)"),
+      },
+    ]);
+    await page.getByText("Markdown 메모 2개를 가져왔습니다.", { exact: true }).waitFor();
+    const memoCanvas = page.locator(".memo-spatial");
+    await memoCanvas.getByRole("link", { name: "원문 안내", exact: true }).waitFor({ state: "attached" });
+    await memoCanvas.dispatchEvent("drop", {
+      clientX: 150,
+      clientY: 300,
+      dataTransfer: await page.evaluateHandle(() => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new globalThis.File(["# 파일 끌어 놓기 확인"], "drop.markdown"));
+        return transfer;
+      }),
+    });
+    await page.getByText("Markdown 메모 1개를 가져왔습니다.", { exact: true }).waitFor();
+    await page.reload();
+    await memoCanvas.getByText("첫 번째 가져오기", { exact: true }).waitFor({ state: "attached" });
+    await memoCanvas.getByText("파일 끌어 놓기 확인", { exact: true }).waitFor({ state: "attached" });
     await page.goto(route("universe"));
     const filterWidth = page.getByRole("separator", { name: "Universe 필터 너비 조절" });
     await filterWidth.waitFor();

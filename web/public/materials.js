@@ -224,6 +224,7 @@ export function renderNotes(
     host.append(element("p", "이 형식의 메모는 데스크탑 앱에서 확인할 수 있습니다.", "week-empty"));
     return host;
   }
+  editing?.bindImport(host);
   const boxes = noteBoxes(note, memos);
   const boxesById = new Map(boxes.filter(({ id }) => id).map((box) => [box.id, box]));
   if (!boxes.length)

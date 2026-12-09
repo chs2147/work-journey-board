@@ -3,7 +3,7 @@ import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.
 import { mountAddWork } from "/assets/add-work.js";
 import { memoExportControls } from "/assets/memo-export-controls.js";
 import { noteAnchor } from "/assets/note-anchor.js";
-/* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage, window */
+/* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage, window, TextDecoder, TextEncoder */
 import {
   cabinetEntries,
   noteMarkdown,
@@ -29,7 +29,7 @@ import { mountBoardMenu } from "/assets/board-menu.js";
 import { addEvidence, mountEvidencePack } from "/assets/evidence-pack.js";
 import { mountEntryBulk } from "/assets/entry-bulk.js";
 import { mountCategorySettings } from "/assets/category-settings.js";
-import { mountCategoryOrder } from "/assets/category-order.js";
+import { categoryMove, mountCategoryOrder, orderedCategories } from "/assets/category-order.js";
 import { mountCategoryLifecycle } from "/assets/category-lifecycle.js";
 import { mountTagFilter } from "/assets/tag-filter.js";
 import { mountTagManagement } from "/assets/tag-management.js";
@@ -317,6 +317,9 @@ const transferDialog = pick("entry-transfer");
 const structureDialog = pick("entry-structure");
 const bulkDialog = pick("entry-bulk");
 const boardRetry = pick("journal-board-retry");
+const boardCategoryOrderRetry = pick("journal-category-order-retry");
+let boardCategoryOrderPending;
+let boardCategoryOrderBusy;
 const dayMarkButton = pick("journal-edit-day-mark");
 const dayMarkDialog = pick("day-mark-dialog");
 const manageKanbanButton = pick("kanban-manage");
@@ -568,6 +571,9 @@ function reset({ preserveSearch = false } = {}) {
   entryHistory?.reset();
   dayMarkEditor?.reset();
   boardDrag?.reset();
+  boardCategoryOrderPending = undefined;
+  boardCategoryOrderBusy = undefined;
+  if (boardCategoryOrderRetry) boardCategoryOrderRetry.hidden = true;
   kanbanSections?.reset();
   sectionOrderPending = undefined;
   sectionOrderSaving = false;
@@ -1423,6 +1429,81 @@ function workMenu(category, date, writable, anchor) {
   return controls;
 }
 
+function boardCategoryKeys() {
+  return new Map(
+    active.canReorderCategories && syncHead !== undefined
+      ? records("category").map(({ key, value }) => [value.id, key])
+      : [],
+  );
+}
+
+function boardCategoryGrip(row, category, key) {
+  if (!key) return "";
+  row.dataset.boardCategoryOrder = key;
+  const grip = element("button", "⠿", "quiet kanban-handle board-category-order-grip");
+  grip.type = "button";
+  grip.dataset.boardCategoryGrip = "";
+  grip.setAttribute("aria-label", category.name + " 순서 이동");
+  grip.setAttribute("aria-description", "끌거나 위·아래 방향키로 업무 순서를 바꿉니다.");
+  return grip;
+}
+
+function installBoardCategoryOrder(list) {
+  if (!list.querySelector("[data-board-category-grip]")) return;
+  enableCardReordering(
+    list,
+    (source, target, after) => {
+      if (loading || changingStatus || boardCategoryOrderPending || !target || !canLeaveRecord()) return;
+      const payload = categoryMove(orderedCategories(records("category")), source, target, after, syncHead);
+      if (payload) void saveBoardCategoryOrder(payload);
+    },
+    "data-board-category-order",
+    "data-board-category-grip",
+  );
+}
+
+async function saveBoardCategoryOrder(payload) {
+  if (boardCategoryOrderBusy || loading || changingStatus) return;
+  boardCategoryOrderBusy = boardCategoryOrderPending = payload;
+  changingStatus = true;
+  boardCategoryOrderRetry.hidden = true;
+  status.textContent = "업무 순서를 저장하는 중입니다.";
+  try {
+    await request("/category-order", payload);
+    if (boardCategoryOrderBusy !== payload) return;
+    boardCategoryOrderPending = undefined;
+    changingStatus = false;
+    const loaded = await reloadWorkspace();
+    if (boardCategoryOrderBusy === payload)
+      status.textContent = loaded
+        ? "업무 순서를 저장했습니다."
+        : "새로고침하면 업무 순서를 확인할 수 있습니다.";
+  } catch (error) {
+    if (boardCategoryOrderBusy !== payload) return;
+    if (error.status === 401 || error.status === 404) return recover(error);
+    if (error.status < 500) boardCategoryOrderPending = undefined;
+    changingStatus = false;
+    if (error.status === 409) {
+      await reloadWorkspace();
+      if (boardCategoryOrderBusy === payload)
+        status.textContent = "다른 기기에서 업무가 바뀌었습니다. 최신 순서를 확인하고 다시 옮겨 주세요.";
+    } else status.textContent = "업무 순서를 저장하지 못했습니다.";
+  } finally {
+    if (boardCategoryOrderBusy === payload) {
+      boardCategoryOrderBusy = undefined;
+      boardCategoryOrderRetry.hidden = !boardCategoryOrderPending;
+      const grip = content.querySelector(
+        `[data-board-category-order="${payload.key}"] [data-board-category-grip]`,
+      );
+      (boardCategoryOrderPending ? boardCategoryOrderRetry : grip)?.focus();
+    }
+  }
+}
+
+boardCategoryOrderRetry?.addEventListener("click", () => {
+  if (boardCategoryOrderPending && canLeaveRecord()) void saveBoardCategoryOrder(boardCategoryOrderPending);
+});
+
 addEntryButton?.addEventListener("click", () => beginEntry(selectedDate()));
 
 function cellAddButton(category, date, text = "+") {
@@ -1951,6 +2032,7 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host =
       }
     });
   const body = table.createTBody();
+  const orderKeys = host === content ? boardCategoryKeys() : null;
   for (const { category, dates, state } of groups) {
     const row = body.insertRow();
     const label = element("th", "", "week-category work-stripe");
@@ -1964,7 +2046,11 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host =
     label.dataset.workColor = category.color;
     const name = element("span", category.name, "week-category-label");
     label.append(name);
-    if (host === content) label.append(workMenu(category, selectedDate(), writable, name));
+    if (orderKeys)
+      label.append(
+        boardCategoryGrip(row, category, orderKeys.get(category.id)),
+        workMenu(category, selectedDate(), writable, name),
+      );
     appendWorkStatus(label, state);
     appendWorkTags(label, tagsByWork.get(category.id));
     row.append(label);
@@ -1993,6 +2079,7 @@ function renderWeekGrid(week, groups, memos, writable, marks, tagsByWork, host =
   scroll.append(table);
   host.append(scroll);
   if (host === content) {
+    installBoardCategoryOrder(body);
     columnLayout?.enableBoardColumnWidths(table, active.tagFilterScope ?? id, ["업무", ...weekdayLabels]);
     scroll.scrollLeft = weekGridScroll;
     scroll.addEventListener(
@@ -2177,9 +2264,9 @@ function memoRelations(doc, send) {
 function memoEditing(row, week) {
   if (active.schema !== 20 || (row ? !row.boardEdit || !row.value.boxes : !week)) return null;
   const board = row?.boardEdit ?? null;
-  const send = async (payload, onError) => {
+  const send = async (payload, onError, opId = crypto.randomUUID()) => {
     if (memoOperation) return;
-    const attempt = (memoOperation = { ...payload, board, week, opId: crypto.randomUUID() });
+    const attempt = (memoOperation = { ...payload, board, week, opId });
     try {
       await request("/memo-board", attempt);
       if (memoOperation !== attempt) return;
@@ -2189,15 +2276,16 @@ function memoEditing(row, week) {
         status.textContent = refreshed
           ? "메모보드를 저장했습니다."
           : "저장했습니다. 새로고침하면 변경 내용을 확인할 수 있습니다.";
+      return { refreshed };
     } catch (error) {
       if (memoOperation !== attempt) return;
       if (error.status === 401 || error.status === 404) return recover(error);
-      onError?.();
+      onError?.(error);
       const message =
         error.message === "MEMO_BOARD_CONFLICT"
           ? memoTextDialog?.open
             ? "다른 기기에서 메모보드를 변경했습니다. 초안을 복사한 뒤 새로고침해 주세요."
-            : "다른 기기에서 메모보드를 변경했습니다. 새로고침한 뒤 다시 옮겨 주세요."
+            : "다른 기기에서 메모보드를 변경했습니다. 새로고침한 뒤 다시 시도해 주세요."
           : error.message === "MEMO_EDGE_EXISTS"
             ? "두 객체 사이에 이미 관계선이 있습니다."
             : "메모보드를 저장하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.";
@@ -2506,8 +2594,117 @@ function memoEditing(row, week) {
   const addLink = element("button", "링크 카드 추가", "quiet journal-tool-link");
   addLink.type = "button";
   addLink.onclick = () => objectForm(undefined, addLink, "link");
+  const importControl = element("span", "", "memo-import-control");
+  const chooseMarkdown = element("button", "Markdown 가져오기", "quiet journal-tool-link");
+  chooseMarkdown.type = "button";
+  const markdownInput = element("input");
+  markdownInput.type = "file";
+  markdownInput.accept = ".md,.markdown";
+  markdownInput.multiple = true;
+  markdownInput.hidden = true;
+  const retryMarkdown = element("button", "Markdown 가져오기 재시도", "quiet journal-tool-link");
+  retryMarkdown.type = "button";
+  retryMarkdown.hidden = true;
+  let pendingMarkdown;
+  chooseMarkdown.onclick = () => markdownInput.click();
+  markdownInput.onchange = () => {
+    const files = Array.from(markdownInput.files);
+    markdownInput.value = "";
+    if (files.length) void importMarkdown(files);
+  };
+  retryMarkdown.onclick = () => {
+    if (pendingMarkdown && !memoOperation && !memoTextDialog?.open) void saveMarkdown(pendingMarkdown);
+  };
+  importControl.append(chooseMarkdown, markdownInput, retryMarkdown);
+
+  async function saveMarkdown(attempt) {
+    pendingMarkdown = attempt;
+    retryMarkdown.hidden = true;
+    chooseMarkdown.disabled = true;
+    try {
+      const result = await send(
+        attempt.payload,
+        (error) => {
+          if (error.status < 500) pendingMarkdown = undefined;
+        },
+        attempt.opId,
+      );
+      if (result) {
+        pendingMarkdown = undefined;
+        if (result.refreshed)
+          status.textContent = `Markdown 메모 ${attempt.payload.documents.length}개를 가져왔습니다.${attempt.excluded ? " 첨부 데이터는 제외했습니다." : ""}`;
+      }
+    } finally {
+      chooseMarkdown.disabled = Boolean(pendingMarkdown);
+      retryMarkdown.hidden = !pendingMarkdown;
+      if (pendingMarkdown) retryMarkdown.focus();
+    }
+  }
+
+  async function importMarkdown(files, position) {
+    if (memoOperation || memoTextDialog?.open || chooseMarkdown.disabled) return;
+    chooseMarkdown.disabled = true;
+    try {
+      const { isMarkdownFile, markdownToNote, MARKDOWN_MAX_FILES } = await import("/assets/memo-markdown.js");
+      if (!importControl.isConnected) return;
+      if (
+        files.length > MARKDOWN_MAX_FILES ||
+        files.reduce((bytes, file) => bytes + file.size, 0) > 120000 ||
+        files.some((file) => !isMarkdownFile(file.name))
+      ) {
+        status.textContent = "합계 120KB 이하의 Markdown 파일을 최대 10개 선택해 주세요.";
+        return;
+      }
+      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const documents = [];
+      let excluded = false;
+      for (const file of files) {
+        const source = decoder.decode(await file.arrayBuffer());
+        if (source.includes("\0")) throw new Error("MARKDOWN_INVALID_ENCODING");
+        const parsed = markdownToNote(source);
+        if (!parsed.text.trim() || parsed.text.length > 15000) {
+          status.textContent = "각 파일의 본문은 1~15,000자여야 합니다.";
+          return;
+        }
+        documents.push({ id: crypto.randomUUID(), content: parsed.content });
+        excluded ||= parsed.excluded;
+      }
+      const payload = { action: "add-markdown", documents, ...position };
+      if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 160000) {
+        status.textContent = "메모 데이터가 너무 큽니다. 파일을 나누어 가져와 주세요.";
+        return;
+      }
+      if (!importControl.isConnected || memoTextDialog?.open || memoOperation) return;
+      await saveMarkdown({ payload, excluded, opId: crypto.randomUUID() });
+    } catch {
+      if (importControl.isConnected) status.textContent = "UTF-8로 저장된 Markdown 파일을 확인해 주세요.";
+    } finally {
+      chooseMarkdown.disabled = Boolean(pendingMarkdown);
+    }
+  }
   return {
-    tools: [add, addRich, addLink, memoRelations(row?.value, send)].filter(Boolean),
+    tools: [add, addRich, addLink, importControl, memoRelations(row?.value, send)].filter(Boolean),
+    bindImport(host) {
+      host.ondragover = (event) => {
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      };
+      host.ondrop = (event) => {
+        if (!event.dataTransfer?.files.length) return;
+        event.preventDefault();
+        const { left, top } = host.getBoundingClientRect();
+        const coordinate = (value) => Math.min(16000, Math.max(0, Math.round(value)));
+        const position =
+          host.classList.contains("memo-spatial") && matchMedia("(min-width: 768px)").matches
+            ? {
+                x: coordinate(event.clientX - left + host.scrollLeft),
+                y: coordinate(event.clientY - top + host.scrollTop),
+              }
+            : undefined;
+        void importMarkdown(Array.from(event.dataTransfer.files), position);
+      };
+    },
     edit: (box, button) => open("edit", box, button),
     rich: (box, button) => void openRich(box, button),
     options(box, focus) {
@@ -2678,6 +2875,7 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
   }
   content.append(row);
   const list = element("div", "", "week-work-list");
+  const orderKeys = boardCategoryKeys();
   const previous = new Map();
   if (view === "day") {
     for (const row of records("entry_item")) {
@@ -2702,7 +2900,11 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
     section.dataset.workColor = category.color;
     const label = element("header", "", "week-work-heading");
     const name = element("h2", category.name);
-    label.append(name, workMenu(category, date, writable, name));
+    label.append(
+      name,
+      boardCategoryGrip(section, category, orderKeys.get(category.id)),
+      workMenu(category, date, writable, name),
+    );
     appendWorkStatus(label, state);
     appendWorkTags(label, tagsByWork.get(category.id));
     section.append(label);
@@ -2719,6 +2921,7 @@ function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
     }
     list.append(section);
   }
+  installBoardCategoryOrder(list);
   if (!list.firstElementChild) {
     list.append(
       element(

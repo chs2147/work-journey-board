@@ -3,6 +3,22 @@ import { iconLabel } from "/assets/web-icons.js";
 import { enableCardReordering } from "/assets/kanban.js";
 import { toneStatus } from "/assets/status-tone.js";
 
+export function orderedCategories(rows) {
+  return [...rows].sort(
+    (a, b) => a.value.sort_order - b.value.sort_order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+  );
+}
+
+export function categoryMove(rows, source, target, after, head) {
+  const index = rows.findIndex(({ key }) => key === source);
+  const others = rows.filter(({ key }) => key !== source);
+  const targetIndex = others.findIndex(({ key }) => key === target);
+  if (index < 0 || targetIndex < 0) return null;
+  const destination = targetIndex + Number(after);
+  if (destination === index) return null;
+  return { opId: crypto.randomUUID(), key: source, before: others[destination]?.key ?? null, head };
+}
+
 export function mountCategoryOrder(panel, { send, reload, recover }) {
   const list = panel.querySelector("#category-order-list");
   const status = panel.querySelector("#category-order-status");
@@ -102,13 +118,7 @@ export function mountCategoryOrder(panel, { send, reload, recover }) {
 
   function reorder(source, target, after) {
     if (busy || pending) return;
-    const index = rows.findIndex(({ key }) => key === source);
-    const others = rows.filter(({ key }) => key !== source);
-    const targetIndex = others.findIndex(({ key }) => key === target);
-    if (index < 0 || targetIndex < 0) return;
-    const destination = targetIndex + Number(after);
-    if (destination === index) return;
-    execute({ opId: crypto.randomUUID(), key: source, before: others[destination]?.key ?? null, head });
+    execute(categoryMove(rows, source, target, after, head));
   }
 
   enableCardReordering(list, reorder, "data-category-order-row", "data-category-order-grip");
@@ -117,9 +127,7 @@ export function mountCategoryOrder(panel, { send, reload, recover }) {
     update(nextRows, nextHead) {
       panel.hidden = false;
       head = nextHead;
-      rows = [...nextRows].sort(
-        (a, b) => a.value.sort_order - b.value.sort_order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
-      );
+      rows = orderedCategories(nextRows);
       const next = JSON.stringify(rows);
       if (next !== signature) {
         signature = next;

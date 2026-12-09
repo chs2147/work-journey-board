@@ -936,6 +936,19 @@
   box-shadow: inset -4px 0 var(--accent);
 }
 
+[data-board-category-order][data-dragging="true"] {
+  opacity: 0.65;
+}
+[data-board-category-order][data-drop-edge="before"] {
+  box-shadow: 0 -3px var(--accent);
+}
+[data-board-category-order][data-drop-edge="after"] {
+  box-shadow: 0 3px var(--accent);
+}
+.journal .board-category-order-grip {
+  margin-inline-start: 4px;
+}
+
 @media (min-width: 768px) {
   .workbench .journal-columns:has(> .cabinet-categories) {
     grid-template-columns: var(--cabinet-list-width, 220px) minmax(0, 1fr);

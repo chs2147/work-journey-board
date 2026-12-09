@@ -816,7 +816,7 @@ export function createWorkspaceAccess(upstream, secret) {
         result.canUseBoardTools = true;
       if (upstream.tagManagementEnabled && view === "settings" && info.schema === 20)
         result.canManageTags = true;
-      if (upstream.categoryOrderEnabled && view === "settings" && info.schema === 20)
+      if (upstream.categoryOrderEnabled && ["settings", "board"].includes(view) && info.schema === 20)
         result.canReorderCategories = true;
       if (upstream.categoryLifecycleEnabled && view === "settings" && info.schema === 20)
         result.canChangeCategoryLifecycle = true;
@@ -958,8 +958,22 @@ export function createWorkspaceAccess(upstream, secret) {
       return { saved: true };
     },
     async saveMemoBoard(session, id, payload) {
-      const { board, week, opId, action, object, text, content, x, y, width, height, relation, card } =
-        payload;
+      const {
+        board,
+        week,
+        opId,
+        action,
+        object,
+        text,
+        content,
+        x,
+        y,
+        width,
+        height,
+        relation,
+        card,
+        documents,
+      } = payload;
       if (
         typeof opId !== "string" ||
         !uuid.test(opId) ||
@@ -967,6 +981,7 @@ export function createWorkspaceAccess(upstream, secret) {
           "add",
           "edit",
           "add-rich",
+          "add-markdown",
           "edit-rich",
           "place",
           "resize",
@@ -984,7 +999,7 @@ export function createWorkspaceAccess(upstream, secret) {
       )
         throw invalid();
       if (
-        action === "place" &&
+        (action === "place" || (action === "add-markdown" && (x !== undefined || y !== undefined))) &&
         (!Number.isInteger(x) || x < 0 || x > 16000 || !Number.isInteger(y) || y < 0 || y > 16000)
       )
         throw invalid();
@@ -1015,10 +1030,30 @@ export function createWorkspaceAccess(upstream, secret) {
         (!formatted || !memoDocumentText(formatted).trim() || memoDocumentText(formatted).length > 15000)
       )
         throw invalid();
+      let imports;
+      if (action === "add-markdown") {
+        if (!Array.isArray(documents) || !documents.length || documents.length > 10) throw invalid();
+        imports = documents.map((document) => ({
+          id: document?.id,
+          content: editableMemoDocument(document?.content),
+        }));
+        if (
+          new Set(imports.map(({ id }) => id)).size !== imports.length ||
+          imports.some(
+            ({ id, content }) =>
+              typeof id !== "string" ||
+              !uuid.test(id) ||
+              !content ||
+              !memoDocumentText(content).trim() ||
+              memoDocumentText(content).length > 15000,
+          )
+        )
+          throw invalid();
+      }
       const info = await header(session, id);
       if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
       let base, value, doc;
-      const adding = ["add", "add-rich", "add-link"].includes(action);
+      const adding = ["add", "add-rich", "add-link", "add-markdown"].includes(action);
       if (board === null && adding && isSummaryWeek(week)) {
         base = { table: "week_note", key: hash(["week_note", [week]]), rev: null };
         value = { week_id: week };
@@ -1038,7 +1073,37 @@ export function createWorkspaceAccess(upstream, secret) {
         }
         if (doc?.v !== 1 || !Array.isArray(doc.boxes)) throw new WebError("MEMO_BOARD_FORMAT", 409);
       }
-      if (action.endsWith("-edge")) {
+      const appendPosition = () => ({
+        x: 24,
+        y:
+          24 +
+          doc.boxes.reduce(
+            (end, box) =>
+              Math.max(
+                end,
+                (Number(box?.y) || 0) + Math.max(120, Number(box?.frameH) || Number(box?.h) || 0),
+              ),
+            0,
+          ),
+        z: 1 + doc.boxes.reduce((top, box) => Math.max(top, Number(box?.z) || 0), 0),
+      });
+      if (imports) {
+        const existing = new Set(doc.boxes.map((box) => box?.id));
+        if (imports.some(({ id }) => existing.has(id))) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        const place = appendPosition();
+        doc.boxes.push(
+          ...imports.map(({ id, content }, index) => ({
+            id,
+            content,
+            kind: "text",
+            x: snap(Math.min(16000, (x ?? place.x) + (x === undefined ? 0 : index * 24))),
+            y: snap(Math.min(16000, (y ?? place.y) + (y === undefined ? index * 144 : index * 24))),
+            w: BOX_DEFAULT_W,
+            z: place.z + index,
+            bg: null,
+          })),
+        );
+      } else if (action.endsWith("-edge")) {
         const edges = doc.edges ?? [];
         if (!Array.isArray(edges)) throw new WebError("MEMO_BOARD_FORMAT", 409);
         const index = action === "create-edge" ? -1 : edges.findIndex((edge) => edge?.id === object);
@@ -1079,19 +1144,8 @@ export function createWorkspaceAccess(upstream, secret) {
         else delete doc.edges;
       } else {
         if (adding) {
-          const bottom = doc.boxes.reduce(
-            (end, box) =>
-              Math.max(
-                end,
-                (Number(box?.y) || 0) + Math.max(120, Number(box?.frameH) || Number(box?.h) || 0),
-              ),
-            0,
-          );
-          const place = {
-            x: 24,
-            y: snap(Math.min(16000, bottom + 24)),
-            z: 1 + doc.boxes.reduce((z, box) => Math.max(z, Number(box?.z) || 0), 0),
-          };
+          const place = appendPosition();
+          place.y = snap(Math.min(16000, place.y));
           doc.boxes.push(
             action === "add-link"
               ? makeLinkBox(opId, webUrl(card.url), place, card.title, card.note)

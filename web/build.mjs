@@ -158,6 +158,7 @@ await Promise.all(
     ["memo-document.ts", ".vercel/generated/memo-document.js", "browser", "esm"],
     ["memo-document.ts", ".vercel/generated/memo-document.mjs", "node", "esm"],
     ["memo-export.ts", ".vercel/generated/memo-export.js", "browser", "esm"],
+    ["../src/domain/markdownNote.ts", ".vercel/generated/memo-markdown.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
     ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
   ].map(async ([entry, path, platform, format]) => {

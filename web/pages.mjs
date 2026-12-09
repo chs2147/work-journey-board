@@ -792,6 +792,7 @@ export function pageFor(path, version, workspace, release) {
         ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-move-retry" hidden>같은 이동 다시 시도</button>' : ""}
         ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-section-order-retry" hidden>섹션 순서 저장 재시도</button>' : ""}
         ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
+        ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-category-order-retry" hidden>업무 순서 저장 재시도</button>' : ""}
         ${view === "cabinet" ? '<button type="button" class="quiet" id="cabinet-note-order-retry" hidden>업무노트 순서 저장 재시도</button>' : ""}
         <div class="journal-columns">
         <div id="journal-content" aria-busy="true"></div>
