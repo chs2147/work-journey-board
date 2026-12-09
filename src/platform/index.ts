@@ -689,9 +689,9 @@ export function exportPathProblem(path: string, dataDir: string, kind: ExportKin
         ? STR.note.onlyImage
         : kind === "photo"
           ? STR.note.onlyPhoto
-        : kind === "xlsx"
-          ? STR.export.onlyXlsx
-          : STR.mdExport.onlyMd;
+          : kind === "xlsx"
+            ? STR.export.onlyXlsx
+            : STR.mdExport.onlyMd;
   if (kind === "markdownImage" && !baseName(dirOf(path)).toLowerCase().endsWith(MD_IMAGE_DIR_SUFFIX))
     return STR.mdExport.onlyMd;
   if (norm(dirOf(path)) === `${norm(dataDir)}\\backups`) return STR.export.notBackups;
