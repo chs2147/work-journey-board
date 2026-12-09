@@ -166,6 +166,15 @@ test("sync params: shapes and limits checked before any request", () => {
     false,
   );
   assert.equal(checkSyncParams("push", { workspaceId: WS, opId: OP, changes: [{ ...change, x: 1 }] }), false);
+  const memoDelete = { table: "week_note", key: "b".repeat(64), baseRev: 0, objects: ["one", "two"] };
+  assert.equal(checkSyncParams("push", { workspaceId: WS, opId: OP, memoDelete }), true);
+  for (const bad of [
+    { ...memoDelete, table: "entry_item" },
+    { ...memoDelete, baseRev: -1 },
+    { ...memoDelete, objects: [] },
+    { ...memoDelete, objects: ["same", "same"] },
+  ])
+    assert.equal(checkSyncParams("push", { workspaceId: WS, opId: OP, memoDelete: bad }), false);
   assert.equal(
     checkSyncParams("asset_declare", { workspaceId: WS, objectId: OP, sha256: "b".repeat(64), bytes: 10 }),
     true,

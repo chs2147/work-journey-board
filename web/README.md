@@ -30,6 +30,8 @@
 
 넓은 화면에서 **여러 객체 선택**을 켜거나 `Shift`를 누르고 상자를 고르면, 상자 사이 간격과 관계선을 유지하며 함께 옮길 수 있습니다.
 
+메모 객체 삭제를 지원하는 공간에서는 상자 메뉴의 **객체 삭제** 또는 **선택한 객체 삭제**를 사용합니다. 해당 상자의 관계선과 기록 연결이 같은 저장에서 정리됩니다.
+
 인사이트의 **업무 타임라인**에서 기록 아래의 **연결된 메모**를 펼치면 데스크톱에서 기록에 연결한 주간 메모를 읽을 수 있습니다. 타임라인 Markdown에도 같은 내용이 포함됩니다.
 
 Universe의 연결 상세에서 **관계 메모 편집**을 열면 메모를 고치거나 연결을 삭제할 수 있습니다. 연결의 양쪽 원문은 그대로 읽을 수 있습니다. **지식 카드 편집**에서는 제목·요약·적용 조건·본문과 상태를 바꿉니다. 상태는 초안·검토함·보관 중에서 고르며, 카드의 출처와 업무 연결은 유지됩니다.
@@ -223,6 +225,10 @@ DB 접속 URI와 세션 키는 Vercel Preview의 **Sensitive** 환경변수로 �
 [모노레포 설정](https://vercel.com/docs/monorepos) · [Build Output API](https://vercel.com/docs/build-output-api) · [Preview 보호](https://vercel.com/docs/deployment-protection)
 
 공개 도메인 `work-journey-board.vercel.app`은 `web-service-v1-production` 브랜치의 검증된 Production 배포에 연결됩니다. 공개 사이트와 보호된 `web-service-v1` Preview는 기존 초대 전용 Supabase DEV 계정을 사용합니다. [Production 배포와 승격](production.md)
+
+### 메모 객체 삭제 활성화
+
+메모 객체 삭제를 활성화할 환경에는 [메모 삭제 마이그레이션](supabase/migrations/20261209213741_wjb_web_memo_object_delete.sql)과 `memoDelete` 명령을 처리하는 동일 리비전의 `wjb-gateway`를 적용한 뒤, 웹 환경에 `WJB_WEB_MEMO_DELETION_ENABLED=1`을 설정합니다.
 
 ### W2 칸반 이동 배포 순서
 

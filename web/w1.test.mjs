@@ -287,6 +287,7 @@ async function fixture(
     entryStructureEnabled = false,
     entryBoardToolsEnabled = false,
     kanbanManagementEnabled = false,
+    memoDeletionEnabled = false,
     cabinetManagementEnabled = false,
     calendarPolicy,
     additionalBoardRecords = [],
@@ -432,6 +433,7 @@ async function fixture(
     entryStructureEnabled,
     entryBoardToolsEnabled,
     kanbanManagementEnabled,
+    memoDeletionEnabled,
     cabinetManagementEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
@@ -732,7 +734,40 @@ async function fixture(
             entryBulkState,
             kanbanManage,
             cabinetManage,
+            memoDelete,
           } = body.params;
+          if (memoDelete) {
+            assert.ok(memoDeletionEnabled);
+            const { table, key, baseRev, objects } = memoDelete;
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.memoDelete, memoDelete);
+              return Response.json({ applied: true, replayed: true });
+            }
+            const initial = [...libraryRows, ...additionalBoardRecords].find((row) => row.key === key);
+            const board = entryWrites.get(key) ?? initial;
+            if (!board || table !== board.table || baseRev !== (board.rev ?? 0))
+              return Response.json({ applied: false });
+            const doc = JSON.parse(board.value.doc);
+            if (!objects.every((id) => doc.boxes.some((box) => box.id === id)))
+              return Response.json({ applied: false });
+            doc.boxes = doc.boxes.filter((box) => !objects.includes(box.id));
+            if (doc.edges)
+              doc.edges = doc.edges.filter(
+                (edge) => !objects.includes(edge.from) && !objects.includes(edge.to),
+              );
+            for (const link of [...libraryRows, ...additionalBoardRecords]) {
+              const belongs =
+                table === "week_note"
+                  ? link.table === "note_entry_link" && link.value.note_week_id === board.value.week_id
+                  : link.table === "cabi_entry_link" && link.value.board_id === board.value.id;
+              if (belongs && objects.includes(link.value.box_id))
+                writeFixtureRecord(link.table, link.key, null);
+            }
+            writeFixtureRecord(table, key, { ...board.value, doc: JSON.stringify(doc) }, baseRev);
+            operations.set(opId, { memoDelete });
+            return Response.json({ applied: true });
+          }
           if (changes?.[0]?.table === "day_mark") {
             const [change] = changes;
             assert.equal(changes.length, 1);
@@ -5591,6 +5626,7 @@ test(
     };
     const { origin, changeFromDesktop } = await fixture(t, {
       weeklyLayout: true,
+      memoDeletionEnabled: true,
       additionalBoardRecords: [
         taskBoard,
         {
@@ -5737,6 +5773,14 @@ test(
       );
     }
     await boardPreview.locator(".memo-connection-label").getByText("웹 관계선").waitFor();
+    await page.getByRole("button", { name: "여러 객체 선택", exact: true }).click();
+    for (const selector of movingBoxes) await boardPreview.locator(selector + " .memo-multi-opt").click();
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await page.getByRole("button", { name: "선택한 객체 삭제", exact: true }).click();
+    await boardPreview.locator("#memo-text-box").waitFor({ state: "detached" });
+    await boardPreview.locator("#memo-link-box").waitFor({ state: "detached" });
+    assert.equal(await boardPreview.locator(".memo-connection").count(), 0);
+    await boardPreview.locator("#memo-image-box").waitFor({ state: "attached" });
     await page.goto(route("day"));
     const divider = page.getByRole("separator", { name: "주간 메모 너비 조절" });
     await divider.waitFor();

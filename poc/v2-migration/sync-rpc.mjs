@@ -23,6 +23,7 @@ const errors = new Set([
   "SYNC_ENTRY_BULK_STATE_CONFLICT",
   "SYNC_KANBAN_MANAGE_CONFLICT",
   "SYNC_CABINET_MANAGE_CONFLICT",
+  "SYNC_MEMO_DELETE_CONFLICT",
   // G 운영 준비(96): 기록 한도·안전선·정지 — 보낸 것은 서버에 들어가지 않고 이 기기 대기열에 남는다
   "QUOTA_ACCOUNT_RECORDS",
   "QUOTA_ACCOUNT_IMAGES",
@@ -56,6 +57,26 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "memoDelete"])) {
+      const command = p.memoDelete;
+      return (
+        typeof p.opId === "string" &&
+        uuid.test(p.opId) &&
+        keys(command, ["table", "key", "baseRev", "objects"]) &&
+        ["week_note", "cabi_board"].includes(command.table) &&
+        typeof command.key === "string" &&
+        sha.test(command.key) &&
+        Number.isSafeInteger(command.baseRev) &&
+        command.baseRev >= 0 &&
+        Array.isArray(command.objects) &&
+        command.objects.length >= 1 &&
+        command.objects.length <= 100 &&
+        command.objects.every(
+          (object) => typeof object === "string" && object.length >= 1 && object.length <= 128,
+        ) &&
+        new Set(command.objects).size === command.objects.length
+      );
+    }
     if (keys(p, ["workspaceId", "opId", "cabinetManage"]))
       return typeof p.opId === "string" && uuid.test(p.opId) && checkCabinetCommand(p.cabinetManage);
     if (keys(p, ["workspaceId", "opId", "kanbanManage"]))

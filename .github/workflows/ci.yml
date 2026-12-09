@@ -111,7 +111,7 @@ jobs:
       - name: Gateway SQL tests (web/supabase/tests)
         run: |
           psql -X -q -c 'create database wj_kanban_test' -c 'create database wj_web_test'
-          psql -X -q -d wj_kanban_test -f web/supabase/tests/cabinet_management.sql
+          psql -X -q -d wj_kanban_test -f web/supabase/tests/memo_object_delete.sql
 
       - name: Sync RPC tests
         run: node --test poc/v2-migration/sync-rpc.test.mjs

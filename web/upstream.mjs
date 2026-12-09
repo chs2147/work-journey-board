@@ -44,6 +44,7 @@ export function createDevUpstream({
   entryBoardToolsEnabled = false,
   kanbanManagementEnabled = false,
   cabinetManagementEnabled = false,
+  memoDeletionEnabled = false,
 }) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
@@ -105,6 +106,7 @@ export function createDevUpstream({
       params.kanbanMove ||
       params.kanbanManage ||
       params.cabinetManage ||
+      params.memoDelete ||
       params.entryTransfer ||
       params.tagManage ||
       params.categoryOrder ||
@@ -120,6 +122,7 @@ export function createDevUpstream({
       if (result.value?.error === "SYNC_INVALID_CHANGE") throw new WebError("SPACE_CHANGED", 409);
     }
     if (result.value?.error === "SYNC_TAG_NAME_EXISTS") throw new WebError("TAG_NAME_EXISTS", 409);
+    if (result.value?.error === "SYNC_MEMO_DELETE_CONFLICT") throw new WebError("MEMO_BOARD_CONFLICT", 409);
     if (result.status === 409) throw new WebError("SPACE_CHANGED", 409);
     return gatewayValue(result);
   }
@@ -160,6 +163,7 @@ export function createDevUpstream({
     entryBoardToolsEnabled,
     kanbanManagementEnabled,
     cabinetManagementEnabled,
+    memoDeletionEnabled,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -332,6 +336,8 @@ export function createDevUpstream({
       workspaceCall(session, "/sync/push", { workspaceId, opId, entryBulkState }),
     manageCabinet: (session, workspaceId, opId, cabinetManage) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, cabinetManage }),
+    deleteMemoObjects: (session, workspaceId, opId, memoDelete) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, memoDelete }),
     manageKanban: (session, workspaceId, opId, kanbanManage) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, kanbanManage }),
     async logout(access) {

@@ -2600,10 +2600,33 @@ function memoEditing(row, week) {
   selectMode.setAttribute("aria-pressed", "false");
   const selectedBoxes = new Set();
   const selectableBoxes = new Map();
+  const removeSelected = element("button", "선택한 객체 삭제", "quiet memo-remove-selected memo-multi-mode");
+  removeSelected.type = "button";
+  removeSelected.hidden = true;
+  let pendingRemoval;
+  async function deleteObjects(objects) {
+    if (memoOperation || memoTextDialog?.open || !objects.length) return;
+    const sameAttempt = pendingRemoval && JSON.stringify(objects) === JSON.stringify(pendingRemoval.objects);
+    if (!sameAttempt) {
+      if (!confirm(`메모 객체 ${objects.length}개와 해당 객체의 연결을 삭제할까요?`)) return;
+      pendingRemoval = { objects, opId: crypto.randomUUID() };
+    }
+    const { opId } = pendingRemoval;
+    const result = await send(
+      { action: "delete-objects", objects },
+      (error) => {
+        if (error.status < 500) pendingRemoval = undefined;
+      },
+      opId,
+    );
+    if (result) pendingRemoval = undefined;
+  }
+  removeSelected.onclick = () => void deleteObjects([...selectedBoxes]);
   let selecting = false;
   function refreshSelection() {
     selectMode.setAttribute("aria-pressed", String(selecting));
     selectMode.textContent = selectedBoxes.size ? `${selectedBoxes.size}개 선택 · 해제` : "여러 객체 선택";
+    removeSelected.hidden = !selecting || !selectedBoxes.size;
     for (const [key, { button, card }] of selectableBoxes) {
       const selected = selectedBoxes.has(key);
       button.hidden = !selecting;
@@ -2711,6 +2734,7 @@ function memoEditing(row, week) {
       addLink,
       importControl,
       row?.value.boxes.filter((box) => box.position && box.id).length > 1 ? selectMode : null,
+      board && active.canDeleteMemoObjects ? removeSelected : null,
       memoRelations(row?.value, send),
     ].filter(Boolean),
     select(box, card) {
@@ -2779,6 +2803,7 @@ function memoEditing(row, week) {
         ["맨 앞으로", update("front")],
         ["맨 뒤로", update("back")],
         ...(box.position?.h ? [["높이를 내용에 맞춤", update("resize-height", { height: null })]] : []),
+        ...(active.canDeleteMemoObjects ? [["객체 삭제", () => void deleteObjects([box.id])]] : []),
       ];
     },
     place(grip, card, box, type, reflow) {

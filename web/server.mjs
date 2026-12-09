@@ -695,6 +695,7 @@ export function createConfiguredWebHandler(env) {
     entryStructureEnabled: env.WJB_WEB_ENTRY_STRUCTURE_ENABLED === "1",
     entryBoardToolsEnabled: env.WJB_WEB_ENTRY_BOARD_TOOLS_ENABLED === "1",
     cabinetManagementEnabled: env.WJB_WEB_CABINET_MANAGEMENT_ENABLED === "1",
+    memoDeletionEnabled: env.WJB_WEB_MEMO_DELETION_ENABLED === "1",
     kanbanManagementEnabled: env.WJB_WEB_KANBAN_MANAGEMENT_ENABLED === "1",
     fetch,
   });

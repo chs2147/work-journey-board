@@ -874,6 +874,7 @@ export function createWorkspaceAccess(upstream, secret) {
         result.canChangeCategoryLifecycle = true;
       if (view === "cabinet" && upstream.cabinetManagementEnabled && info.schema === 20)
         result.canManageCabinet = true;
+      if (upstream.memoDeletionEnabled && info.schema === 20) result.canDeleteMemoObjects = true;
       if (view === "kanban") {
         if (upstream.kanbanManagementEnabled && info.schema === 20) result.canManageKanban = true;
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
@@ -1107,6 +1108,7 @@ export function createWorkspaceAccess(upstream, secret) {
           "edit-rich",
           "place",
           "place-many",
+          "delete-objects",
           "resize",
           "create-edge",
           "edit-edge",
@@ -1121,6 +1123,29 @@ export function createWorkspaceAccess(upstream, secret) {
         ].includes(action)
       )
         throw invalid();
+      if (action === "delete-objects") {
+        if (!upstream.memoDeletionEnabled) throw new WebError("MEMO_DELETION_UNAVAILABLE", 503);
+        if (
+          !Array.isArray(objects) ||
+          objects.length < 1 ||
+          objects.length > 100 ||
+          objects.some((key) => typeof key !== "string" || !key || key.length > 128) ||
+          new Set(objects).size !== objects.length
+        )
+          throw invalid();
+        const base = open(session, id, board, memoBoardPurpose);
+        if (!memoBoardTables.has(base.table)) throw invalid();
+        if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+        const result = await upstream.deleteMemoObjects(session, id, opId, {
+          table: base.table,
+          key: base.key,
+          baseRev: base.rev,
+          objects,
+        });
+        if (result.applied === false) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        if (result.applied !== true) throw invalidUpstream();
+        return { saved: true };
+      }
       if (
         action === "place-many" &&
         (!Array.isArray(objects) ||
