@@ -1,5 +1,6 @@
 /* global URL */
 import { EDGE_MAX, boxFrameH } from "./.vercel/generated/note-text.mjs";
+import { editableMemoDocument } from "./.vercel/generated/memo-document.mjs";
 
 const libraryTables = {
   notes: new Set(["week_note", "day_memo", "note_asset", "note_entry_link", "entry_item", "category"]),
@@ -120,19 +121,22 @@ function weekDocument(source) {
       if (box.kind !== "text") return [{ id, kind: "desktop" }];
       const body = noteText(box.content).trim();
       if (box.widget || box.resource) return [{ id, kind: "desktop", body }];
+      const plain = editableMemoText(box.content);
+      const richContent = !plain && editableMemoDocument(box.content);
       return body
         ? [
             {
               id,
               kind: "text",
               body,
-              ...(editableMemoText(box.content)
+              ...(plain
                 ? {
                     editableText: box.content.content
                       .map((p) => (p.content ?? []).map((span) => span.text).join(""))
                       .join("\n"),
                   }
                 : {}),
+              ...(richContent ? { richContent } : {}),
               background: backgrounds.has(box.bg) ? box.bg : null,
             },
           ]

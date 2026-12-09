@@ -117,6 +117,7 @@ export function enableCardReordering(
   grip = "data-kanban-handle",
   moveByKey,
   crossLane,
+  horizontal = false,
 ) {
   let drag = null;
   let dragged = false;
@@ -167,7 +168,9 @@ export function enableCardReordering(
     drag.target = candidate?.parentElement === list && candidate !== drag.card ? candidate : null;
     if (!drag.target) return;
     const box = candidate.getBoundingClientRect();
-    drag.after = event.clientY >= box.top + box.height / 2;
+    drag.after = horizontal
+      ? event.clientX >= box.left + box.width / 2
+      : event.clientY >= box.top + box.height / 2;
     drag.target.dataset.dropEdge = drag.after ? "after" : "before";
   });
   function stop(event, apply) {
@@ -187,9 +190,10 @@ export function enableCardReordering(
 
   list.addEventListener("keydown", (event) => {
     const handle = event.target.closest(handleSelector);
-    if (!handle || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    const [previous, next] = horizontal ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (!handle || ![previous, next].includes(event.key)) return;
     const card = handle.closest(rowSelector);
-    const up = event.key === "ArrowUp";
+    const up = event.key === previous;
     const target = up ? card.previousElementSibling : card.nextElementSibling;
     event.preventDefault();
     if (moveByKey) moveByKey(keyOf(card), up ? "up" : "down");

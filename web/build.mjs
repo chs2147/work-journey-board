@@ -35,6 +35,7 @@ const runtimeFiles = [
   "cabi-note.mjs",
   "public/workspace.js",
   "public/materials.js",
+  "public/memo-export-controls.js",
   "public/note-anchor.js",
   "public/search.js",
   "public/kanban.js",
@@ -57,6 +58,7 @@ const runtimeFiles = [
   "public/add-work.js",
   "public/entry-transfer.js",
   "public/entry-structure.js",
+  "public/entry-history.js",
   "public/board-drag.js",
   "public/board-menu.js",
   "public/board-columns.js",
@@ -113,6 +115,24 @@ const cabiEditorDeps = {
     });
   },
 };
+const memoLink = {
+  name: "memo-browser-link",
+  setup(builder) {
+    builder.onResolve({ filter: /^\.\.\/common\/openLink$/ }, (args) => {
+      if (args.importer.endsWith("/src/ui/note/editorExtensions.ts"))
+        return { path: "open-link", namespace: "memo-browser" };
+    });
+    builder.onLoad({ filter: /.*/, namespace: "memo-browser" }, () => ({
+      contents: `export function openLink(raw) {
+        try {
+          const url = new URL(raw);
+          if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password)
+            window.open(url.href, "_blank", "noopener,noreferrer");
+        } catch {}
+      }`,
+    }));
+  },
+};
 await Promise.all(
   [
     ["export-worker.mjs", worker, "browser", "iife"],
@@ -125,6 +145,7 @@ await Promise.all(
     ["../src/domain/tags.ts", ".vercel/generated/tag-data.js", "browser", "esm"],
     ["kanban-data.mjs", ".vercel/generated/kanban-data.js", "browser", "esm"],
     ["calendar-data.mjs", ".vercel/generated/calendar-data.js", "browser", "esm"],
+    ["../src/domain/cabinet.ts", ".vercel/generated/cabinet-data.js", "browser", "esm"],
     ["../src/domain/noteEdge.ts", ".vercel/generated/note-edge.js", "browser", "esm"],
     ["universe-data.mjs", ".vercel/generated/universe-data.js", "browser", "esm"],
     ["universe-scene.mjs", ".vercel/generated/universe-scene.js", "browser", "esm"],
@@ -134,6 +155,9 @@ await Promise.all(
     ["cabi-note-data.ts", ".vercel/generated/cabi-note.mjs", "node", "esm"],
     ["cabi-markdown.mjs", ".vercel/generated/cabi-markdown.js", "browser", "esm"],
     ["cabi-document.ts", ".vercel/generated/cabi-document.js", "browser", "esm"],
+    ["memo-document.ts", ".vercel/generated/memo-document.js", "browser", "esm"],
+    ["memo-document.ts", ".vercel/generated/memo-document.mjs", "node", "esm"],
+    ["memo-export.ts", ".vercel/generated/memo-export.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
     ["workspace-look.mjs", ".vercel/generated/workspace-look.mjs", "node", "esm"],
   ].map(async ([entry, path, platform, format]) => {
@@ -152,6 +176,7 @@ await Promise.all(
       ...buildOptions,
       ...glyphOptions,
       ...(entry === "cabi-document.ts" || entry === "cabi-note-data.ts" ? { plugins: [cabiEditorDeps] } : {}),
+      ...(entry === "memo-document.ts" ? { plugins: [cabiEditorDeps, memoLink] } : {}),
       entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
       format,
       platform,
@@ -162,6 +187,7 @@ await Promise.all(
   }),
 );
 copy(".vercel/generated/cabi-document.css", "web/.vercel/generated/cabi-document.css");
+copy("../src/ui/note/prosemirror.css", "src/ui/note/prosemirror.css");
 const release = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 // 공개 웹 배포마다 main에서 게시한 공식 설치 파일 세트를 확인한다.
 let desktopVersion = null;

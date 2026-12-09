@@ -286,9 +286,12 @@
   table-layout: fixed;
 }
 .heat-grid th:first-child {
-  width: clamp(72px, 12vw, 170px);
+  width: var(--activity-name-width, clamp(72px, 12vw, 170px));
   text-align: left;
   overflow-wrap: anywhere;
+}
+.heat-grid #activity-name-column {
+  position: relative;
 }
 .heat-grid td,
 .heat-grid th {
@@ -534,6 +537,9 @@
 .board-record > .board-inline-editor {
   flex: 1 0 100%;
   min-width: 0;
+}
+.entry-history-actions:not([hidden]) {
+  margin: var(--sp-2) var(--sp-3);
 }
 .workbench .board-edit {
   width: 28px;
@@ -827,6 +833,21 @@
 .memo-text-dialog textarea {
   width: 100%;
 }
+.memo-format-body {
+  border: 1px solid var(--line);
+  padding: var(--sp-2);
+}
+.memo-format-body .ProseMirror {
+  min-height: 9rem;
+  overflow-wrap: anywhere;
+}
+.memo-format-tools :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.memo-rich-content :is(p, ul, ol) {
+  margin-block: 0.35em;
+}
 @media (max-width: 639px) {
   .memo-object-grip {
     display: none;
@@ -899,6 +920,20 @@
   min-block-size: 82px;
   align-content: start;
   margin: 0;
+}
+.cabi-note-order-row {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.cabi-note-order-row > .actions {
+  justify-content: end;
+}
+.kanban-board > .kanban-lane[data-drop-edge="before"] {
+  box-shadow: inset 4px 0 var(--accent);
+}
+.kanban-board > .kanban-lane[data-drop-edge="after"] {
+  box-shadow: inset -4px 0 var(--accent);
 }
 
 @media (min-width: 768px) {

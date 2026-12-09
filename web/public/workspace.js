@@ -1,6 +1,7 @@
 import { mountProgressSummary } from "/assets/progress-summary.js";
 import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.js";
 import { mountAddWork } from "/assets/add-work.js";
+import { memoExportControls } from "/assets/memo-export-controls.js";
 import { noteAnchor } from "/assets/note-anchor.js";
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage, window */
 import {
@@ -20,6 +21,7 @@ import { displaySpaceMark, hiddenSpaces, orderSpaces, spaceSettingsLink } from "
 import { mountWorkspaceSettings } from "/assets/workspace-settings.js";
 import { mountQuickEntry } from "/assets/quick-entry.js";
 import { mountEntryTransfer } from "/assets/entry-transfer.js";
+import { mountEntryHistory } from "/assets/entry-history.js";
 import { mountEntryStructure } from "/assets/entry-structure.js";
 import { mountPanelResize } from "/assets/panel-resize.js";
 import { mountBoardDrag } from "/assets/board-drag.js";
@@ -66,8 +68,11 @@ const columnLayout = view === "week" ? await import("/assets/board-columns.js") 
 const calendar = hasCalendar ? await import("/assets/calendar-data.js") : null;
 const dayMarkUi = hasCalendar ? await import("/assets/day-mark.js") : null;
 const kanbanRules = view === "kanban" ? await import("/assets/kanban-data.js") : null;
+let sectionOrderPending;
+let sectionOrderSaving = false;
 const kanbanTools = view === "kanban" ? await import("/assets/kanban-tools.js") : null;
 const cabinetUi = view === "cabinet" ? await import("/assets/cabinet-tools.js") : null;
+const cabinetOrderData = view === "cabinet" ? await import("/assets/cabinet-data.js") : null;
 const sectionWorkColors = { violet: "c7", amber: "c4", teal: "c3", rose: "c5" };
 const core = ["day", "week", "kanban"].includes(view);
 const hasRecordPanel = core || ["important", "search", "cabinet", "universe"].includes(view);
@@ -94,6 +99,7 @@ const mountWeeklySummary =
   view === "summary" ? (await import("/assets/weekly-summary.js")).mountWeeklySummary : null;
 const base = "/api/spaces/" + id;
 const pick = (name) => document.getElementById(name);
+const sectionOrderRetry = pick("kanban-section-order-retry");
 const status = pick("journal-status");
 const content = pick("journal-content");
 const tools = pick("journal-tools");
@@ -160,6 +166,11 @@ let focusedKnowledge;
 const cabinetKind = pick("cabinet-kind");
 const cabinetScope = pick("cabinet-scope");
 const cabinetLayout = pick("cabinet-layout");
+const cabiOrderToggle = pick("cabinet-note-order");
+const cabiOrderRetry = pick("cabinet-note-order-retry");
+let cabiOrderMode = false;
+let cabiOrderPending;
+let cabiOrderSaving = false;
 const notesDownload = pick("notes-markdown");
 let cabinetLinks = [];
 let currentNoteMarkdown = "";
@@ -473,6 +484,19 @@ async function fetchJson(path, payload) {
 }
 
 const request = (path, payload) => fetchJson(base + path, payload);
+const entryHistory =
+  pick("entry-history") &&
+  mountEntryHistory(pick("entry-history"), {
+    sourceFor: (key) => keys.get("entry_item:" + key)?.edit,
+    send: (payload) => request("/entry-history", payload),
+    reload: reloadWorkspace,
+    status,
+    setBusy(value) {
+      changingStatus = value;
+    },
+    allowed: () => !loading && !draft && !changingStatus && !document.querySelector("dialog[open]:modal"),
+    recover,
+  });
 
 async function showSpaces() {
   if (spacePicker.open) return;
@@ -541,12 +565,19 @@ function reset({ preserveSearch = false } = {}) {
   entryTransfer?.reset();
   entryStructure?.reset();
   entryBulk?.reset();
+  entryHistory?.reset();
   dayMarkEditor?.reset();
   boardDrag?.reset();
   kanbanSections?.reset();
+  sectionOrderPending = undefined;
+  sectionOrderSaving = false;
+  if (sectionOrderRetry) sectionOrderRetry.hidden = true;
   kanbanAdd?.reset();
   cabinetTools?.reset();
   cabiNoteManagement?.reset();
+  cabiOrderPending = undefined;
+  cabiOrderSaving = cabiOrderMode = false;
+  if (cabiOrderRetry) cabiOrderRetry.hidden = true;
   openCabiNote?.reset();
   cabinetLinks = [];
   currentNoteMarkdown = "";
@@ -794,7 +825,7 @@ async function loadSnapshot(full, resume) {
     }
     if (view !== "more") await sync(started, snapshot);
     if (started !== generation) return;
-    if (["summary", "settings"].includes(view) && keys !== snapshot.records) {
+    if (["summary", "settings", "cabinet"].includes(view) && keys !== snapshot.records) {
       for (const [key, row] of keys) {
         if (row.table !== (view === "summary" ? "weekly_summary" : "app_meta")) continue;
         const received = snapshot.records.get(key);
@@ -1079,6 +1110,64 @@ const kanbanActions = {
   reload: reloadWorkspace,
   recover,
 };
+
+function moveKanbanSection(source, target, after) {
+  if (
+    !active?.canManageKanban ||
+    sectionOrderPending ||
+    sectionOrderSaving ||
+    loading ||
+    changingStatus ||
+    !canLeaveRecord()
+  )
+    return;
+  const { order, head } = kanbanData();
+  if (source === target || !order.includes(source) || !order.includes(target)) return;
+  const next = kanbanRules.moveColumn(order, source, order.indexOf(target) + Number(after));
+  if (next.every((key, index) => key === order[index])) return;
+  void saveSectionOrder({ action: "section-order", head, order: next, opId: crypto.randomUUID() }, source);
+}
+
+async function saveSectionOrder(payload, source) {
+  if (sectionOrderSaving) return;
+  const attempt = (sectionOrderPending = { payload, source });
+  sectionOrderSaving = true;
+  changingStatus = true;
+  sectionOrderRetry.hidden = true;
+  status.textContent = "섹션 순서를 저장하는 중입니다.";
+  try {
+    await request("/kanban-manage", payload);
+    if (sectionOrderPending !== attempt) return;
+    sectionOrderPending = undefined;
+    changingStatus = false;
+    const restored = await reloadWorkspace();
+    status.textContent = restored ? "섹션 순서를 저장했습니다." : "저장했습니다. 새로고침으로 확인해 주세요.";
+  } catch (error) {
+    if (sectionOrderPending !== attempt) return;
+    if (error.status === 401 || error.status === 404) return recover(error);
+    if (error.status < 500) sectionOrderPending = undefined;
+    changingStatus = false;
+    if (error.status === 409) {
+      await reloadWorkspace();
+      status.textContent = "다른 기기에서 보드를 바꿨습니다. 최신 섹션 순서를 확인해 주세요.";
+    } else status.textContent = "순서 변경을 확인하지 못했습니다. 다시 시도해 주세요.";
+  } finally {
+    sectionOrderSaving = false;
+    changingStatus = false;
+    sectionOrderRetry.hidden = !sectionOrderPending;
+    if (sectionOrderPending) sectionOrderRetry.focus();
+    else if (complete) {
+      const grip = [...content.querySelectorAll("[data-lane-order-grip]")].find(
+        (node) => node.closest("[data-kanban-lane]")?.dataset.kanbanLane === source,
+      );
+      if (grip && grip.getClientRects().length) grip.focus();
+      else focusKanbanSection(source);
+    }
+  }
+}
+sectionOrderRetry?.addEventListener("click", () => {
+  if (sectionOrderPending) void saveSectionOrder(sectionOrderPending.payload, sectionOrderPending.source);
+});
 const kanbanSections =
   kanbanSectionDialog && kanbanTools.mountKanbanSections(kanbanSectionDialog, kanbanActions);
 const kanbanAdd =
@@ -2181,6 +2270,156 @@ function memoEditing(row, week) {
   const add = element("button", "글 상자 추가", "quiet journal-tool-link");
   add.type = "button";
   add.onclick = () => open("add", undefined, add);
+  async function openRich(box, opener) {
+    if (memoOperation || memoTextDialog?.open) return;
+    const modal = (memoTextDialog = element("dialog", "", "record-dialog memo-text-dialog"));
+    const title = box ? "메모 서식 편집" : "서식 메모 작성";
+    modal.setAttribute("aria-label", title);
+    const form = element("form", "", "record-editor");
+    const toolbar = element("div", "", "memo-format-tools actions");
+    toolbar.setAttribute("role", "group");
+    toolbar.setAttribute("aria-label", "메모 서식");
+    const body = element("div", "", "memo-format-body");
+    const feedback = element("p", "편집기를 불러오는 중입니다.", "status");
+    feedback.setAttribute("role", "status");
+    const buttons = element("div", "", "actions");
+    const save = element("button", "저장", "primary");
+    const cancel = element("button", "닫기", "quiet");
+    save.type = "submit";
+    save.disabled = true;
+    cancel.type = "button";
+    buttons.append(save, cancel);
+    form.append(element("h2", title), toolbar, body, buttons, feedback);
+    modal.append(form);
+    journal.append(modal);
+    modal.showModal();
+    let editor, original;
+    const changed = () => editor && JSON.stringify(editor.getJSON()) !== original;
+    const dismiss = () => {
+      if (!memoOperation && (!changed() || confirm("입력한 메모를 닫을까요?"))) modal.close();
+    };
+    cancel.onclick = dismiss;
+    modal.oncancel = (event) => {
+      event.preventDefault();
+      dismiss();
+    };
+    modal.onclose = () => {
+      editor?.destroy();
+      modal.remove();
+      if (memoTextDialog === modal) memoTextDialog = null;
+      if (opener.isConnected) opener.focus();
+    };
+    try {
+      const { mountMemoDocument } = await import("/assets/memo-document.js");
+      if (!modal.open) return;
+      editor = mountMemoDocument(
+        body,
+        box?.richContent ?? {
+          type: "doc",
+          content: (box?.editableText ?? "")
+            .split("\n")
+            .map((text) => ({ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) })),
+        },
+      );
+      original = JSON.stringify(editor.getJSON());
+      feedback.textContent = "";
+      save.disabled = false;
+      editor.commands.focus("start");
+    } catch {
+      feedback.textContent = "메모 편집기를 불러오지 못했습니다.";
+      return;
+    }
+    const marks = [];
+    const command = (label, run, mark) => {
+      const button = element("button", label, "quiet");
+      button.type = "button";
+      button.onpointerdown = (event) => {
+        if (event.pointerType === "mouse") event.preventDefault();
+      };
+      button.onclick = () => run(editor.chain().focus());
+      if (mark) marks.push([button, mark]);
+      toolbar.append(button);
+    };
+    for (const [label, mark] of [
+      ["굵게", "bold"],
+      ["기울임", "italic"],
+      ["밑줄", "underline"],
+      ["취소선", "strike"],
+      ["형광펜", "highlight"],
+    ])
+      command(label, (chain) => chain.toggleMark(mark).run(), mark);
+    command("제목", (chain) => chain.toggleHeading({ level: 2 }).run(), "heading");
+    command("글머리표", (chain) => chain.toggleBulletList().run(), "bulletList");
+    command("번호 목록", (chain) => chain.toggleOrderedList().run(), "orderedList");
+    command("체크 목록", (chain) => chain.toggleTaskList().run(), "taskList");
+    command("구분선", (chain) => chain.setHorizontalRule().run());
+    const selectMark = (label, mark, field, values) => {
+      const input = element("select");
+      input.setAttribute("aria-label", label);
+      input.add(new window.Option(label, ""));
+      for (const [value, text] of values) input.add(new window.Option(text, value));
+      input.onchange = () => {
+        editor
+          .chain()
+          .focus()
+          .setMark(mark, { [field]: input.value })
+          .run();
+        input.value = "";
+      };
+      toolbar.append(input);
+    };
+    selectMark("글자 크기", "fontSize", "size", [
+      ["s", "작게"],
+      ["m", "보통"],
+      ["l", "크게"],
+      ["xl", "아주 크게"],
+    ]);
+    selectMark("글자 색", "textColor", "color", [
+      ["gray", "회색"],
+      ["orange", "주황"],
+      ["blue", "파랑"],
+      ["green", "초록"],
+      ["red", "빨강"],
+    ]);
+    const link = element("input");
+    link.setAttribute("aria-label", "메모 링크 주소");
+    link.placeholder = "https://";
+    toolbar.append(link);
+    command("링크 적용", (chain) => {
+      const raw = link.value.trim();
+      if (!raw) return chain.extendMarkRange("link").unsetLink().run();
+      try {
+        const url = new URL(raw);
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error();
+        chain.setLink({ href: url.href }).run();
+        link.value = "";
+      } catch {
+        feedback.textContent = "웹 링크 주소를 확인해 주세요.";
+      }
+    });
+    const syncMarks = () => {
+      for (const [button, mark] of marks) button.setAttribute("aria-pressed", String(editor.isActive(mark)));
+    };
+    editor.on("transaction", syncMarks);
+    syncMarks();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (memoOperation || !editor?.getText().trim()) {
+        feedback.textContent = "메모 본문을 입력해 주세요.";
+        return;
+      }
+      for (const input of form.elements) input.disabled = true;
+      editor.setEditable(false);
+      feedback.textContent = "저장하는 중입니다.";
+      await send({ action: box ? "edit-rich" : "add-rich", object: box?.id, content: editor.getJSON() });
+      if (!modal.open) return;
+      editor.setEditable(true);
+      for (const input of form.elements) input.disabled = false;
+    };
+  }
+  const addRich = element("button", "서식 메모 작성", "quiet journal-tool-link");
+  addRich.type = "button";
+  addRich.onclick = () => void openRich(undefined, addRich);
   function objectForm(box, focus, kind) {
     if (memoOperation || memoTextDialog?.open) return;
     const modal = (memoTextDialog = element("dialog", "", "record-dialog memo-text-dialog"));
@@ -2268,8 +2507,9 @@ function memoEditing(row, week) {
   addLink.type = "button";
   addLink.onclick = () => objectForm(undefined, addLink, "link");
   return {
-    tools: [add, addLink, memoRelations(row?.value, send)].filter(Boolean),
+    tools: [add, addRich, addLink, memoRelations(row?.value, send)].filter(Boolean),
     edit: (box, button) => open("edit", box, button),
+    rich: (box, button) => void openRich(box, button),
     options(box, focus) {
       const update =
         (action, extra = {}) =>
@@ -2399,11 +2639,13 @@ function boardMemo(categories) {
     if (memo.isConnected) memoExpanded = memo.open;
   });
   const open = boardLink("notes", date, "크게 보기 ↗");
+  const related = memoRecords(week, categories);
   memo.append(
     element("summary", "주간 메모"),
     open,
     ...(editing?.tools ?? []),
-    renderNotes(week, note, [], images, memoRecords(week, categories), { canvas: true, editing }),
+    memoExportControls(week + " 주간 메모", note, [], images, related, status),
+    renderNotes(week, note, [], images, related, { canvas: true, editing }),
   );
   return memo;
 }
@@ -2685,6 +2927,11 @@ function recordSource(item, categories) {
   return {
     title: text?.trim().slice(0, 120) || "업무 기록",
     detail: [categories.get(category_id)?.name, date].filter(Boolean).join(" · "),
+    categoryName: categories.get(category_id)?.name,
+    color: categories.get(category_id)?.color,
+    date,
+    flagged: Boolean(item.value.flagged),
+    done: !item.value.flagged && Boolean(item.value.flag_done_at),
     href: `/app/${id}/day?${params}`,
   };
 }
@@ -2729,12 +2976,63 @@ const openCabiNote =
     recover,
   });
 
+async function saveCabinetOrder(payload, source) {
+  if (cabiOrderSaving || !payload) return;
+  const attempt = (cabiOrderPending = { payload, source });
+  cabiOrderSaving = true;
+  cabiOrderRetry.hidden = true;
+  render();
+  status.textContent = "업무노트 순서를 저장하는 중입니다.";
+  try {
+    const { record } = await request("/cabi-note-order", payload);
+    if (cabiOrderPending !== attempt) return;
+    cabiOrderPending = undefined;
+    applyWorkspaceRow(record);
+    status.textContent = "업무노트 순서를 저장했습니다.";
+  } catch (error) {
+    if (cabiOrderPending !== attempt) return;
+    if (error.status === 401 || error.status === 404) return recover(error);
+    if (error.status < 500) cabiOrderPending = undefined;
+    if (error.status === 409) {
+      await reloadWorkspace();
+      status.textContent = "다른 기기에서 목록을 바꿨습니다. 최신 순서를 확인해 주세요.";
+    } else status.textContent = "순서를 확인하지 못했습니다. 다시 시도해 주세요.";
+  } finally {
+    cabiOrderSaving = false;
+    cabiOrderRetry.hidden = !cabiOrderPending;
+    if (complete) {
+      render();
+      const moved = [...content.querySelectorAll("[data-note-order]")].find(
+        (row) => row.dataset.noteOrder === source,
+      );
+      (cabiOrderPending ? cabiOrderRetry : moved?.querySelector("[data-note-order-grip]"))?.focus();
+    }
+  }
+}
+cabiOrderToggle?.addEventListener("click", () => {
+  cabiOrderMode = !cabiOrderMode;
+  render();
+});
+cabiOrderRetry?.addEventListener("click", () => {
+  if (cabiOrderPending) void saveCabinetOrder(cabiOrderPending.payload, cabiOrderPending.source);
+});
+
 function showCabinet(categories) {
+  const orderState = records("app_meta")[0];
+  const byId = records("cabi_note").sort((a, b) =>
+    String(b.value.updated_at).localeCompare(String(a.value.updated_at)),
+  );
+  const ordered = cabinetOrderData.sortByNoteOrder(
+    byId.map((row) => ({ ...row, id: row.value.id })),
+    orderState?.value.noteOrder ?? [],
+  );
+  const canOrder = active.canManageCabinet && (!orderState || orderState.orderEdit);
+  cabiOrderToggle.hidden = !canOrder || ordered.length < 2;
+  cabiOrderToggle.disabled = cabiOrderSaving || Boolean(cabiOrderPending);
+  cabiOrderToggle.setAttribute("aria-pressed", String(cabiOrderMode && Boolean(canOrder)));
   const entries = cabinetEntries({
     boards: records("cabi_board"),
-    notes: records("cabi_note").sort((a, b) =>
-      String(b.value.updated_at).localeCompare(String(a.value.updated_at)),
-    ),
+    notes: ordered,
     materials: records("cabinet_item").sort(
       (a, b) =>
         a.value.sort_order - b.value.sort_order ||
@@ -2799,8 +3097,30 @@ function showCabinet(categories) {
       (!workFilter.value || categories.some(({ id }) => id === workFilter.value)) &&
       (!needle || [value.title, value.text].some((text) => text?.toLocaleLowerCase().includes(needle))),
   );
+  const ordering =
+    cabiOrderMode && canOrder
+      ? {
+          busy: cabiOrderSaving || Boolean(cabiOrderPending),
+          move(source, target, after) {
+            if (cabiOrderSaving || cabiOrderPending || (selectedRecordKey && !canLeaveRecord())) return;
+            const ids = ordered.map(({ id }) => id);
+            const visible = matches.filter(({ kind }) => kind === "note").map(({ value }) => value.id);
+            const order = cabinetOrderData.reorderNoteSlots(
+              ids,
+              visible,
+              source,
+              after ? { afterId: target } : { beforeId: target },
+            );
+            if (order.every((id, index) => id === ids[index])) return;
+            void saveCabinetOrder(
+              { opId: crypto.randomUUID(), edit: orderState?.orderEdit ?? null, order },
+              source,
+            );
+          },
+        }
+      : null;
   if (matches.length)
-    content.append(renderCabinet(matches, selectedRecordKey, viewRecord, cabinetLayout.value));
+    content.append(renderCabinet(matches, selectedRecordKey, viewRecord, cabinetLayout.value, ordering));
   else
     content.append(
       element(
@@ -2856,7 +3176,17 @@ function showCabinet(categories) {
         .map((e) => [e.value.id, { title: e.value.title, href: `/app/${id}/cabinet?material=${e.key}` }]),
     );
     const editing = memoEditing(selected);
-    boardActions = editing?.tools;
+    boardActions = [
+      ...(editing?.tools ?? []),
+      memoExportControls(
+        selected.value.title || "업무 메모보드",
+        selected.value,
+        [],
+        images,
+        relatedEntries,
+        status,
+      ),
+    ];
     boardPreview = renderNotes("", selected.value, [], images, relatedEntries, {
       board: true,
       canvas: true,
@@ -3022,6 +3352,12 @@ function renderKanban(items, categories, inWeek) {
     head.append(laneHeading, element("span", `${items.length}장`, "record-meta"));
     const actions = element("div", "", "kanban-lane-settings");
     if (management) {
+      const grip = element("button", "⠿", "quiet kanban-handle kanban-lane-grip");
+      grip.type = "button";
+      grip.dataset.laneOrderGrip = "";
+      grip.setAttribute("aria-label", title + " 섹션 순서 이동");
+      grip.setAttribute("aria-description", "섹션 머리를 끌거나 왼쪽·오른쪽 방향키를 사용합니다.");
+      actions.append(grip);
       const add = element("button", "카드 추가", "quiet");
       add.type = "button";
       add.setAttribute("aria-label", title + " 카드 추가");
@@ -3130,6 +3466,16 @@ function renderKanban(items, categories, inWeek) {
     board.append(lane);
   }
   updateKanbanSelection(lanes, buttons);
+  if (management)
+    enableCardReordering(
+      board,
+      moveKanbanSection,
+      "data-kanban-lane",
+      "data-lane-order-grip",
+      undefined,
+      undefined,
+      true,
+    );
   kanbanBulkButton.disabled = !visibleKanbanCards.size;
   content.append(tabs, board);
   revealKanbanTab(buttons.get(selectedKanbanSection));
@@ -3585,9 +3931,11 @@ function render() {
     );
     currentNoteMarkdown = noteMarkdown(week, note, oldMemos);
     notesDownload.disabled = !currentNoteMarkdown;
+    const related = memoRecords(week, categories);
     content.append(
       ...(editing?.tools ?? []),
-      renderNotes(week, note, oldMemos, images, memoRecords(week, categories), { canvas: true, editing }),
+      memoExportControls(week + " 주간 메모", note, oldMemos, images, related, status),
+      renderNotes(week, note, oldMemos, images, related, { canvas: true, editing }),
     );
     if (location.hash.startsWith("#memo-")) {
       const target = [...content.querySelectorAll(".note-card[id]")].find(
@@ -3943,8 +4291,9 @@ async function saveRecordState(item, action) {
   });
   panelStatus.textContent = "상태를 저장하는 중입니다.";
   try {
-    await request("/state", entryStateAttempt.payload);
+    const saved = await request("/state", entryStateAttempt.payload);
     if (started !== generation) return;
+    entryHistory?.remember(saved.history);
     entryStateAttempt = undefined;
     if (view === "kanban" && (action === "complete" || action === "reopen"))
       selectedKanbanSection = action === "complete" ? "done" : "todo";
@@ -4369,8 +4718,9 @@ editor.addEventListener("submit", async (event) => {
   });
   editorStatus.textContent = "저장하는 중입니다.";
   try {
-    await request("/text", current.payload);
+    const saved = await request("/text", current.payload);
     if (draft !== current) return;
+    entryHistory?.remember(saved.history);
     closeEditor();
     dirty = true;
     await load();

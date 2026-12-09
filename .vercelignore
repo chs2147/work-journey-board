@@ -35,6 +35,7 @@
 /src/ui/note/*
 !/src/ui/note/prosemirror.css
 !/src/ui/note/richTextExtensions.ts
+!/src/ui/note/editorExtensions.ts
 !/src/shared/
 /src/shared/*
 !/src/shared/palette.ts

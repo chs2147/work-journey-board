@@ -1284,8 +1284,9 @@ async function fixture(
             return Response.json(receipt);
           }
           if (operations.has(opId)) {
-            assert.deepEqual(operations.get(opId), changes);
-            return Response.json({ applied: true, replayed: true });
+            const replay = operations.get(opId);
+            assert.deepEqual(replay.changes, changes);
+            return Response.json({ ...replay.receipt, replayed: true });
           }
           assert.equal(changes.length, 1);
           const change = changes[0];
@@ -1294,10 +1295,14 @@ async function fixture(
           if (change.baseRev !== entrySeq) return Response.json({ applied: false, conflicts: [] });
           assert.equal(change.value.unknown_field, "보존 대상");
           assert.equal(change.value.kanban_section_id, row.kanban_section_id);
-          operations.set(opId, changes);
           row = change.value;
           entrySeq = ++seq;
-          return Response.json({ applied: true });
+          const receipt = {
+            applied: true,
+            records: [{ table: "entry_item", key: change.key, rev: entrySeq }],
+          };
+          operations.set(opId, { changes, receipt });
+          return Response.json(receipt);
         }
         default:
           throw new Error("Unexpected upstream URL");
@@ -4240,6 +4245,13 @@ test(
     const review = page
       .locator(".kanban-lane")
       .filter({ has: page.getByRole("heading", { name: "새 검토", exact: true }) });
+    await review.getByRole("button", { name: "새 검토 섹션 순서 이동" }).press("ArrowRight");
+    await page.getByText("섹션 순서를 저장했습니다.", { exact: true }).waitFor();
+    await tabs
+      .getByRole("button")
+      .nth(2)
+      .getByText(/^새 검토 /)
+      .waitFor();
     const todo = page.locator('[data-kanban-lane="todo"]');
     const done = page.locator('[data-kanban-lane="done"]');
     const add = page.getByRole("dialog", { name: "카드 추가", exact: true });
@@ -4793,6 +4805,21 @@ test(
     assert.match(markdown, /검토 화면 캡처/);
     assert.match(markdown, /https:\/\/example.invalid\/notes/);
     assert.doesNotMatch(markdown, /\/note-image\/|fixture-private/);
+    const [png] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "PNG 다운로드", exact: true }).tap(),
+    ]);
+    assert.match(png.suggestedFilename(), /\.png$/);
+    const rendered = await readFile(await png.path());
+    assert.equal(rendered.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.ok(rendered.readUInt32BE(16) > 0);
+    const [imageMarkdown] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "이미지 포함 Markdown", exact: true }).tap(),
+    ]);
+    const memoArchive = await JSZip.loadAsync(await readFile(await imageMarkdown.path()));
+    assert.equal(memoArchive.file(/\.png$/).length, 1);
+    assert.match(await memoArchive.file(/\.md$/)[0].async("string"), /주간 검토 메모/);
     await page.goto(`${origin}/app/${spaceId}/cabinet`);
     await page.getByRole("combobox", { name: "업무", exact: true }).selectOption("category-a");
     await page.getByRole("button", { name: "링크 등록", exact: true }).tap();
@@ -4870,6 +4897,16 @@ test(
     assert.equal(autosaved.status(), 200);
     await editor.getByText("저장했습니다.", { exact: true }).waitFor();
     await editor.getByRole("button", { name: "뒤로", exact: true }).tap();
+    await detail.getByText("자동 저장한 두 번째 수정").waitFor();
+    await detail.getByRole("button", { name: "닫기", exact: true }).tap();
+    await detail.waitFor({ state: "hidden" });
+    const orderNotes = page.getByRole("button", { name: "업무노트 순서", exact: true });
+    await orderNotes.tap();
+    await page.getByRole("button", { name: "운영 업무노트 위로", exact: true }).tap();
+    await page.getByText("업무노트 순서를 저장했습니다.").waitFor();
+    assert.equal(await page.locator("[data-note-order]").first().getAttribute("data-note-order"), "cabi-doc");
+    await orderNotes.tap();
+    await page.getByRole("button", { name: /모바일 신규 노트/ }).tap();
     await detail.getByText("자동 저장한 두 번째 수정").waitFor();
     await detail.getByRole("button", { name: "다른 업무로 옮기기", exact: true }).tap();
     const moveNote = page.getByRole("dialog", { name: "다른 업무로 옮기기", exact: true });
@@ -5334,6 +5371,19 @@ test(
     await draft.getByRole("button", { name: "내 입력으로 다시 편집" }).click();
     await text.press("Enter");
     await entry.getByText("브라우저 수정본", { exact: true }).waitFor();
+    const history = page.getByRole("group", { name: "기록 변경 이력" });
+    await history.getByRole("button", { name: "실행 취소", exact: true }).click();
+    await entry.getByText("동시에 바뀐 원본", { exact: true }).waitFor();
+    await history.getByRole("button", { name: "다시 실행", exact: true }).click();
+    await entry.getByText("브라우저 수정본", { exact: true }).waitFor();
+    changeFromDesktop("다른 기기의 최종 기록");
+    await history.getByRole("button", { name: "실행 취소", exact: true }).click();
+    await entry.getByText("다른 기기의 최종 기록", { exact: true }).waitFor();
+    await page.getByText("다른 기기에서 이 기록을 변경했습니다.", { exact: false }).waitFor();
+    await entry.press("F2");
+    await text.fill("브라우저 수정본");
+    await text.press("Enter");
+    await entry.getByText("브라우저 수정본", { exact: true }).waitFor();
     await entry.press("F2");
     await text.fill("로그인 복귀 후 확인할 초안");
     await page.route("**/text", (route) => route.fulfill({ status: 401, json: { error: "UNAUTHORIZED" } }), {
@@ -5442,6 +5492,15 @@ test(
     await memoLink.getByLabel("제목", { exact: true }).fill("검증용 웹 링크");
     await memoLink.getByRole("button", { name: "저장", exact: true }).click();
     await page.getByRole("heading", { name: "검증용 웹 링크" }).waitFor();
+    await page.getByRole("button", { name: "서식 메모 작성" }).click();
+    const rich = page.getByRole("dialog", { name: "서식 메모 작성" });
+    const formatted = rich.getByRole("textbox", { name: "메모 본문", exact: true });
+    await formatted.fill("서식을 유지하는 검증 메모");
+    await formatted.press("Control+a");
+    await rich.getByRole("button", { name: "굵게", exact: true }).click();
+    await formatted.locator("strong").getByText("서식을 유지하는 검증 메모").waitFor();
+    await rich.getByRole("button", { name: "저장", exact: true }).click();
+    await page.locator(".memo-rich-content strong").getByText("서식을 유지하는 검증 메모").waitFor();
     await page.reload();
     await page.getByText("웹에서 작성한 메모", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "검증용 웹 링크" }).waitFor();

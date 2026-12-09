@@ -2,6 +2,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
+import { editableMemoDocument, memoDocumentText } from "./.vercel/generated/memo-document.mjs";
 import { WebError } from "./upstream.mjs";
 import {
   cabiNoteImage,
@@ -127,10 +128,20 @@ const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"
 const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
 const memoBoardPurpose = "/memo-board";
+const entryHistoryPurpose = "/entry-history";
+const reversibleEntryFields = [
+  "text",
+  "start_time",
+  "due_date",
+  "flagged",
+  "flag_done_at",
+  "completion_was_flagged",
+];
 const memoBoardTables = new Set(["week_note", "cabi_board"]);
 const cabiCategoryPurpose = "/cabi-category";
 const cabiAssetPurpose = "/cabi-asset";
 const cabiRemovePurpose = "/cabi-note-remove";
+const cabiOrderPurpose = "/cabi-note-order";
 const dayMarkPurpose = "/day-mark";
 const appearancePurpose = "/appearance";
 const entryCategoryPurpose = "/entry-category";
@@ -198,6 +209,25 @@ export function createWorkspaceAccess(upstream, secret) {
     }
   }
 
+  function entryHistory(session, id, base, value, result) {
+    const changed = reversibleEntryFields.filter(
+      (field) => (base.value[field] ?? null) !== (value[field] ?? null),
+    );
+    const rev = result.records?.find(({ table, key }) => table === "entry_item" && key === base.key)?.rev;
+    if (!changed.length || !Number.isSafeInteger(rev) || rev <= base.rev) return null;
+    const snapshot = (row) => Object.fromEntries(changed.map((field) => [field, row[field] ?? null]));
+    return {
+      key: base.key,
+      rev,
+      ticket: seal(
+        session,
+        id,
+        { key: base.key, before: snapshot(base.value), after: snapshot(value) },
+        entryHistoryPurpose,
+      ),
+    };
+  }
+
   function projectAppearance(record, session, id, rev) {
     if (record.table !== "app_meta" || record.key !== settingsKey) return null;
     const settings =
@@ -218,6 +248,20 @@ export function createWorkspaceAccess(upstream, secret) {
 
   function project(record, session, id, rev, view, card = null) {
     if (!record || !recordKey.test(record.key)) throw invalidUpstream();
+    if (view === "cabinet" && record.table === "app_meta") {
+      if (record.key !== settingsKey || !upstream.cabinetManagementEnabled) return null;
+      const settings = record.value === null ? {} : settingsOf(record.value);
+      const order = settings?.ui?.cabiNoteOrder;
+      const value = {
+        noteOrder: Array.isArray(order)
+          ? order.filter((id) => typeof id === "string" && id.length <= 64)
+          : [],
+      };
+      const result = { table: record.table, key: record.key, rev, value };
+      if (settings && Number.isSafeInteger(rev) && rev >= 0)
+        result.orderEdit = seal(session, id, { rev, value: record.value }, cabiOrderPurpose);
+      return result;
+    }
     if (view === "universe" || (view === "knowledge" && record.table !== "app_meta")) {
       const mask = (digest) =>
         typeof digest === "string"
@@ -575,6 +619,61 @@ export function createWorkspaceAccess(upstream, secret) {
 
   return {
     spaceOrderScope,
+    async saveCabiOrder(session, id, { opId, edit, order }) {
+      if (!upstream.cabinetManagementEnabled) throw new WebError("CABINET_UNAVAILABLE", 503);
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !Array.isArray(order) ||
+        new Set(order).size !== order.length ||
+        order.some((id) => typeof id !== "string" || !id || id.length > 64 || /[\r\n\0]/.test(id))
+      )
+        throw invalid();
+      const base = edit === null ? null : open(session, id, edit, cabiOrderPurpose, appearanceTokenLimit);
+      const settings = base?.value == null ? {} : settingsOf(base.value);
+      if (!settings) throw invalid();
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const value = {
+        key: "settings",
+        value: JSON.stringify({ ...settings, ui: { ...settings.ui, cabiNoteOrder: order } }),
+      };
+      if (Buffer.byteLength(JSON.stringify(value)) > 250_000) throw new WebError("SPACE_LIMIT", 413);
+      const change = { table: "app_meta", key: settingsKey, baseRev: base?.rev ?? null, value };
+      const saved = await upstream.pushChanges(session, id, opId, [change]);
+      if (saved.applied === false) throw new WebError("CABI_ORDER_CONFLICT", 409);
+      const rev = saved.records?.[0]?.rev;
+      if (saved.applied !== true || !Number.isSafeInteger(rev) || rev < 1) throw invalidUpstream();
+      return { record: project(change, session, id, rev, "cabinet") };
+    },
+    async restoreEntry(session, id, { opId, ticket, edit, expectedRev, editedAt }) {
+      const at = typeof editedAt === "string" ? Date.parse(editedAt) : NaN;
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !Number.isFinite(at) ||
+        new Date(at).toISOString() !== editedAt ||
+        !Number.isSafeInteger(expectedRev)
+      )
+        throw invalid();
+      const proof = open(session, id, ticket, entryHistoryPurpose, 60000);
+      const current = open(session, id, edit, "", 60000);
+      if (current.key !== proof.key || typeof current.value?.text !== "string") throw invalid();
+      if (
+        current.rev !== expectedRev ||
+        Object.entries(proof.after).some(([field, value]) => (current.value[field] ?? null) !== value)
+      )
+        throw new WebError("ENTRY_HISTORY_CONFLICT", 409);
+      if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+      const value = {
+        ...current.value,
+        ...proof.before,
+        updated_at: new Date(Math.max(at, (Date.parse(current.value.updated_at) || 0) + 1)).toISOString(),
+      };
+      const result = await upstream.pushEntry(session, id, opId, current.key, current.rev, value);
+      if (result.applied === false) throw new WebError("ENTRY_HISTORY_CONFLICT", 409);
+      if (result.applied !== true) throw invalidUpstream();
+      return { saved: true, history: entryHistory(session, id, current, value, result) };
+    },
     async saveCalendar(session, id, { opId, edit, krEnabled, company, off }) {
       if (
         typeof opId !== "string" ||
@@ -859,13 +958,16 @@ export function createWorkspaceAccess(upstream, secret) {
       return { saved: true };
     },
     async saveMemoBoard(session, id, payload) {
-      const { board, week, opId, action, object, text, x, y, width, height, relation, card } = payload;
+      const { board, week, opId, action, object, text, content, x, y, width, height, relation, card } =
+        payload;
       if (
         typeof opId !== "string" ||
         !uuid.test(opId) ||
         ![
           "add",
           "edit",
+          "add-rich",
+          "edit-rich",
           "place",
           "resize",
           "create-edge",
@@ -906,10 +1008,18 @@ export function createWorkspaceAccess(upstream, secret) {
         (typeof text !== "string" || !text.trim() || text.length > 15000)
       )
         throw invalid();
+      const rich = ["add-rich", "edit-rich"].includes(action);
+      const formatted = rich ? editableMemoDocument(content) : null;
+      if (
+        rich &&
+        (!formatted || !memoDocumentText(formatted).trim() || memoDocumentText(formatted).length > 15000)
+      )
+        throw invalid();
       const info = await header(session, id);
       if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
       let base, value, doc;
-      if (board === null && ["add", "add-link"].includes(action) && isSummaryWeek(week)) {
+      const adding = ["add", "add-rich", "add-link"].includes(action);
+      if (board === null && adding && isSummaryWeek(week)) {
         base = { table: "week_note", key: hash(["week_note", [week]]), rev: null };
         value = { week_id: week };
         // Legacy day memos remain in the journal and in the date view.
@@ -968,7 +1078,7 @@ export function createWorkspaceAccess(upstream, secret) {
         if (edges.length) doc.edges = edges;
         else delete doc.edges;
       } else {
-        if (["add", "add-link"].includes(action)) {
+        if (adding) {
           const bottom = doc.boxes.reduce(
             (end, box) =>
               Math.max(
@@ -993,9 +1103,7 @@ export function createWorkspaceAccess(upstream, secret) {
                 },
           );
         }
-        const box = doc.boxes.find(
-          (item) => item?.id === (["add", "add-link"].includes(action) ? opId : object),
-        );
+        const box = doc.boxes.find((item) => item?.id === (adding ? opId : object));
         if (!box) throw new WebError("MEMO_BOARD_CONFLICT", 409);
         if (action === "place") {
           Object.assign(box, { x: snap(x), y: snap(y) });
@@ -1037,10 +1145,11 @@ export function createWorkspaceAccess(upstream, secret) {
             box.kind !== "text" ||
             box.widget ||
             box.resource ||
-            (action === "edit" && !editableMemoText(box.content))
+            (action === "edit" && !editableMemoText(box.content)) ||
+            (action === "edit-rich" && !editableMemoDocument(box.content))
           )
             throw new WebError("MEMO_BOARD_FORMAT", 409);
-          box.content = {
+          box.content = formatted ?? {
             type: "doc",
             content: text.split(/\r?\n/).map((line) => ({
               type: "paragraph",
@@ -1349,6 +1458,7 @@ export function createWorkspaceAccess(upstream, secret) {
       if (done !== (action === "reopen")) throw invalid();
       const changesCompletion = action === "complete" || action === "reopen";
       let result;
+      let history;
       if (changesCompletion && base.value.depth === 0) {
         result = await upstream.moveCard(session, id, opId, base.key, base.rev, done ? "todo" : "done");
       } else {
@@ -1366,10 +1476,11 @@ export function createWorkspaceAccess(upstream, secret) {
           value.flag_done_at = null;
         }
         result = await upstream.pushEntry(session, id, opId, base.key, base.rev, value);
+        history = entryHistory(session, id, base, value, result);
       }
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
-      return { saved: true };
+      return { saved: true, ...(history ? { history } : {}) };
     },
     async saveCategory(session, id, payload) {
       const { opId, edit, name, color, editedAt, tags = [] } = payload;
@@ -1656,7 +1767,8 @@ export function createWorkspaceAccess(upstream, secret) {
       const result = await upstream.pushEntry(session, id, opId, base.key, base.rev, value);
       if (result.applied === false) throw new WebError("ENTRY_CONFLICT", 409);
       if (result.applied !== true) throw invalidUpstream();
-      return { saved: true };
+      const history = entryHistory(session, id, base, value, result);
+      return { saved: true, ...(history ? { history } : {}) };
     },
   };
 }

@@ -1,6 +1,7 @@
 /* global document, crypto, ResizeObserver, requestAnimationFrame */
 import { routeEdge } from "/assets/note-edge.js";
 import { noteAnchor } from "/assets/note-anchor.js";
+import { enableCardReordering } from "/assets/kanban.js";
 function element(tag, text = "", className = "") {
   const el = document.createElement(tag);
   el.textContent = text;
@@ -252,7 +253,18 @@ export function renderNotes(
     if (box.background) card.dataset.noteBackground = box.background;
     if (box.kind === "text") {
       if (box.title) card.append(element("h2", box.title));
-      card.append(element("p", box.body, "summary-text"));
+      const text = element(
+        box.richContent ? "div" : "p",
+        box.body,
+        box.richContent ? "memo-rich-content ProseMirror" : "summary-text",
+      );
+      card.append(text);
+      if (box.richContent)
+        void import("/assets/memo-document.js")
+          .then(({ renderMemoDocument }) => {
+            if (text.isConnected) renderMemoDocument(text, box.richContent);
+          })
+          .catch(() => {});
     } else if (box.kind === "link") {
       card.append(element("h2", box.title || "링크"));
       if (box.body) card.append(element("p", box.body, "summary-text"));
@@ -284,6 +296,12 @@ export function renderNotes(
         edit.type = "button";
         edit.onclick = () => editing.edit(box, edit);
         actions.append(edit);
+      }
+      if (box.editableText !== undefined || box.richContent) {
+        const format = element("button", "서식 편집", "quiet");
+        format.type = "button";
+        format.onclick = () => editing.rich(box, format);
+        actions.append(format);
       }
       if (positioned) {
         for (const [type, label] of [
@@ -354,7 +372,7 @@ export function cabinetEntries({ notes, boards = [], materials, bindings, catego
   ];
 }
 
-export function renderCabinet(entries, key, select, layout) {
+export function renderCabinet(entries, key, select, layout, ordering) {
   const list = element("div", "", "material-list");
   list.dataset.layout = layout;
   for (const [name, groupEntries] of [
@@ -379,8 +397,46 @@ export function renderCabinet(entries, key, select, layout) {
         .join(" · ");
       button.append(element("small", label, "record-meta"));
       button.addEventListener("click", () => select(item.key));
-      group.append(button);
+      if (ordering && item.kind === "note") {
+        const row = element("div", "", "cabi-note-order-row");
+        row.dataset.noteOrder = item.value.id;
+        const tools = element("div", "", "actions");
+        const grip = element("button", "⠿", "quiet kanban-handle");
+        grip.type = "button";
+        grip.dataset.noteOrderGrip = "";
+        grip.setAttribute("aria-label", item.value.title + " 순서 끌기");
+        tools.append(grip);
+        const index = groupEntries.indexOf(item);
+        for (const [offset, label] of [
+          [-1, "위로"],
+          [1, "아래로"],
+        ]) {
+          const move = element("button", label, "quiet");
+          move.type = "button";
+          move.setAttribute("aria-label", item.value.title + " " + label);
+          const target = groupEntries[index + offset];
+          move.disabled = ordering.busy || !target;
+          move.onclick = () => ordering.move(item.value.id, target.value.id, offset > 0);
+          tools.append(move);
+        }
+        grip.disabled = ordering.busy;
+        row.append(button, tools);
+        group.append(row);
+      } else group.append(button);
     }
+    if (ordering && name === "업무노트")
+      enableCardReordering(
+        group,
+        ordering.move,
+        "data-note-order",
+        "data-note-order-grip",
+        (id, direction) => {
+          const index = groupEntries.findIndex(({ value }) => value.id === id);
+          const offset = direction === "down" ? 1 : -1;
+          const target = groupEntries[index + offset];
+          if (target) ordering.move(id, target.value.id, offset > 0);
+        },
+      );
     list.append(group);
   }
   return list;

@@ -44,6 +44,7 @@ function renderLayout(
   <link rel="stylesheet" href="/assets/style.css">
   ${workspace || entry ? '<link rel="stylesheet" href="/assets/workspace-theme.css"><link rel="stylesheet" href="/assets/workspace-palette.css"><link rel="stylesheet" href="/assets/web-design.css"><link rel="stylesheet" href="/assets/workspace.css">' : ""}
   ${workspace ? '<link rel="stylesheet" href="/assets/workbench.css">' : ""}
+  ${workspace && !cabi ? '<link rel="stylesheet" href="/assets/memo-document.css">' : ""}
   ${cabi ? '<link rel="stylesheet" href="/assets/cabi-document.css">' : ""}
   ${script ? '<script type="module" src="/assets/app.js"></script>' : ""}
   <script type="module" src="/assets/web-back.js"></script>
@@ -761,7 +762,7 @@ export function pageFor(path, version, workspace, release) {
           ${["day", "week"].includes(view) ? '<button type="button" id="year-map-open" class="quiet" aria-haspopup="dialog">연간 기록</button>' : ""}
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
           ${view === "notes" ? `<button type="button" class="quiet" id="notes-markdown" ${iconAttrs("export", "Markdown 다운로드")} disabled>${iconLabel("export", "Markdown 다운로드")}</button>` : ""}
-          ${view === "cabinet" ? `<div class="cabinet-primary-actions"><select id="cabinet-scope" aria-label="업무 상태"><option value="all">모든 업무 자료</option><option value="ongoing">진행 중 업무 자료</option></select><select id="cabinet-layout" aria-label="자료 보기 방식"><option value="list">목록 보기</option><option value="cards">카드 보기</option></select><button type="button" class="primary" id="cabinet-add-note" hidden>${iconLabel("plus", "신규 업무노트")}</button><button type="button" class="quiet" id="cabinet-add-link" hidden>${iconLabel("link", "링크 등록")}</button><button type="button" class="quiet" id="cabinet-order-links" ${iconAttrs("list", "링크 순서")} hidden>${iconLabel("list", "링크 순서")}</button></div>` : ""}
+          ${view === "cabinet" ? `<div class="cabinet-primary-actions"><select id="cabinet-scope" aria-label="업무 상태"><option value="all">모든 업무 자료</option><option value="ongoing">진행 중 업무 자료</option></select><select id="cabinet-layout" aria-label="자료 보기 방식"><option value="list">목록 보기</option><option value="cards">카드 보기</option></select><button type="button" class="primary" id="cabinet-add-note" hidden>${iconLabel("plus", "신규 업무노트")}</button><button type="button" class="quiet" id="cabinet-add-link" hidden>${iconLabel("link", "링크 등록")}</button><button type="button" class="quiet" id="cabinet-note-order" aria-pressed="false" hidden>업무노트 순서</button><button type="button" class="quiet" id="cabinet-order-links" ${iconAttrs("list", "링크 순서")} hidden>${iconLabel("list", "링크 순서")}</button></div>` : ""}
           ${view === "summary" ? `<div class="actions summary-actions"><button type="button" class="quiet" id="journal-copy" ${iconAttrs("copy", "요약 복사")}>${iconLabel("copy", "요약 복사")}</button><button type="button" class="quiet" id="journal-download" ${iconAttrs("export", "Markdown 다운로드")}>${iconLabel("export", "Markdown 다운로드")}</button></div>` : ""}
           ${
             ["day", "week"].includes(view)
@@ -786,9 +787,12 @@ export function pageFor(path, version, workspace, release) {
           </div>
         </div>
         <p class="status" id="journal-status" role="status">불러오는 중…</p>
+        ${["day", "week", "kanban", "important", "search"].includes(view) ? '<div class="actions entry-history-actions" id="entry-history" role="group" aria-label="기록 변경 이력" hidden><button type="button" class="quiet" data-undo aria-keyshortcuts="Control+Z Meta+Z">실행 취소</button><button type="button" class="quiet" data-redo aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z">다시 실행</button></div>' : ""}
         ${["day", "week", "notes", "cabinet", "knowledge"].includes(view) ? '<nav id="search-trail" class="search-trail" aria-label="검색 결과 이동" hidden></nav>' : ""}
         ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-move-retry" hidden>같은 이동 다시 시도</button>' : ""}
+        ${view === "kanban" ? '<button type="button" class="quiet" id="kanban-section-order-retry" hidden>섹션 순서 저장 재시도</button>' : ""}
         ${["day", "week"].includes(view) ? '<button type="button" class="quiet" id="journal-board-retry" hidden>같은 이동 다시 시도</button>' : ""}
+        ${view === "cabinet" ? '<button type="button" class="quiet" id="cabinet-note-order-retry" hidden>업무노트 순서 저장 재시도</button>' : ""}
         <div class="journal-columns">
         <div id="journal-content" aria-busy="true"></div>
         ${

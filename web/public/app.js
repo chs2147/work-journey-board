@@ -386,7 +386,8 @@ if (list || usageList) {
   if (list)
     enableCardReordering(list, reorder, "data-space-row", "data-space-grip", (key, direction) => {
       const index = shown.findIndex(({ id }) => id === key);
-      if (shown[index + direction]) reorder(key, shown[index + direction].id, direction > 0, direction);
+      const offset = direction === "down" ? 1 : -1;
+      if (shown[index + offset]) reorder(key, shown[index + offset].id, offset > 0, offset);
     });
   orderButton?.addEventListener("click", () => {
     ordering = !ordering;

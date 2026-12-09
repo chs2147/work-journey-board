@@ -47,6 +47,7 @@ export function mountProgressSummary(content, { download, date, today, space }) 
   status.setAttribute("role", "status");
   let rows = [];
   let reports = [];
+  let releaseActivityWidth;
   start.value = progressStart(date);
   end.value = date;
   const address = new URL(location.href);
@@ -146,6 +147,8 @@ export function mountProgressSummary(content, { download, date, today, space }) 
   });
 
   function show() {
+    releaseActivityWidth?.();
+    releaseActivityWidth = undefined;
     for (const b of chooser.querySelectorAll("button"))
       b.setAttribute(
         "aria-pressed",
@@ -343,7 +346,9 @@ export function mountProgressSummary(content, { download, date, today, space }) 
     table.style.setProperty("--heat-columns", columns.length);
     table.setAttribute("aria-label", "업무별 기록 밀도");
     const head = table.createTHead().insertRow();
-    head.append(el("th", "업무"));
+    const labelColumn = el("th", "업무");
+    labelColumn.id = "activity-name-column";
+    head.append(labelColumn);
     let prev, group;
     for (const col of columns) {
       if (col.month !== prev) {
@@ -426,6 +431,18 @@ export function mountProgressSummary(content, { download, date, today, space }) 
     if (!count) alt.append(el("p", "이 기간에 기록이 없습니다."));
     wrap.append(table);
     results.append(controls, wrap, output, alt);
+    releaseActivityWidth = mountPanelResize(labelColumn, {
+      key: "activity-name-column",
+      label: "활동 업무 이름 열 너비 조절",
+      property: "--activity-name-width",
+      scope: wrap,
+      direction: 1,
+      minimum: 84,
+      initial: 136,
+      maximum: 300,
+      media: "(min-width:640px)",
+      share: 0.45,
+    });
   }
   for (const input of [start, end, work, mapUnit, wholeWork])
     input.addEventListener("change", () => {

@@ -88,6 +88,13 @@ export function mountPanelResize(
     save();
   });
   enabled.addEventListener("change", render);
-  new ResizeObserver(render).observe(scope);
+  const observer = new ResizeObserver(render);
+  observer.observe(scope);
   render();
+  return () => {
+    enabled.removeEventListener("change", render);
+    observer.disconnect();
+    handle.remove();
+    scope.style.removeProperty(property);
+  };
 }

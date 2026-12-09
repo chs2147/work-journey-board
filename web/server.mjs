@@ -29,6 +29,8 @@ const cookieNames = {
   device: "__Host-wjb_device",
 };
 const nonce = () => randomBytes(32).toString("base64url");
+const pagePolicy =
+  "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const assets = new Map(
   [
     ["/assets/style.css", ["text/css; charset=utf-8", "./public/style.css"]],
@@ -70,6 +72,7 @@ const assets = new Map(
     ["/assets/quick-entry.js", ["text/javascript; charset=utf-8", "./public/quick-entry.js"]],
     ["/assets/entry-transfer.js", ["text/javascript; charset=utf-8", "./public/entry-transfer.js"]],
     ["/assets/entry-structure.js", ["text/javascript; charset=utf-8", "./public/entry-structure.js"]],
+    ["/assets/entry-history.js", ["text/javascript; charset=utf-8", "./public/entry-history.js"]],
     ["/assets/board-columns.js", ["text/javascript; charset=utf-8", "./public/board-columns.js"]],
     ["/assets/board-drag.js", ["text/javascript; charset=utf-8", "./public/board-drag.js"]],
     ["/assets/board-menu.js", ["text/javascript; charset=utf-8", "./public/board-menu.js"]],
@@ -77,6 +80,7 @@ const assets = new Map(
     ["/assets/entry-bulk.js", ["text/javascript; charset=utf-8", "./public/entry-bulk.js"]],
     ["/assets/day-mark.js", ["text/javascript; charset=utf-8", "./public/day-mark.js"]],
     ["/assets/calendar-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/calendar-data.js"]],
+    ["/assets/cabinet-data.js", ["text/javascript; charset=utf-8", "./.vercel/generated/cabinet-data.js"]],
     ["/assets/note-edge.js", ["text/javascript; charset=utf-8", "./.vercel/generated/note-edge.js"]],
     ["/assets/category-settings.js", ["text/javascript; charset=utf-8", "./public/category-settings.js"]],
     ["/assets/category-order.js", ["text/javascript; charset=utf-8", "./public/category-order.js"]],
@@ -86,6 +90,13 @@ const assets = new Map(
     ["/assets/new-space.js", ["text/javascript; charset=utf-8", "./public/new-space.js"]],
     ["/assets/cabi-markdown.js", ["text/javascript; charset=utf-8", "./.vercel/generated/cabi-markdown.js"]],
     ["/assets/cabi-document.css", ["text/css; charset=utf-8", "./.vercel/generated/cabi-document.css"]],
+    ["/assets/memo-document.js", ["text/javascript; charset=utf-8", "./.vercel/generated/memo-document.js"]],
+    ["/assets/memo-export.js", ["text/javascript; charset=utf-8", "./.vercel/generated/memo-export.js"]],
+    [
+      "/assets/memo-export-controls.js",
+      ["text/javascript; charset=utf-8", "./public/memo-export-controls.js"],
+    ],
+    ["/assets/memo-document.css", ["text/css; charset=utf-8", "../src/ui/note/prosemirror.css"]],
     ["/assets/workbench.css", ["text/css; charset=utf-8", "./public/workbench.css"]],
     ["/assets/workspace.css", ["text/css; charset=utf-8", "./public/workspace.css"]],
     ["/assets/workspace-theme.css", ["text/css; charset=utf-8", "./public/desktop-tokens.css"]],
@@ -236,7 +247,7 @@ export function createWebHandler({
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|move|kanban-manage|cabinet-manage|cabi-note|memo-board|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|entry-history|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-order|memo-board|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -440,10 +451,7 @@ export function createWebHandler({
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("referrer-policy", "no-referrer");
     res.setHeader("x-robots-tag", "noindex, nofollow");
-    res.setHeader(
-      "content-security-policy",
-      "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-    );
+    res.setHeader("content-security-policy", pagePolicy);
     try {
       const { pathname: path, searchParams } = new URL(request.url, origin);
       const key = readCookie(request, "session");
@@ -549,6 +557,11 @@ export function createWebHandler({
           desktopVersion,
         });
         if (page) {
+          if (view && ["day", "week", "notes", "cabinet"].includes(view[2]))
+            res.setHeader(
+              "content-security-policy",
+              pagePolicy.replace("img-src 'self'", "img-src 'self' data:"),
+            );
           res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
           return res.end(page);
         }
@@ -571,6 +584,7 @@ export function createWebHandler({
           tags: workspaces.manageTag,
           text: workspaces.saveEntry,
           state: workspaces.setEntryState,
+          "entry-history": workspaces.restoreEntry,
           transfer: workspaces.transferEntry,
           "entry-structure": workspaces.changeEntryStructure,
           "entry-bulk-state": workspaces.changeEntryBulkState,
@@ -578,6 +592,7 @@ export function createWebHandler({
           "kanban-manage": workspaces.manageKanban,
           "cabinet-manage": workspaces.manageCabinet,
           "cabi-note": workspaces.saveCabiNote,
+          "cabi-note-order": workspaces.saveCabiOrder,
           "memo-board": workspaces.saveMemoBoard,
           "cabi-note-manage": workspaces.manageCabiNote,
           "day-mark": workspaces.saveDayMark,
@@ -592,9 +607,12 @@ export function createWebHandler({
             "category-create": 300000,
             category: 300000,
             "entry-bulk-state": 40000,
+            "entry-history": 125000,
             "kanban-manage": 15000,
             "cabinet-manage": 40000,
             "cabi-note": 300000,
+            "cabi-note-order": 550000,
+            "memo-board": 180000,
             "cabi-note-manage": 220000,
             summary: 250000,
             appearance: 400000,
