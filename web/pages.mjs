@@ -132,7 +132,7 @@ function accountShell(current, content) {
     <nav class="journal-nav" aria-label="계정 화면">${accountViews
       .map(
         ([key, href, icon, name, short = name]) =>
-          `<a href="${href}"${short === name ? "" : ` aria-label="${name}" title="${name}"`}${key === "admin" ? ` class="nav-admin" data-admin-link${current === "admin" ? "" : " hidden"}` : ""}${key === current ? ' aria-current="page"' : ""}>${iconGlyph(icon)}<span>${short}</span></a>`,
+          `<a href="${href}" aria-label="${name}" title="${name}"${key === "admin" ? ` class="nav-admin" data-admin-link${current === "admin" ? "" : " hidden"}` : ""}${key === current ? ' aria-current="page"' : ""}>${iconGlyph(icon)}<span>${short}</span></a>`,
       )
       .join("")}</nav>
     <div class="journal-body web-account-body">

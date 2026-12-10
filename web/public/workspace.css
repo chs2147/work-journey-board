@@ -3068,6 +3068,11 @@
 .web-account-shell {
   background: var(--surface-card);
 }
+@media (600px <= width < 1160px) {
+  .web-account-shell > .journal-nav > a > span {
+    display: none;
+  }
+}
 .web-account-body {
   display: flex;
   flex-direction: column;

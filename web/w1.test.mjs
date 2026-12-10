@@ -2671,6 +2671,26 @@ test(
     const other = await context.newPage();
     await other.goto(origin + "/spaces");
     await other.getByText("검증 일지").waitFor();
+    const accountNav = other.getByRole("navigation", { name: "계정 화면" });
+    const spacesNavLink = accountNav.getByRole("link", { name: "워크스페이스 관리", exact: true });
+    for (const [width, showLabels] of [
+      [390, true],
+      [600, false],
+      [1024, false],
+      [1159, false],
+      [1160, true],
+    ]) {
+      await other.setViewportSize({ width, height: 844 });
+      assert.equal(await spacesNavLink.getAttribute("aria-current"), "page");
+      assert.equal(await spacesNavLink.locator("span").isVisible(), showLabels);
+      assert.equal(await spacesNavLink.locator("svg").isVisible(), true);
+      if (!showLabels) {
+        assert.equal(await accountNav.locator("a > span:visible").count(), 0);
+        const [rail, current] = await Promise.all([accountNav.boundingBox(), spacesNavLink.boundingBox()]);
+        assert.ok(current.x >= rail.x && current.x + current.width <= rail.x + rail.width);
+      }
+    }
+    await other.setViewportSize({ width: 390, height: 844 });
     await other.getByRole("link", { name: "계정 설정", exact: true }).tap();
     const imageMeter = other.getByRole("meter", { name: "이미지 용량" });
     await imageMeter.waitFor();
