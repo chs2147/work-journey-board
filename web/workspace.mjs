@@ -1,5 +1,6 @@
 /* global Buffer */
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from "node:crypto";
+import { journalPlan } from "./.vercel/generated/journal-plan-data.mjs";
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
 import {
@@ -141,6 +142,7 @@ const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
 const memoBoardPurpose = "/memo-board";
 const memoUndoPurpose = "/memo-board-undo";
+const journalPlanPurpose = "/journal-plan";
 const memoImageCommitPurpose = "/memo-image-commit";
 const universeEditPurpose = "/universe-edit";
 const universeUndoPurpose = "/universe-relation-undo";
@@ -711,6 +713,39 @@ export function createWorkspaceAccess(upstream, secret) {
     return (await upstream.records(session, id, info.manifest, after, 1)).records?.[0];
   }
 
+  async function journalSnapshot(session, id, manifest) {
+    const rows = new Map();
+    let next = null;
+    for (let pages = 0; ; pages++) {
+      const page = await upstream.records(session, id, manifest, next);
+      if (pages >= 256 || !Array.isArray(page.records)) throw invalidUpstream();
+      for (const row of page.records) rows.set(row.table + ":" + row.key, { ...row, rev: 0 });
+      if (!page.more) break;
+      if (
+        !Array.isArray(page.next) ||
+        !tableName.test(page.next[0]) ||
+        !recordKey.test(page.next[1]) ||
+        (next?.[0] === page.next[0] && next[1] === page.next[1])
+      )
+        throw invalidUpstream();
+      next = page.next;
+    }
+    let cursor = "0";
+    for (let pages = 0; ; pages++) {
+      const page = await upstream.pull(session, id, cursor);
+      if (
+        pages >= 256 ||
+        !Array.isArray(page.changes) ||
+        !sequence.test(page.next) ||
+        (page.more && BigInt(page.next) <= BigInt(cursor))
+      )
+        throw invalidUpstream();
+      for (const row of page.changes) rows.set(row.table + ":" + row.key, row);
+      cursor = page.next;
+      if (!page.more) return { rows: [...rows.values()], head: page.head ?? cursor };
+    }
+  }
+
   async function memoBoardRevision(session, id, board, week, adding, info) {
     if (board === null && adding && isSummaryWeek(week))
       return {
@@ -1050,6 +1085,30 @@ export function createWorkspaceAccess(upstream, secret) {
       if (result.applied !== true) throw invalidUpstream();
       return { saved: true };
     },
+    async planJournal(session, id, payload) {
+      if (!upstream.journalPlanningEnabled) throw new WebError("JOURNAL_PLAN_UNAVAILABLE", 503);
+      if (payload.action === "commit") {
+        const { opId, head, changes } = open(session, id, payload.ticket, journalPlanPurpose, 920000);
+        const result = await upstream.applyJournalPlan(session, id, opId, { head, changes });
+        if (result.applied === false) throw new WebError("JOURNAL_PLAN_CONFLICT", 409);
+        if (result.applied !== true) throw invalidUpstream();
+        return { saved: true };
+      }
+      const info = await header(session, id);
+      if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
+      const { rows, head } = await journalSnapshot(session, id, info.manifest);
+      const plan = journalPlan(rows, payload);
+      if (!plan) throw invalid();
+      if (!plan.changes) return plan;
+      const { changes, ...preview } = plan;
+      if (!changes.length) return preview;
+      if (changes.length > 500 || Buffer.byteLength(JSON.stringify(changes)) > 670000)
+        throw new WebError("SPACE_LIMIT", 413);
+      return {
+        ...preview,
+        ticket: seal(session, id, { opId: randomUUID(), head, changes }, journalPlanPurpose),
+      };
+    },
     async open(session, id, view, { searchNavigation = false, startNavigation = false } = {}) {
       const info = await header(session, id);
       const spaces = await upstream.list(session);
@@ -1070,6 +1129,7 @@ export function createWorkspaceAccess(upstream, secret) {
         result.canManageCabinet = true;
       if (upstream.memoDeletionEnabled && info.schema === 20) result.canDeleteMemoObjects = true;
       if (upstream.memoImageOrigin && info.schema === 20) result.canAddMemoImages = true;
+      if (upstream.journalPlanningEnabled && info.schema === 20) result.canPlanJournal = true;
       if (view === "universe" && upstream.universeRelationEnabled && info.schema === 20)
         result.canManageUniverseRelations = true;
       if (view === "kanban") {

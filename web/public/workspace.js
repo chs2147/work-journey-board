@@ -5,6 +5,7 @@ import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.
 import { mountAddWork } from "/assets/add-work.js";
 import { memoExportControls } from "/assets/memo-export-controls.js";
 import { memoImageUpload } from "/assets/memo-image-upload.js";
+import { mountJournalPlan } from "/assets/journal-plan.js";
 import { noteAnchor } from "/assets/note-anchor.js";
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage, window, TextDecoder, TextEncoder */
 import {
@@ -490,6 +491,18 @@ async function fetchJson(path, payload) {
 }
 
 const request = (path, payload) => fetchJson(base + path, payload);
+const planningButton = pick("journal-planning");
+if (planningButton)
+  mountJournalPlan(planningButton, {
+    request,
+    selectedDate,
+    canOpen: () => canLeaveRecord() && !loading,
+    saved: async () => {
+      const loaded = await reloadWorkspace();
+      status.textContent = loaded ? "변경 내용을 저장했습니다." : "저장했습니다. 새로고침으로 확인해 주세요.";
+    },
+    recover,
+  });
 const entryHistory =
   pick("entry-history") &&
   mountEntryHistory(pick("entry-history"), {
@@ -4241,6 +4254,7 @@ function render() {
     }
   }
   if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
+  if (planningButton) planningButton.hidden = !active.canPlanJournal;
   if (addWorkButton) addWorkButton.hidden = active?.schema !== 20;
   if (categoryButton) categoryButton.hidden = active.schema !== 20 || !categories.size;
   content.className = `journal-${view}`;

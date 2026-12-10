@@ -47,6 +47,7 @@ export function createDevUpstream({
   memoDeletionEnabled = false,
   universeRelationEnabled = false,
   memoImagesEnabled = false,
+  journalPlanningEnabled = false,
 }) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
@@ -110,6 +111,7 @@ export function createDevUpstream({
       params.cabinetManage ||
       params.memoDelete ||
       params.memoRestore ||
+      params.journalPlan ||
       params.universeRelation ||
       params.entryTransfer ||
       params.tagManage ||
@@ -178,6 +180,7 @@ export function createDevUpstream({
     memoDeletionEnabled,
     universeRelationEnabled,
     memoImageOrigin: memoImagesEnabled ? origin : null,
+    journalPlanningEnabled,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -374,6 +377,8 @@ export function createDevUpstream({
       workspaceCall(session, "/sync/push", { workspaceId, opId, memoDelete }),
     restoreMemoObjects: (session, workspaceId, opId, memoRestore) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, memoRestore }),
+    applyJournalPlan: (session, workspaceId, opId, journalPlan) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, journalPlan }),
     manageUniverseRelation: (session, workspaceId, opId, universeRelation) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, universeRelation }),
     manageKanban: (session, workspaceId, opId, kanbanManage) =>

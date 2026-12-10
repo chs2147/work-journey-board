@@ -236,6 +236,10 @@ DB 접속 URI와 세션 키는 Vercel Preview의 **Sensitive** 환경변수로 �
 
 [Universe 연결 마이그레이션](supabase/migrations/20261210021234_wjb_web_universe_relation.sql)을 적용하고 `universeRelation` 명령을 지원하는 동일 리비전의 `wjb-gateway`를 갱신한 뒤, 웹 환경에 `WJB_WEB_UNIVERSE_RELATION_ENABLED=1`을 설정합니다. 스키마 20 온라인 공간에서 사용할 수 있습니다.
 
+### 반복 업무와 가져오기 활성화
+
+[일지 계획 마이그레이션](supabase/migrations/20261210043419_wjb_web_journal_plan.sql)과 같은 리비전의 게이트웨이를 적용하고 웹에 `WJB_WEB_JOURNAL_PLANNING_ENABLED=1`을 설정합니다. 오늘·주간 보드의 **반복·가져오기**에서 반복 등록·요일/종료 주 편집·선택한 주에 반복 기록 생성, 과거 기록 일괄 가져오기와 업무 템플릿 저장·가져오기를 미리 본 뒤 적용합니다. 미리보기 이후 온라인 공간에 다른 변경이 들어오면 다시 검토하도록 안내합니다.
+
 ### 메모보드 객체 삭제 취소 활성화
 
 [객체 복원 마이그레이션](supabase/migrations/20261210043011_wjb_web_memo_object_restore.sql)과 같은 리비전의 게이트웨이를 적용하면 기존 메모 삭제 설정에서 삭제 취소를 사용할 수 있습니다.

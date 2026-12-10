@@ -103,6 +103,15 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "journalPlan"])) {
+      const plan = p.journalPlan;
+      return (
+        keys(plan, ["head", "changes"]) &&
+        typeof plan.head === "string" &&
+        /^(0|[1-9][0-9]{0,17})$/.test(plan.head) &&
+        checkSyncParams("push", { workspaceId: p.workspaceId, opId: p.opId, changes: plan.changes })
+      );
+    }
     if (keys(p, ["workspaceId", "opId", "memoRestore"]))
       return (
         typeof p.opId === "string" &&

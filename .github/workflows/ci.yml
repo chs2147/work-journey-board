@@ -97,7 +97,7 @@ jobs:
       - run: npm run build --prefix web
 
       - name: Web design boundary (docs/web-design-layer.md)
-        run: node --test web/design-boundary.test.mjs
+        run: node --test web/design-boundary.test.mjs web/journal-plan.test.mjs
 
       - name: Web production promote logic (scripts/web-promote.mjs)
         run: node --test scripts/web-promote.test.mjs
@@ -111,7 +111,7 @@ jobs:
       - name: Gateway SQL tests (web/supabase/tests)
         run: |
           psql -X -q -c 'create database wj_kanban_test' -c 'create database wj_web_test'
-          psql -X -q -d wj_kanban_test -f web/supabase/tests/memo_object_restore.sql
+          psql -X -q -d wj_kanban_test -f web/supabase/tests/journal_plan.sql
 
       - name: Sync RPC tests
         run: node --test poc/v2-migration/sync-rpc.test.mjs poc/v2-gateway/memo-image-upload.test.mjs

@@ -705,6 +705,7 @@ export function pageFor(path, version, workspace, release) {
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export" ${iconAttrs("export", "내보내기")}>${iconLabel("export", "내보내기")}</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
+          ${["day", "week"].includes(view) ? '<button type="button" class="quiet journal-tool-link" id="journal-planning" hidden>반복·가져오기</button>' : ""}
           ${
             ["more", "export", "settings", "knowledge", "insights"].includes(view)
               ? ""

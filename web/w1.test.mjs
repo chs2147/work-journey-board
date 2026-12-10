@@ -290,6 +290,7 @@ async function fixture(
     memoDeletionEnabled = false,
     universeRelationEnabled = false,
     memoImagesEnabled = false,
+    journalPlanningEnabled = false,
     cabinetManagementEnabled = false,
     calendarPolicy,
     additionalBoardRecords = [],
@@ -440,6 +441,7 @@ async function fixture(
     memoDeletionEnabled,
     universeRelationEnabled,
     memoImagesEnabled,
+    journalPlanningEnabled,
     cabinetManagementEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
@@ -755,6 +757,7 @@ async function fixture(
             cabinetManage,
             memoDelete,
             memoRestore,
+            journalPlan,
             universeRelation,
           } = body.params;
           if (universeRelation) {
@@ -797,6 +800,19 @@ async function fixture(
             const receipt = { applied: true, key, rev: (prior?.rev ?? 0) + 1 };
             operations.set(opId, { universeRelation, receipt });
             return Response.json(receipt);
+          }
+          if (journalPlan) {
+            assert.ok(journalPlanningEnabled);
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.journalPlan, journalPlan);
+              return Response.json({ applied: true, replayed: true });
+            }
+            if (journalPlan.head !== String(seq)) return Response.json({ applied: false });
+            for (const change of journalPlan.changes)
+              writeFixtureRecord(change.table, change.key, change.value, change.baseRev ?? 0);
+            operations.set(opId, { journalPlan });
+            return Response.json({ applied: true });
           }
           if (memoRestore) {
             const inverse = operations.get(memoRestore)?.inverse;
@@ -6169,3 +6185,34 @@ test(
     assert.equal(uploads, 3);
   },
 );
+
+test("online planning previews a task template, applies its signed batch once and rejects stale previews", async (t) => {
+  const { request, changeFromDesktop } = await fixture(t, {
+    weeklyLayout: true,
+    journalPlanningEnabled: true,
+  });
+  const issued = await request("/api/auth/code", { payload: { email, agreed: true, version } });
+  const owner = cookies(await request("/api/auth/verify", { cookies: cookies(issued), payload: { code } }));
+  const endpoint = "/api/spaces/" + spaceId + "/journal-plan";
+  const plan = () =>
+    request(endpoint, {
+      cookies: owner,
+      payload: {
+        action: "template-import",
+        date: "2026-01-12",
+        text: "# 업무: 검증\n## 할 일\n- 점검",
+      },
+    });
+  const first = await (await plan()).json();
+  assert.match(first.summary, /점검|검증/);
+  assert.deepEqual(
+    first.preview.map(({ text }) => text),
+    ["점검"],
+  );
+  changeFromDesktop("먼저 저장한 다른 기기 기록");
+  const commit = (ticket) => request(endpoint, { cookies: owner, payload: { action: "commit", ticket } });
+  assert.equal((await commit(first.ticket)).status, 409);
+  const next = await (await plan()).json();
+  assert.equal((await commit(next.ticket)).status, 200);
+  assert.equal((await commit(next.ticket)).status, 200);
+});
