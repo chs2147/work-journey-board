@@ -1,4 +1,4 @@
-/* global BroadcastChannel, addEventListener, document, fetch, FormData, location, setTimeout, URLSearchParams */
+/* global BroadcastChannel, addEventListener, confirm, document, fetch, FormData, location, setTimeout, URLSearchParams */
 import {
   displaySpaceMark,
   hiddenSpaces,
@@ -197,6 +197,7 @@ if (list || usageList) {
   const orderButton = document.querySelector("#edit-space-order");
   const recentLink = document.querySelector("#recent-space");
   const hiddenPanel = document.querySelector("#hidden-spaces");
+  const archivePanel = document.querySelector("#archived-spaces");
   const welcome = document.querySelector("#space-welcome");
   if (welcome) {
     document.querySelector("#close-space-welcome").addEventListener("click", () => {
@@ -221,6 +222,7 @@ if (list || usageList) {
   let requestNumber = 0;
   let shown = [];
   let spaces = [];
+  let archivedSpaces;
   let hidden = new Set();
   let orderScope;
   let ordering = false;
@@ -242,9 +244,14 @@ if (list || usageList) {
       hiddenPanel.hidden = true;
       hiddenPanel.querySelector("ul").replaceChildren();
     }
+    if (archivePanel) {
+      archivePanel.hidden = true;
+      archivePanel.querySelector("ul").replaceChildren();
+    }
     deletion?.update("");
     shown = [];
     spaces = [];
+    archivedSpaces = undefined;
     hidden.clear();
     orderScope = undefined;
     ordering = false;
@@ -357,6 +364,7 @@ if (list || usageList) {
           hide.setAttribute("aria-label", space.name + " 목록에서 숨기기");
           hide.onclick = () => setHidden(space, true);
           actions.append(spaceSettingsLink(space), hide);
+          if (archivedSpaces) actions.append(archiveAction(space, true));
           item.append(actions);
         }
         return item;
@@ -381,7 +389,41 @@ if (list || usageList) {
         return row;
       }),
     );
-    empty.hidden = spaces.length > 0;
+    archivePanel.hidden = !archivedSpaces?.length;
+    archivePanel.querySelector("ul").replaceChildren(
+      ...(archivedSpaces ?? []).map((space) => {
+        const item = document.createElement("li");
+        item.className = "space-list-row";
+        const name = document.createElement("span");
+        name.textContent = space.name;
+        item.append(name, archiveAction(space, false));
+        return item;
+      }),
+    );
+    empty.hidden = spaces.length + (archivedSpaces?.length ?? 0) > 0;
+  }
+  function archiveAction(space, archive) {
+    const control = document.createElement("button");
+    control.className = "quiet";
+    control.type = "button";
+    control.textContent = archive ? "보관" : "보관 해제";
+    control.setAttribute("aria-label", space.name + (archive ? " 보관" : " 보관 해제"));
+    control.onclick = async () => {
+      if (archive && !confirm(space.name + " 워크스페이스를 웹 목록에서 보관할까요?")) return;
+      control.disabled = true;
+      try {
+        await api("/api/spaces/" + space.id + (archive ? "/archive" : "/restore"), {});
+        await loadPage();
+        archivePanel.open = archive;
+        status.textContent = archive ? "워크스페이스를 보관했습니다." : "워크스페이스를 복구했습니다.";
+      } catch (error) {
+        if (error.status === 401) returnToLogin();
+        else toneStatus(status, error.status ? error.message : fallback);
+      } finally {
+        control.disabled = false;
+      }
+    };
+    return control;
   }
   if (list)
     enableCardReordering(list, reorder, "data-space-row", "data-space-grip", (key, direction) => {
@@ -414,10 +456,17 @@ if (list || usageList) {
       }
       orderScope = data.orderScope;
       spaces = orderSpaces(data.spaces, orderScope);
+      archivedSpaces = data.archivedSpaces;
       hidden = hiddenSpaces(orderScope);
       renderSpaces();
       if (showFirstHelp()) welcome.hidden = false;
-      status.textContent = notice === "space-removed" ? "워크스페이스를 삭제했습니다." : "";
+      status.textContent =
+        notice === "space-removed"
+          ? "워크스페이스를 삭제했습니다."
+          : notice === "space-archived"
+            ? "보관한 워크스페이스입니다. 이 목록에서 복구할 수 있습니다."
+            : "";
+      if (notice === "space-archived" && archivePanel) archivePanel.open = true;
     } catch (error) {
       if (current !== requestNumber) return;
       if (error.status === 401 || error.status === 403) return returnToLogin();

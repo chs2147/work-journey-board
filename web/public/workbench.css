@@ -1276,3 +1276,38 @@
     display: block !important;
   }
 }
+
+.universe-spaces-dialog {
+  width: min(1100px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.universe-spaces-dialog .record-editor > fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.universe-spaces-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.universe-spaces-layout > :last-child:empty {
+  display: none;
+}
+
+.universe-spaces-layout .universe-map-view {
+  min-height: 360px;
+}
+
+.knowledge-source-selection > li + li {
+  margin-top: 8px;
+}
+
+@media (max-width: 767px) {
+  .universe-spaces-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

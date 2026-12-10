@@ -1,4 +1,4 @@
-/* global cancelAnimationFrame, document, matchMedia, requestAnimationFrame, ResizeObserver, window */
+/* global AbortController, cancelAnimationFrame, document, matchMedia, requestAnimationFrame, ResizeObserver, window */
 
 import { layoutGalaxy, layoutFocus, neighborhood } from "/assets/universe-data.js";
 
@@ -46,7 +46,7 @@ function mapNodes(rows, graph, key, mode, limit) {
       ...node,
       categoryId: node.category,
       id: node.key,
-      ws: "current",
+      ws: node.spaceId ?? "current",
     })),
     edges: [...edges.values()],
   };
@@ -79,6 +79,8 @@ export function mountUniverseMap(host, preferences, chooseNode, fallback) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const camera = { yaw: 0.35, pitch: 0.15, zoom: 1, x: 0, y: 0 };
   const pointers = new Map();
+  const lifecycle = new AbortController();
+  const listeners = { signal: lifecycle.signal };
   let model;
   let positions = [];
   let buttons = [];
@@ -288,18 +290,41 @@ export function mountUniverseMap(host, preferences, chooseNode, fallback) {
   });
   const observer = new ResizeObserver(draw);
   observer.observe(host);
-  compact.addEventListener("change", () => {
-    if (input) update(input.rows, input.graph, input.key);
-  });
-  reduced.addEventListener("change", refresh);
-  document.addEventListener("visibilitychange", refresh);
-  window.addEventListener("pagehide", () => {
-    generation++;
-    use2d();
-    cancelAnimationFrame(frame);
-  });
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) buildScene();
-  });
-  return { update, refresh, zoom };
+  compact.addEventListener(
+    "change",
+    () => {
+      if (input) update(input.rows, input.graph, input.key);
+    },
+    listeners,
+  );
+  reduced.addEventListener("change", refresh, listeners);
+  document.addEventListener("visibilitychange", refresh, listeners);
+  window.addEventListener(
+    "pagehide",
+    () => {
+      generation++;
+      use2d();
+      cancelAnimationFrame(frame);
+    },
+    listeners,
+  );
+  window.addEventListener(
+    "pageshow",
+    (event) => {
+      if (event.persisted) buildScene();
+    },
+    listeners,
+  );
+  return {
+    update,
+    refresh,
+    zoom,
+    destroy() {
+      lifecycle.abort();
+      observer.disconnect();
+      generation++;
+      use2d();
+      cancelAnimationFrame(frame);
+    },
+  };
 }

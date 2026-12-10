@@ -62,6 +62,7 @@ export function createSessionStore(sql, key, { production = false } = {}) {
   const challenge = sql(`${schema}.otp_challenge`);
   const rateLimit = sql(`${schema}.auth_rate_limit`);
   const consent = sql(`${schema}.consent`);
+  const archive = sql(`${schema}.workspace_archive`);
   const indexKey = Buffer.from(hkdfSync("sha256", key, "", "wj-web-index-v1", 32));
   const tokenKey = Buffer.from(hkdfSync("sha256", key, "", "wj-web-payload-v1", 32));
   const index = (scope, raw) =>
@@ -88,6 +89,21 @@ export function createSessionStore(sql, key, { production = false } = {}) {
   }
 
   return {
+    async archivedSpaces(accountId) {
+      const rows = await sql`select workspace_id from ${archive} where account_id = ${accountId}`;
+      return new Set(rows.map(({ workspace_id }) => workspace_id));
+    },
+    async isSpaceArchived(accountId, workspaceId) {
+      const [row] =
+        await sql`select 1 from ${archive} where account_id = ${accountId} and workspace_id = ${workspaceId}`;
+      return Boolean(row);
+    },
+    async setSpaceArchive(accountId, workspaceId, archived) {
+      if (archived)
+        await sql`insert into ${archive}(account_id,workspace_id) values(${accountId},${workspaceId}) on conflict do nothing`;
+      else
+        await sql`delete from ${archive} where account_id = ${accountId} and workspace_id = ${workspaceId}`;
+    },
     async putChallenge(raw, value, seconds) {
       const id = index("challenge", raw);
       await sql`

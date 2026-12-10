@@ -124,6 +124,7 @@ let universeListSize = 40;
 let universeWorkToRestore;
 let universeMap;
 let universeRelationUndo;
+let relationHistory;
 const universeView = {
   mode: "galaxy",
   dimension: "2d",
@@ -491,7 +492,74 @@ async function fetchJson(path, payload) {
 }
 
 const request = (path, payload) => fetchJson(base + path, payload);
+const createKnowledge = pick("knowledge-create");
+const manageKnowledge = async (trigger, card) => {
+  const { openKnowledgePlan } = await import("/assets/knowledge-plan.js");
+  await openKnowledgePlan(trigger, { request, card, workspace: id, date: selectedDate(), recover });
+};
+if (createKnowledge) createKnowledge.onclick = () => void manageKnowledge(createKnowledge, null);
+const universeSpaces = pick("universe-spaces");
+if (universeSpaces)
+  universeSpaces.onclick = async () => {
+    const { openUniverseSpaces } = await import("/assets/universe-spaces.js");
+    await openUniverseSpaces(universeSpaces, { id, date: selectedDate(), fetchJson, recover });
+  };
 const planningButton = pick("journal-planning");
+let automaticRepeatKey;
+function scheduleCurrentRepeats() {
+  if (
+    !planningButton ||
+    !active.canPlanJournal ||
+    calendar.weekIdOf(selectedDate()) !== calendar.weekIdOf(localDate())
+  )
+    return;
+  const week = calendar.weekIdOf(localDate());
+  const made = new Set(
+    records("recurrence_week")
+      .filter(({ value }) => value.week_id === week)
+      .map(({ value }) => value.recurrence_id),
+  );
+  const due = records("recurrence").filter(
+    ({ value }) =>
+      value.start_week <= week && (!value.end_week || value.end_week >= week) && !made.has(value.id),
+  );
+  if (!due.length || document.querySelector("dialog[open]") || draft || changingStatus) return;
+  const marker =
+    week +
+    ":" +
+    due
+      .map(({ key }) => key)
+      .sort()
+      .join(",");
+  if (marker === automaticRepeatKey) return;
+  automaticRepeatKey = marker;
+  window.setTimeout(async () => {
+    await loadJob;
+    if (
+      !complete ||
+      !active?.canPlanJournal ||
+      draft ||
+      changingStatus ||
+      document.querySelector("dialog[open]") ||
+      calendar.weekIdOf(selectedDate()) !== week
+    ) {
+      automaticRepeatKey = undefined;
+      return;
+    }
+    try {
+      const proposed = await request("/journal-plan", { action: "repeat-apply", date: localDate() });
+      if (!proposed.ticket || !complete) return;
+      await request("/journal-plan", { action: "commit", ticket: proposed.ticket });
+      if (await reloadWorkspace()) status.textContent = "이번 주 반복 기록을 추가했습니다.";
+    } catch (error) {
+      if (error.status === 401 || error.status === 404) recover(error);
+      else if (error.status === 409) await reloadWorkspace();
+      else
+        status.textContent =
+          "반복 기록을 자동으로 추가하지 못했습니다. 반복·가져오기에서 다시 시도해 주세요.";
+    }
+  }, 0);
+}
 if (planningButton)
   mountJournalPlan(planningButton, {
     request,
@@ -605,6 +673,7 @@ function reset({ preserveSearch = false } = {}) {
   currentNoteMarkdown = "";
   memoOperation = null;
   memoUndo.clear();
+  automaticRepeatKey = undefined;
   memoTextDialog?.close();
   if (notesDownload) notesDownload.disabled = true;
   pendingKanbanMove = undefined;
@@ -615,6 +684,7 @@ function reset({ preserveSearch = false } = {}) {
   keys.clear();
   universeSnapshot = universeGraph = undefined;
   universeRelationUndo = undefined;
+  setRelationHistory(undefined);
   if (restoreRelationButton) restoreRelationButton.hidden = true;
   universeListSize = 40;
   boardCardLinks.clear();
@@ -755,7 +825,10 @@ function suspendExpiredEditor() {
 }
 
 function recover(error) {
-  if (error.status === 401) {
+  if (error.message === "SPACE_ARCHIVED") {
+    reset();
+    location.replace("/spaces?notice=space-archived");
+  } else if (error.status === 401) {
     if (suspendedEdit || suspendExpiredEditor()) return;
     reset();
     location.replace("/login");
@@ -3956,6 +4029,65 @@ function collectEvidence(key) {
 }
 
 const restoreRelationButton = pick("universe-restore-relation");
+const relationHistoryHost = pick("universe-relation-history");
+const relationUndo = pick("universe-relation-undo");
+const relationRedo = pick("universe-relation-redo");
+function setRelationHistory(spec) {
+  relationHistory = spec;
+  if (!relationHistoryHost) return;
+  relationHistoryHost.hidden = !spec;
+  relationUndo.hidden = spec?.reverted === true;
+  relationRedo.hidden = spec?.reverted !== true;
+}
+async function stepRelationHistory(revert, control) {
+  const history = relationHistory;
+  if (!history || Boolean(history.reverted) === revert || control.disabled) return;
+  const creation = !history.before;
+  const restoring = creation && !revert;
+  if (!history.pending) {
+    const row = keys.get("universe_relation:" + history.key);
+    if (!restoring && (!row?.edit || row.rev !== history.rev)) {
+      setRelationHistory(undefined);
+      status.textContent = "다른 기기에서 연결을 변경했습니다.";
+      return;
+    }
+    history.pending = {
+      action: creation ? (restoring ? "restore-relation" : "delete-relation") : "edit",
+      edit: restoring ? history.undo : row.edit,
+      values: creation ? {} : revert ? history.before : history.after,
+      opId: crypto.randomUUID(),
+      editedAt: new Date().toISOString(),
+    };
+  }
+  control.disabled = true;
+  try {
+    const result = await request("/universe-edit", history.pending);
+    setRelationHistory({
+      ...history,
+      pending: undefined,
+      reverted: revert,
+      rev: result.rev,
+      undo: result.undo,
+    });
+    const loaded = await reloadWorkspace();
+    status.textContent =
+      loaded && revert
+        ? "연결 변경을 실행 취소했습니다."
+        : loaded
+          ? "연결 변경을 다시 실행했습니다."
+          : "저장했습니다. 새로고침으로 확인해 주세요.";
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) recover(error);
+    else if (error.status === 409) {
+      setRelationHistory(undefined);
+      status.textContent = "연결 상태가 바뀌어 실행 기록을 적용할 수 없습니다.";
+    } else status.textContent = "저장 결과를 확인하지 못했습니다. 다시 시도해 주세요.";
+  } finally {
+    control.disabled = false;
+  }
+}
+if (relationUndo) relationUndo.onclick = () => void stepRelationHistory(true, relationUndo);
+if (relationRedo) relationRedo.onclick = () => void stepRelationHistory(false, relationRedo);
 restoreRelationButton?.addEventListener("click", async () => {
   if (!universeRelationUndo) return;
   restoreRelationButton.disabled = true;
@@ -4019,7 +4151,8 @@ function createUniverseRelationButton(node, graph) {
           ...payload,
           values: { ...values, from: endpoint(node), to: endpoint(graph.nodes.get(target)) },
         }),
-      saved: async () => {
+      saved: async (_, result) => {
+        setRelationHistory({ key: result.key, rev: result.rev });
         status.textContent = (await reloadWorkspace())
           ? "직접 연결을 추가했습니다."
           : "연결을 추가했습니다. 새로고침으로 확인해 주세요.";
@@ -4208,16 +4341,28 @@ function universeEditButton(row, title, fields, canDelete = false) {
   if (!row?.edit || active.schema !== 20) return null;
   const trigger = element("button", title, "quiet");
   trigger.type = "button";
-  trigger.onclick = () =>
+  trigger.onclick = () => {
+    let submitted;
     openUniverseEdit({
       host: journal,
       title,
       fields: fields.map((field) => ({ ...field, value: field.value ?? row.value[field.name] })),
       trigger,
       canDelete,
-      send: (payload) => request("/universe-edit", { ...payload, edit: row.edit }),
+      send: (payload) => {
+        submitted = payload.values;
+        return request("/universe-edit", { ...payload, edit: row.edit });
+      },
       saved: async (action, result) => {
+        if (action === "edit" && result?.key && submitted?.type)
+          setRelationHistory({
+            key: result.key,
+            rev: result.rev,
+            before: { type: row.value.relation_type, note: row.value.note, swap: submitted.swap },
+            after: submitted,
+          });
         if (result?.undo && restoreRelationButton) {
+          if (relationHistory?.key === row.key) setRelationHistory(undefined);
           universeRelationUndo = {
             action: "restore-relation",
             edit: result.undo,
@@ -4236,6 +4381,7 @@ function universeEditButton(row, title, fields, canDelete = false) {
       },
       recover,
     });
+  };
   return trigger;
 }
 
@@ -4255,6 +4401,8 @@ function render() {
   }
   if (addEntryButton) addEntryButton.hidden = active?.schema !== 20;
   if (planningButton) planningButton.hidden = !active.canPlanJournal;
+  scheduleCurrentRepeats();
+  if (createKnowledge) createKnowledge.hidden = !active.canPlanJournal;
   if (addWorkButton) addWorkButton.hidden = active?.schema !== 20;
   if (categoryButton) categoryButton.hidden = active.schema !== 20 || !categories.size;
   content.className = `journal-${view}`;
@@ -4433,6 +4581,12 @@ function render() {
         { name: "status", label: "상태", options: searchUi.cardStatuses },
       ]);
       if (edit) collect.after(edit);
+      if (active.canPlanJournal) {
+        const sources = element("button", "출처·관련 업무 관리", "quiet");
+        sources.type = "button";
+        sources.onclick = () => void manageKnowledge(sources, knowledgeKey);
+        (edit ?? collect).after(sources);
+      }
     }
     if (heading && knowledgeKey !== focusedKnowledge) {
       heading.focus();
@@ -4764,8 +4918,8 @@ function showPanel() {
   }
   dialog.closest(".journal-columns").classList.add("has-detail");
   if (restoreRelationButton) {
-    if (modal) preview.before(restoreRelationButton);
-    else pick("universe-map-tools").append(restoreRelationButton);
+    if (modal) preview.before(restoreRelationButton, relationHistoryHost);
+    else pick("universe-map-tools").append(restoreRelationButton, relationHistoryHost);
   }
   universeMap?.refresh();
 }
@@ -4775,7 +4929,7 @@ function closePanel() {
   cabiPreview = null;
   if (dialog.open) dialog.close();
   dialog.closest(".journal-columns").classList.remove("has-detail");
-  if (restoreRelationButton) pick("universe-map-tools").append(restoreRelationButton);
+  if (restoreRelationButton) pick("universe-map-tools").append(restoreRelationButton, relationHistoryHost);
   preview.replaceChildren();
   preview.hidden = true;
   universeMap?.refresh();

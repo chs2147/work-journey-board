@@ -706,6 +706,8 @@ export function pageFor(path, version, workspace, release) {
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
           ${["day", "week"].includes(view) ? '<button type="button" class="quiet journal-tool-link" id="journal-planning" hidden>반복·가져오기</button>' : ""}
+          ${["universe", "knowledge"].includes(view) ? '<button type="button" class="quiet journal-tool-link" id="knowledge-create" hidden>지식 카드 만들기</button>' : ""}
+          ${view === "universe" ? '<button type="button" class="quiet journal-tool-link" id="universe-spaces">여러 공간 지도</button>' : ""}
           ${
             ["more", "export", "settings", "knowledge", "insights"].includes(view)
               ? ""
@@ -743,6 +745,7 @@ export function pageFor(path, version, workspace, release) {
                     <button class="quiet" type="button" id="universe-list-toggle" aria-pressed="false">목록</button>
                     <button class="quiet" type="button" id="universe-evidence">근거 묶음</button>
                     <button class="quiet" type="button" id="universe-restore-relation" hidden>연결 삭제 취소</button>
+                    <span id="universe-relation-history" class="actions" hidden><button class="quiet" type="button" id="universe-relation-undo">연결 변경 실행 취소</button><button class="quiet" type="button" id="universe-relation-redo" hidden>연결 변경 다시 실행</button></span>
                   </div><p id="universe-map-status" class="record-meta" role="status" hidden></p>`
                   : view === "cabinet"
                     ? '<div class="secondary-filters"><label class="visually-hidden" for="cabinet-search">자료 검색</label><input type="search" id="cabinet-search" maxlength="100" autocomplete="off" placeholder="자료 제목 또는 본문"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="cabinet-kind" aria-label="자료 유형"><option value="">전체 유형</option><option value="note">업무노트</option><option value="board">업무 메모보드</option><option value="folder">폴더</option><option value="link">링크</option></select></div>'
@@ -998,6 +1001,7 @@ export function pageFor(path, version, workspace, release) {
       <div class="space-list-heading"><h2>워크스페이스 목록</h2><button id="edit-space-order" class="quiet" type="button" aria-pressed="false" hidden>${iconLabel("order", "목록 순서")}</button></div>
       <ul id="space-list" class="space-list"></ul>
       <details id="hidden-spaces" hidden><summary>숨긴 워크스페이스</summary><ul class="space-list"></ul></details>
+      <details id="archived-spaces" hidden><summary>보관한 워크스페이스</summary><ul class="space-list"></ul></details>
       <template id="space-order-up">${iconLabel("up", "")}</template>
       <template id="space-order-down">${iconLabel("down", "")}</template>
       <div id="empty-spaces" hidden>

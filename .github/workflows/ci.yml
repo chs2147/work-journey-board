@@ -97,7 +97,7 @@ jobs:
       - run: npm run build --prefix web
 
       - name: Web design boundary (docs/web-design-layer.md)
-        run: node --test web/design-boundary.test.mjs web/journal-plan.test.mjs
+        run: node --test web/design-boundary.test.mjs web/journal-plan.test.mjs web/knowledge-plan.test.mjs
 
       - name: Web production promote logic (scripts/web-promote.mjs)
         run: node --test scripts/web-promote.test.mjs

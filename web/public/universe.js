@@ -20,7 +20,9 @@ function typeLabel(node) {
 
 function context(node, categories, dated = true) {
   const work = node.kind !== "category" && categories.get(node.category)?.name;
-  return [typeLabel(node), work, dated && (node.week ?? node.date)].filter(Boolean).join(" · ");
+  return [node.spaceName, typeLabel(node), work, dated && (node.week ?? node.date)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function makeLink(text, href) {

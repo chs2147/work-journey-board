@@ -104,6 +104,8 @@ const assets = new Map(
     ],
     ["/assets/memo-image-upload.js", ["text/javascript; charset=utf-8", "./public/memo-image-upload.js"]],
     ["/assets/journal-plan.js", ["text/javascript; charset=utf-8", "./public/journal-plan.js"]],
+    ["/assets/knowledge-plan.js", ["text/javascript; charset=utf-8", "./public/knowledge-plan.js"]],
+    ["/assets/universe-spaces.js", ["text/javascript; charset=utf-8", "./public/universe-spaces.js"]],
     [
       "/assets/context-menu-policy.js",
       ["text/javascript; charset=utf-8", "./.vercel/generated/context-menu-policy.js"],
@@ -260,11 +262,12 @@ export function createWebHandler({
   revision = "local",
   openBeta = false,
   vercel = false,
+  workspaceArchiveEnabled = false,
   workspaceKey = randomBytes(32),
 }) {
   const workspaces = createWorkspaceAccess(upstream, workspaceKey);
   const workspaceApi = new RegExp(
-    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|entry-history|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-order|memo-board|memo-image-grant|memo-image-commit|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|universe-edit|journal-plan|delete)$`,
+    `^/api/spaces/(${workspaceIdPattern})/(header|records|changes|entries|category-create|category|category-order|category-lifecycle|tags|text|state|entry-history|move|kanban-manage|cabinet-manage|cabi-note|cabi-note-order|memo-board|memo-image-grant|memo-image-commit|cabi-note-manage|transfer|entry-structure|entry-bulk-state|day-mark|calendar|summary|appearance|universe-edit|journal-plan|archive|restore|delete)$`,
   );
   const noteImageApi = new RegExp(`^/api/spaces/(${workspaceIdPattern})/note-image/([a-zA-Z0-9_-]{50,512})$`);
   const workspacePage = new RegExp(`^/app/(${workspaceIdPattern})/(${workspaceViews})$`);
@@ -356,6 +359,14 @@ export function createWebHandler({
     confirmDeletion(payload, space.name);
     await upstream.deleteSpace(session, id);
     return { removed: true };
+  }
+
+  async function archiveSpace(session, id, archived) {
+    if (!workspaceArchiveEnabled) throw new WebError("SPACE_ARCHIVE_UNAVAILABLE", 503);
+    if (!(await upstream.list(session)).some((item) => item.id === id))
+      throw new WebError("SPACE_NOT_FOUND", 404);
+    await store.setSpaceArchive(session.accountId, id, archived);
+    return { archived };
   }
 
   async function deleteAccount(request, res, key) {
@@ -473,6 +484,16 @@ export function createWebHandler({
       const { pathname: path, searchParams } = new URL(request.url, origin);
       const key = readCookie(request, "session");
       const space = path.match(workspaceApi);
+      const image = path.match(noteImageApi);
+      if (
+        workspaceArchiveEnabled &&
+        (space || image) &&
+        (!space || !["archive", "restore"].includes(space[2]))
+      ) {
+        const session = (await loadSession(key)).value;
+        if (await store.isSpaceArchived(session.accountId, (space ?? image)[1]))
+          throw new WebError("SPACE_ARCHIVED", 409);
+      }
       const view = path.match(workspacePage);
       if (request.method === "GET") {
         const asset = assets.get(path);
@@ -495,11 +516,18 @@ export function createWebHandler({
           });
         }
         if (path === "/api/spaces") {
-          const result = await withSession(key, async (session) => ({
-            email: session.email,
-            spaces: await upstream.list(session),
-            orderScope: workspaces.spaceOrderScope(session),
-          }));
+          const result = await withSession(key, async (session) => {
+            const all = await upstream.list(session);
+            const archived = workspaceArchiveEnabled
+              ? await store.archivedSpaces(session.accountId)
+              : new Set();
+            return {
+              email: session.email,
+              spaces: all.filter(({ id }) => !archived.has(id)),
+              ...(workspaceArchiveEnabled && { archivedSpaces: all.filter(({ id }) => archived.has(id)) }),
+              orderScope: workspaces.spaceOrderScope(session),
+            };
+          });
           return json(res, 200, result);
         }
         if (path === "/api/account") {
@@ -522,7 +550,6 @@ export function createWebHandler({
             throw error;
           }
         }
-        const image = path.match(noteImageApi);
         if (image) return await sendNoteImage(res, key, image[1], image[2]);
         if (space?.[2] === "cabi-note") {
           const result = await withSession(key, (session) =>
@@ -555,10 +582,17 @@ export function createWebHandler({
           "/spaces/new",
         ].includes(path);
         if (path === "/" || path === "/spaces" || path === "/login" || webPage || protectedEntry) {
-          const active = activeSession(key && (await store.getSession(key)));
+          const stored = key && (await store.getSession(key));
+          const active = activeSession(stored);
           if (path === "/" || (webPage && !view && !protectedEntry))
             return redirect(res, active ? "/spaces" : "/login");
           if ((view || protectedEntry) && !active) return redirect(res, "/login");
+          if (
+            view &&
+            workspaceArchiveEnabled &&
+            (await store.isSpaceArchived(stored.value.accountId, view[1]))
+          )
+            return redirect(res, "/spaces?notice=space-archived");
           if (view?.[2] === "summary" && searchParams.get("tab") === "progress") {
             searchParams.delete("tab");
             const query = searchParams.toString();
@@ -619,6 +653,8 @@ export function createWebHandler({
             workspaces.grantMemoImage(session, id, payload, allowedOrigin),
           "memo-image-commit": workspaces.commitMemoImage,
           "journal-plan": workspaces.planJournal,
+          archive: (session, id) => archiveSpace(session, id, true),
+          restore: (session, id) => archiveSpace(session, id, false),
           "universe-edit": workspaces.saveUniverseText,
           "cabi-note-manage": workspaces.manageCabiNote,
           "day-mark": workspaces.saveDayMark,
@@ -740,6 +776,7 @@ export function createConfiguredWebHandler(env) {
     openBeta: production,
     vercel: ["preview", "production"].includes(env.VERCEL_ENV),
     workspaceKey,
+    workspaceArchiveEnabled: env.WJB_WEB_WORKSPACE_ARCHIVE_ENABLED === "1",
   });
 }
 

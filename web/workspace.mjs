@@ -1,6 +1,7 @@
 /* global Buffer */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from "node:crypto";
 import { journalPlan } from "./.vercel/generated/journal-plan-data.mjs";
+import { knowledgePlan } from "./.vercel/generated/knowledge-plan-data.mjs";
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
 import {
@@ -317,11 +318,18 @@ export function createWorkspaceAccess(upstream, secret) {
       throw new WebError("UNIVERSE_EDIT_CONFLICT", 409);
     }
     if (result.applied !== true) throw invalidUpstream();
-    if (action !== "delete") return { saved: true };
-    if (result.key !== base.key || !Number.isSafeInteger(result.rev) || result.rev !== base.rev + 1)
+    if (
+      typeof result.key !== "string" ||
+      !recordKey.test(result.key) ||
+      !Number.isSafeInteger(result.rev) ||
+      result.rev !== (base?.rev ?? 0) + 1 ||
+      (base && result.key !== base.key)
+    )
       throw invalidUpstream();
+    if (action !== "delete") return { saved: true, key: result.key, rev: result.rev };
     return {
       saved: true,
+      rev: result.rev,
       undo: seal(session, id, { key: result.key, rev: result.rev }, universeUndoPurpose),
     };
   }
@@ -393,6 +401,7 @@ export function createWorkspaceAccess(upstream, secret) {
         rev >= 0 &&
         (rev === 0 || (typeof record.seq === "string" && sequence.test(record.seq) && record.seq !== "0"))
       ) {
+        if (record.table === "universe_relation") result.rev = rev;
         result.edit = seal(
           session,
           id,
@@ -434,6 +443,16 @@ export function createWorkspaceAccess(upstream, secret) {
         : null;
     }
     if (view === "board") {
+      if (upstream.journalPlanningEnabled && ["recurrence", "recurrence_week"].includes(record.table)) {
+        const value = record.value;
+        const fields =
+          record.table === "recurrence" ? ["id", "start_week", "end_week"] : ["recurrence_id", "week_id"];
+        return {
+          table: record.table,
+          key: record.key,
+          value: value && Object.fromEntries(fields.map((key) => [key, value[key]])),
+        };
+      }
       if (["week_note", "note_asset"].includes(record.table))
         return project(record, session, id, null, "notes");
       if (record.table === "knowledge_card" || record.table === "knowledge_card_source") {
@@ -1097,7 +1116,9 @@ export function createWorkspaceAccess(upstream, secret) {
       const info = await header(session, id);
       if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
       const { rows, head } = await journalSnapshot(session, id, info.manifest);
-      const plan = journalPlan(rows, payload);
+      const plan = ["knowledge-options", "knowledge-save"].includes(payload.action)
+        ? knowledgePlan(rows, payload)
+        : journalPlan(rows, payload);
       if (!plan) throw invalid();
       if (!plan.changes) return plan;
       const { changes, ...preview } = plan;

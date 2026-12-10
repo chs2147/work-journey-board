@@ -291,6 +291,7 @@ async function fixture(
     universeRelationEnabled = false,
     memoImagesEnabled = false,
     journalPlanningEnabled = false,
+    workspaceArchiveEnabled = false,
     cabinetManagementEnabled = false,
     calendarPolicy,
     additionalBoardRecords = [],
@@ -1515,7 +1516,15 @@ async function fixture(
       }
     },
   });
-  handler = createWebHandler({ origin, publicOrigin, upstream, store, now: () => clock, vercel });
+  handler = createWebHandler({
+    origin,
+    publicOrigin,
+    upstream,
+    store,
+    now: () => clock,
+    vercel,
+    workspaceArchiveEnabled,
+  });
   return {
     origin,
     publicOrigin,
@@ -5580,6 +5589,10 @@ test(
     await addRelation.getByRole("button", { name: "저장", exact: true }).tap();
     await addRelation.waitFor({ state: "hidden" });
     await detail.getByText("휴대폰에서 추가한 연결", { exact: true }).waitFor();
+    await detail.getByRole("button", { name: "연결 변경 실행 취소", exact: true }).tap();
+    await detail.getByText("휴대폰에서 추가한 연결", { exact: true }).waitFor({ state: "detached" });
+    await detail.getByRole("button", { name: "연결 변경 다시 실행", exact: true }).tap();
+    await detail.getByText("휴대폰에서 추가한 연결", { exact: true }).waitFor();
     await detail.getByRole("button", { name: "닫기", exact: true }).tap();
     await detail.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "근거 묶음", exact: true }).tap();
@@ -6216,3 +6229,82 @@ test("online planning previews a task template, applies its signed batch once an
   assert.equal((await commit(next.ticket)).status, 200);
   assert.equal((await commit(next.ticket)).status, 200);
 });
+
+test("online workspace archiving is account-scoped and restoring reopens the same records", async (t) => {
+  const { request, store } = await fixture(t, { workspaceArchiveEnabled: true });
+  const signIn = async (email) => {
+    const issued = await request("/api/auth/code", { payload: { email, agreed: true, version } });
+    return cookies(await request("/api/auth/verify", { cookies: cookies(issued), payload: { code } }));
+  };
+  const owner = await signIn(email);
+  const foreign = await signIn(secondEmail);
+  const target = "/api/spaces/" + spaceId;
+  assert.equal((await request(target + "/archive", { cookies: foreign, payload: {} })).status, 404);
+  assert.equal((await request(target + "/archive", { cookies: owner, payload: {} })).status, 200);
+  assert.equal((await request(target + "/archive", { cookies: owner, payload: {} })).status, 200);
+  assert.equal(await store.isSpaceArchived(secondId, spaceId), false);
+  const listing = await (await request("/api/spaces", { cookies: owner })).json();
+  assert.equal(listing.spaces.length, 0);
+  assert.equal(listing.archivedSpaces[0].id, spaceId);
+  assert.equal(
+    (await request("/app/" + spaceId + "/week", { cookies: owner })).headers.get("location"),
+    "/spaces?notice=space-archived",
+  );
+  assert.equal((await request(target + "/records?manifest=" + manifest, { cookies: owner })).status, 409);
+  assert.equal((await request(target + "/restore", { cookies: foreign, payload: {} })).status, 404);
+  assert.equal((await request(target + "/restore", { cookies: owner, payload: {} })).status, 200);
+  const data = await (await request(target + "/changes?after=0", { cookies: owner })).json();
+  assert.equal(data.records[0].value.text, "데스크탑 최신 기록");
+  assert.equal((await (await request("/api/spaces", { cookies: owner })).json()).archivedSpaces.length, 0);
+});
+
+test(
+  "Chromium browses two Universe spaces and creates a knowledge card from an online memo",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const { origin } = await fixture(t, { weeklyLayout: true, journalPlanningEnabled: true });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 860 }, hasTouch: true });
+    page.setDefaultTimeout(10000);
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).click();
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + "/app/" + spaceId + "/universe");
+    await page.getByRole("button", { name: "여러 공간 지도", exact: true }).click();
+    const map = page.getByRole("dialog", { name: "여러 공간 지도" });
+    await map.getByRole("checkbox", { name: "빈 검증 공간" }).check();
+    await map.getByRole("button", { name: "선택한 공간 보기" }).click();
+    await map.getByText(/2개 공간 · 연결 항목/).waitFor();
+    await map
+      .getByRole("button", { name: /주간 검토 메모/ })
+      .first()
+      .click();
+    assert.match(
+      await map.getByRole("link", { name: "원본 열기" }).first().getAttribute("href"),
+      new RegExp("/app/" + spaceId + "/notes"),
+    );
+    await map.getByRole("button", { name: "지도", exact: true }).click();
+    await map.locator("canvas").first().waitFor();
+    await map.getByRole("button", { name: "닫기" }).click();
+
+    await page.getByRole("button", { name: "지식 카드 만들기", exact: true }).click();
+    const card = page.getByRole("dialog", { name: "지식 카드 만들기" });
+    await card.getByLabel("제목", { exact: true }).fill("웹 지식 카드");
+    await card.getByLabel("출처 검색").fill("주간 검토 메모");
+    await card.getByRole("button", { name: "검색", exact: true }).click();
+    await card
+      .getByLabel("출처 선택")
+      .locator("option")
+      .filter({ hasText: "주간 검토 메모" })
+      .waitFor({ state: "attached" });
+    await card.getByRole("button", { name: "출처 추가", exact: true }).click();
+    await card.getByRole("button", { name: "저장" }).click();
+    await page.getByRole("heading", { name: "웹 지식 카드" }).waitFor();
+    await page.getByRole("heading", { name: "출처 1개" }).waitFor();
+  },
+);

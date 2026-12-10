@@ -19,6 +19,13 @@ insert into auth.users values
 \ir ../migrations/20261127113752_wj_web_sessions.sql
 \ir ../migrations/20261128065604_wjb_web_live_role.sql
 \ir session_role_isolation.sql
+\ir ../migrations/20261210044427_wjb_web_workspace_archive.sql
+
+do $$begin
+    assert not has_table_privilege('wj_web_app','wj_web.workspace_archive','SELECT');
+    assert not has_table_privilege('wj_web_live','wj_web_preview.workspace_archive','SELECT');
+    assert not has_table_privilege('authenticated','wj_web_preview.workspace_archive','SELECT');
+end$$;
 
 alter role wj_web_app password :'app_password';
 alter role wj_web_live password :'app_password';

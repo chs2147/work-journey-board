@@ -56,6 +56,7 @@ export function mountJournalPlan(trigger, { request, selectedDate, canOpen, save
     const kind = select(form, "작업", [
       ["repeat-create", "기록을 매주 반복"],
       ["repeat-update", "반복 규칙 관리"],
+      ["repeat-delete", "반복 규칙 삭제"],
       ["repeat-apply", "이 주의 반복 기록 가져오기"],
       ["carry", "과거 기록 일괄 가져오기"],
       ["template-import", "업무 템플릿 가져오기"],
@@ -87,6 +88,13 @@ export function mountJournalPlan(trigger, { request, selectedDate, canOpen, save
         );
         const important = input("생성 시 중요 표시", "checkbox");
         values = () => ({ source: source.value, important: important.checked });
+      } else if (kind.value === "repeat-delete") {
+        const rule = select(
+          section,
+          "삭제할 반복 규칙",
+          options.rules.map(({ id, text }) => [id, text]),
+        );
+        values = () => ({ rule: rule.value });
       } else if (kind.value === "repeat-update") {
         const rule = select(
           section,
@@ -99,11 +107,14 @@ export function mountJournalPlan(trigger, { request, selectedDate, canOpen, save
           ["월", "화", "수", "목", "금", "토", "일"].map((label, i) => [i + 1, label]),
         );
         const end = input("종료 주에 속한 날짜", "date");
+        const text = input("본 항목 문구", "text");
+        text.maxLength = 2000;
         const important = input("생성 시 중요 표시", "checkbox");
         const update = () => {
           const selected = options.rules.find(({ id }) => id === rule.value);
           day.value = selected?.day ?? 1;
           end.value = selected?.endDate ?? "";
+          text.value = selected?.text ?? "";
           important.checked = selected?.important ?? false;
         };
         rule.onchange = update;
@@ -112,6 +123,7 @@ export function mountJournalPlan(trigger, { request, selectedDate, canOpen, save
           rule: rule.value,
           day: Number(day.value),
           end: end.value,
+          text: text.value,
           important: important.checked,
         });
       } else if (kind.value === "carry") {
@@ -206,6 +218,11 @@ export function mountJournalPlan(trigger, { request, selectedDate, canOpen, save
     save.onclick = async () => {
       if (busy || !ticket) return;
       if (kind.value === "template-delete" && !confirm("저장한 템플릿을 삭제할까요?")) return;
+      if (
+        kind.value === "repeat-delete" &&
+        !confirm("반복 규칙을 삭제할까요? 이미 생성한 기록은 유지됩니다.")
+      )
+        return;
       lock(true);
       try {
         await request("/journal-plan", { action: "commit", ticket });

@@ -175,8 +175,14 @@ export function journalPlan(rows, request) {
   }
   if (action === "repeat-update") {
     const row = ruleRows.find(({ value }) => value.id === request.rule);
+    const first = lines.find(({ value }) => value.recurrence_id === request.rule && value.seq === 1);
+    const text = trim(request.text);
     if (
       !row ||
+      !first ||
+      !text ||
+      [...text].length > 2000 ||
+      text.includes("\0") ||
       typeof request.important !== "boolean" ||
       !Number.isInteger(request.day) ||
       request.day < 1 ||
@@ -190,7 +196,21 @@ export function journalPlan(rows, request) {
       end_week: request.end ? weekIdOf(request.end) : null,
       updated_at: stamp,
     });
-    return { ...result(), summary: "반복의 요일·종료 주·중요 표시를 변경합니다." };
+    if (first.value.text !== text) update(first, { text });
+    return { ...result(), summary: "앞으로 생성할 반복 기록의 문구·요일·종료 주·중요 표시를 변경합니다." };
+  }
+  if (action === "repeat-delete") {
+    if (!ruleRows.some(({ value }) => value.id === request.rule)) return null;
+    for (const row of entries.filter(({ value }) => value.recurrence_id === request.rule))
+      update(row, { recurrence_id: null });
+    for (const { value } of lines.filter(({ value }) => value.recurrence_id === request.rule))
+      write("recurrence_line", [value.recurrence_id, value.seq], null);
+    for (const { value } of active("recurrence_week").filter(
+      ({ value }) => value.recurrence_id === request.rule,
+    ))
+      write("recurrence_week", [value.recurrence_id, value.week_id], null);
+    write("recurrence", [request.rule], null);
+    return { ...result(), summary: "반복 규칙을 삭제합니다. 이미 생성한 업무 기록은 유지됩니다." };
   }
   if (action === "repeat-apply") {
     const week = weekIdOf(date);

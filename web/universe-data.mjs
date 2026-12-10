@@ -297,9 +297,42 @@ export function originalLink(workspace, node, anchor) {
   const route =
     { entry: "day", note: "notes", cabinet: "cabinet", card: "knowledge" }[node.kind] ?? "universe";
   const field = { entry: "record", cabinet: "material", card: "card" }[node.kind];
-  if (field) params.set(field, node.key);
+  if (field) params.set(field, node.originalKey ?? node.key);
   if (node.kind === "entry") params.set("from", "universe");
-  if (route === "universe") params.set("node", node.key);
+  if (route === "universe") params.set("node", node.originalKey ?? node.key);
   const fragment = node.kind === "note" ? "#memo-" + encodeURIComponent(node.id) : "";
   return `/app/${workspace}/${route}?${params}${fragment}`;
+}
+
+export function mergeUniverseSpaces(spaces) {
+  const merged = { nodes: new Map(), links: new Map(), children: new Map() };
+  for (const { id, name, records } of spaces) {
+    const graph = buildUniverse(records);
+    const scope = (key) => key && hash(["space-node", [id, key]]);
+    const nodes = new Map();
+    for (const node of graph.nodes.values()) {
+      const scoped = {
+        ...node,
+        key: scope(node.key),
+        originalKey: node.key,
+        spaceId: id,
+        spaceName: name,
+        groupKey: scope(node.groupKey),
+        parent: scope(node.parent),
+      };
+      nodes.set(node.key, scoped);
+      merged.nodes.set(scoped.key, scoped);
+    }
+    for (const [key, links] of graph.links)
+      merged.links.set(
+        scope(key),
+        links.map((link) => ({ ...link, node: nodes.get(link.node.key) })),
+      );
+    for (const [key, children] of graph.children)
+      merged.children.set(
+        scope(key),
+        children.map((node) => nodes.get(node.key)),
+      );
+  }
+  return merged;
 }

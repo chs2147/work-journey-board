@@ -57,6 +57,31 @@ test("repeat creation preserves the group and materializes each week once", () =
     ],
   );
   assert.equal(apply(activeRows(withRule, generated)).changes.length, 0);
+  const rule = created.changes.find(({ table }) => table === "recurrence").value.id;
+  const edit = journalPlan(withRule, {
+    action: "repeat-update",
+    date: "2026-12-14",
+    rule,
+    day: 2,
+    end: "",
+    text: "다음 주부터 바뀐 문구",
+    important: false,
+  });
+  assert.equal(
+    edit.changes.find(({ table }) => table === "recurrence_line").value.text,
+    "다음 주부터 바뀐 문구",
+  );
+  const removed = journalPlan(activeRows(withRule, generated), {
+    action: "repeat-delete",
+    date: "2026-12-14",
+    rule,
+  });
+  assert.equal(removed.changes.find(({ table }) => table === "recurrence").value, null);
+  assert.ok(
+    removed.changes
+      .filter(({ table }) => table === "entry_item")
+      .every(({ value }) => value.recurrence_id === null),
+  );
 });
 
 test("carry keeps hierarchy, skips completed roots and preserves record links", () => {
