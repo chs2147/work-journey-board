@@ -103,6 +103,13 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "memoRestore"]))
+      return (
+        typeof p.opId === "string" &&
+        uuid.test(p.opId) &&
+        typeof p.memoRestore === "string" &&
+        uuid.test(p.memoRestore)
+      );
     if (keys(p, ["workspaceId", "opId", "universeRelation"]))
       return typeof p.opId === "string" && uuid.test(p.opId) && checkUniverseRelation(p.universeRelation);
     if (keys(p, ["workspaceId", "opId", "memoDelete"])) {

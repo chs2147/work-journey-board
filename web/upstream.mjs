@@ -109,6 +109,7 @@ export function createDevUpstream({
       params.kanbanManage ||
       params.cabinetManage ||
       params.memoDelete ||
+      params.memoRestore ||
       params.universeRelation ||
       params.entryTransfer ||
       params.tagManage ||
@@ -371,6 +372,8 @@ export function createDevUpstream({
       workspaceCall(session, "/sync/push", { workspaceId, opId, cabinetManage }),
     deleteMemoObjects: (session, workspaceId, opId, memoDelete) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, memoDelete }),
+    restoreMemoObjects: (session, workspaceId, opId, memoRestore) =>
+      workspaceCall(session, "/sync/push", { workspaceId, opId, memoRestore }),
     manageUniverseRelation: (session, workspaceId, opId, universeRelation) =>
       workspaceCall(session, "/sync/push", { workspaceId, opId, universeRelation }),
     manageKanban: (session, workspaceId, opId, kanbanManage) =>

@@ -12,6 +12,7 @@ export function memoImageUpload({ request, submit, busy, status }) {
   const input = document.createElement("input");
   input.type = "file";
   input.hidden = true;
+  input.multiple = true;
   input.accept = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
   const retry = document.createElement("button");
   retry.type = "button";
@@ -35,8 +36,8 @@ export function memoImageUpload({ request, submit, busy, status }) {
 
   async function start(files, position) {
     if (busy() || pick.disabled) return;
-    if (files.length !== 1 || !imageFile(files[0])) {
-      status.textContent = "이미지 한 장을 선택해 주세요.";
+    if (!files.length || files.length > 8 || !files.every(imageFile)) {
+      status.textContent = "이미지 파일만 한 번에 최대 8장 선택해 주세요.";
       return;
     }
     pick.disabled = true;
@@ -46,29 +47,37 @@ export function memoImageUpload({ request, submit, busy, status }) {
     try {
       const { prepareImage, ImageInputError, IMAGE_TARGET_BYTES, base64Bytes } =
         await import("/assets/memo-image-data.js");
-      let image;
-      try {
-        image = await prepareImage(files[0]);
-      } catch (error) {
-        if (!(error instanceof ImageInputError)) throw error;
-        status.textContent = error.message;
-        return;
+      const items = [];
+      for (const file of files) {
+        let image;
+        try {
+          image = await prepareImage(file);
+        } catch (error) {
+          if (!(error instanceof ImageInputError)) throw error;
+          status.textContent = error.message;
+          return;
+        }
+        if (image.bytes > IMAGE_TARGET_BYTES) {
+          status.textContent = "저장용 이미지가 8MB를 초과합니다.";
+          return;
+        }
+        if (!controls.isConnected || busy()) return;
+        const bytes = base64Bytes(image.data);
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+        items.push({
+          bytes,
+          metadata: {
+            id: crypto.randomUUID(),
+            mime: image.mime,
+            width: image.width,
+            height: image.height,
+            bytes: bytes.length,
+            sha256,
+          },
+        });
       }
-      if (image.bytes > IMAGE_TARGET_BYTES) {
-        status.textContent = "저장용 이미지가 8MB를 초과합니다.";
-        return;
-      }
-      if (!controls.isConnected || busy()) return;
-      const bytes = base64Bytes(image.data);
-      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-      if (!controls.isConnected || busy()) return;
-      const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      await save({
-        opId: crypto.randomUUID(),
-        position,
-        metadata: { mime: image.mime, width: image.width, height: image.height, bytes: bytes.length, sha256 },
-        bytes,
-      });
+      if (controls.isConnected && !busy()) await save({ opId: crypto.randomUUID(), position, items });
     } catch {
       if (controls.isConnected) status.textContent = "이미지 파일을 읽지 못했습니다.";
     } finally {
@@ -86,12 +95,17 @@ export function memoImageUpload({ request, submit, busy, status }) {
         attempt.position ?? {},
         attempt.opId,
         async (board) => {
-          attempt.grant ??= await request("/memo-image-grant", { ...board, image: attempt.metadata });
-          if (!attempt.grant.ready && !attempt.uploaded) {
-            const result = await fetch(attempt.grant.url, {
+          attempt.grant ??= await request("/memo-image-grant", {
+            ...board,
+            images: attempt.items.map(({ metadata }) => metadata),
+          });
+          for (const [index, upload] of attempt.grant.uploads.entries()) {
+            const item = attempt.items[index];
+            if (upload.ready || item.uploaded) continue;
+            const result = await fetch(upload.url, {
               method: "PUT",
-              headers: { "content-type": "application/octet-stream", "x-wjb-upload": attempt.grant.upload },
-              body: attempt.bytes,
+              headers: { "content-type": "application/octet-stream", "x-wjb-upload": upload.upload },
+              body: item.bytes,
               credentials: "omit",
               redirect: "error",
             });
@@ -108,7 +122,7 @@ export function memoImageUpload({ request, submit, busy, status }) {
               throw error;
             }
             await result.body?.cancel();
-            attempt.uploaded = true;
+            item.uploaded = true;
           }
           await request("/memo-image-commit", { ticket: attempt.grant.ticket });
         },

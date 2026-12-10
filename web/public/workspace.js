@@ -591,6 +591,7 @@ function reset({ preserveSearch = false } = {}) {
   cabinetLinks = [];
   currentNoteMarkdown = "";
   memoOperation = null;
+  memoUndo.clear();
   memoTextDialog?.close();
   if (notesDownload) notesDownload.disabled = true;
   pendingKanbanMove = undefined;
@@ -2149,6 +2150,7 @@ function renderBoardContext(categories) {
 }
 let memoOperation;
 let memoTextDialog;
+const memoUndo = new Map();
 function memoRelations(doc, send) {
   const boxes = doc?.boxes.filter((box) => box.id) ?? [];
   if (boxes.length < 2) return null;
@@ -2269,6 +2271,7 @@ function memoRelations(doc, send) {
 function memoEditing(row, week) {
   if (active.schema !== 20 || (row ? !row.boardEdit || !row.value.boxes : !week)) return null;
   const board = row?.boardEdit ?? null;
+  const boardId = row?.key ?? week;
   const send = async (
     payload,
     onError,
@@ -2278,8 +2281,11 @@ function memoEditing(row, week) {
     if (memoOperation) return;
     const attempt = (memoOperation = { ...payload, board, week, opId });
     try {
-      await save(attempt);
+      const receipt = await save(attempt);
       if (memoOperation !== attempt) return;
+      if (receipt?.undo && attempt.action === "delete-objects")
+        memoUndo.set(boardId, { undo: receipt.undo, opId: crypto.randomUUID() });
+      if (attempt.action === "restore-objects") memoUndo.delete(boardId);
       memoTextDialog?.close();
       const refreshed = await reloadWorkspace();
       if (memoOperation === attempt)
@@ -2629,6 +2635,28 @@ function memoEditing(row, week) {
   removeSelected.type = "button";
   removeSelected.hidden = true;
   let pendingRemoval;
+  const undoRemoval = element("button", "객체 삭제 취소", "quiet journal-tool-link");
+  undoRemoval.type = "button";
+  undoRemoval.onclick = async () => {
+    const pending = memoUndo.get(boardId);
+    if (!pending || memoOperation) return;
+    undoRemoval.disabled = true;
+    try {
+      const result = await send(
+        { action: "restore-objects", undo: pending.undo },
+        (error) => {
+          if (error.status === 409) {
+            memoUndo.delete(boardId);
+            undoRemoval.remove();
+          }
+        },
+        pending.opId,
+      );
+      if (result?.refreshed) status.textContent = "삭제한 객체와 연결을 복원했습니다.";
+    } finally {
+      undoRemoval.disabled = false;
+    }
+  };
   async function deleteObjects(objects) {
     if (memoOperation || memoTextDialog?.open || !objects.length) return;
     const sameAttempt = pendingRemoval && JSON.stringify(objects) === JSON.stringify(pendingRemoval.objects);
@@ -2761,6 +2789,7 @@ function memoEditing(row, week) {
       importControl,
       row?.value.boxes.filter((box) => box.position && box.id).length > 1 ? selectMode : null,
       board && active.canDeleteMemoObjects ? removeSelected : null,
+      memoUndo.has(boardId) ? undoRemoval : null,
       memoRelations(row?.value, send),
     ].filter(Boolean),
     select(box, card) {

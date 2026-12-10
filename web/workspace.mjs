@@ -140,6 +140,7 @@ const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"
 const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
 const memoBoardPurpose = "/memo-board";
+const memoUndoPurpose = "/memo-board-undo";
 const memoImageCommitPurpose = "/memo-image-commit";
 const universeEditPurpose = "/universe-edit";
 const universeUndoPurpose = "/universe-relation-undo";
@@ -961,51 +962,61 @@ export function createWorkspaceAccess(upstream, secret) {
       const response = await upstream.readAsset(session, id, asset.objectId, signal);
       return { ...asset, response };
     },
-    async grantMemoImage(session, id, { board, week, opId, image, x, y }, origin) {
+    async grantMemoImage(session, id, { board, week, opId, image, images, x, y }, origin) {
       if (!upstream.memoImageOrigin) throw new WebError("MEMO_IMAGE_UNAVAILABLE", 503);
-      const { mime, width, height, bytes, sha256 } = image ?? {};
+      const batch = images === undefined ? [{ ...image, id: opId }] : images;
       if (
         typeof opId !== "string" ||
         !uuid.test(opId) ||
-        !IMAGE_MIMES.includes(mime) ||
-        ![width, height].every((size) => Number.isInteger(size) && size >= 1 && size <= IMAGE_MAX_EDGE) ||
-        width * height > IMAGE_MAX_PIXELS ||
-        !Number.isInteger(bytes) ||
-        bytes < 1 ||
-        bytes > maxMemoImageBytes ||
-        typeof sha256 !== "string" ||
-        !recordKey.test(sha256) ||
+        !Array.isArray(batch) ||
+        batch.length < 1 ||
+        batch.length > 8 ||
+        batch.some((item) => {
+          const { id, mime, width, height, bytes, sha256 } = item ?? {};
+          return (
+            typeof id !== "string" ||
+            !uuid.test(id) ||
+            !IMAGE_MIMES.includes(mime) ||
+            ![width, height].every((size) => Number.isInteger(size) && size >= 1 && size <= IMAGE_MAX_EDGE) ||
+            width * height > IMAGE_MAX_PIXELS ||
+            !Number.isInteger(bytes) ||
+            bytes < 1 ||
+            bytes > maxMemoImageBytes ||
+            typeof sha256 !== "string" ||
+            !recordKey.test(sha256)
+          );
+        }) ||
         ((x !== undefined || y !== undefined) && (!memoCoordinate(x) || !memoCoordinate(y)))
       )
         throw invalid();
+      const ids = new Set(batch.map(({ id }) => id));
+      if (ids.size !== batch.length) throw invalid();
       const info = await header(session, id);
       if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
       const { base, value, doc } = await memoBoardRevision(session, id, board, week, true, info);
-      if (doc.boxes.some((box) => box?.id === opId)) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+      if (doc.boxes.some((box) => ids.has(box?.id))) throw new WebError("MEMO_BOARD_CONFLICT", 409);
       const weekly = base.table === "week_note";
       const place = appendMemoPosition(doc.boxes);
-      doc.boxes.push({
-        id: opId,
-        kind: "image",
-        x: snap(x ?? place.x),
-        y: snap(y ?? Math.min(16000, place.y)),
-        w: clampImageWidth(Math.min(IMAGE_FIRST_W, width)),
-        z: place.z,
-        asset: opId,
-        caption: "",
-      });
       const stamp = new Date().toISOString();
-      const next = { ...value, doc: JSON.stringify(doc), updated_at: stamp };
-      if (!weekly) next.revision = value.revision + 1;
-      if (Buffer.byteLength(JSON.stringify(next)) > 262144) throw new WebError("SPACE_LIMIT", 413);
       const table = weekly ? "note_asset" : "cabi_asset";
-      const changes = [
-        {
+      const changes = batch.map(({ id: objectId, mime, width, height, bytes, sha256 }, index) => {
+        const w = clampImageWidth(Math.min(IMAGE_FIRST_W, width));
+        doc.boxes.push({
+          id: objectId,
+          kind: "image",
+          asset: objectId,
+          caption: "",
+          x: snap(Math.min(16000, (x ?? place.x) + index * 24)),
+          y: snap(Math.min(16000, (y ?? place.y) + index * 24)),
+          z: place.z + index,
+          w,
+        });
+        return {
           table,
-          key: hash([table, [opId]]),
+          key: hash([table, [objectId]]),
           baseRev: null,
           value: {
-            id: opId,
+            id: objectId,
             ...(weekly ? { week_id: value.week_id } : { owner_kind: "board", owner_id: value.id }),
             mime,
             width,
@@ -1013,22 +1024,22 @@ export function createWorkspaceAccess(upstream, secret) {
             bytes,
             created_at: stamp,
             thumb_mime: null,
-            dataRef: { objectId: opId, sha256, bytes },
+            dataRef: { objectId, sha256, bytes },
             thumbRef: null,
           },
-        },
-        { table: base.table, key: base.key, baseRev: base.rev, value: next },
-      ];
-      const upload = await upstream.grantMemoImage(session, {
-        workspaceId: id,
-        objectId: opId,
-        bytes,
-        sha256,
-        mime,
-        origin,
+        };
       });
+      const next = { ...value, doc: JSON.stringify(doc), updated_at: stamp };
+      if (!weekly) next.revision = value.revision + 1;
+      if (Buffer.byteLength(JSON.stringify(next)) > 262144) throw new WebError("SPACE_LIMIT", 413);
+      changes.push({ table: base.table, key: base.key, baseRev: base.rev, value: next });
+      const uploads = await Promise.all(
+        batch.map(({ id: objectId, bytes, sha256, mime }) =>
+          upstream.grantMemoImage(session, { workspaceId: id, objectId, bytes, sha256, mime, origin }),
+        ),
+      );
       const ticket = seal(session, id, { opId, changes }, memoImageCommitPurpose);
-      return { ...upload, ticket };
+      return { ...(images === undefined ? uploads[0] : { uploads }), ticket };
     },
     async commitMemoImage(session, id, { ticket }) {
       if (!upstream.memoImageOrigin) throw new WebError("MEMO_IMAGE_UNAVAILABLE", 503);
@@ -1311,6 +1322,7 @@ export function createWorkspaceAccess(upstream, secret) {
           "place",
           "place-many",
           "delete-objects",
+          "restore-objects",
           "resize",
           "create-edge",
           "edit-edge",
@@ -1325,6 +1337,14 @@ export function createWorkspaceAccess(upstream, secret) {
         ].includes(action)
       )
         throw invalid();
+      if (action === "restore-objects") {
+        if (!upstream.memoDeletionEnabled) throw new WebError("MEMO_DELETION_UNAVAILABLE", 503);
+        const deletion = open(session, id, payload.undo, memoUndoPurpose);
+        const result = await upstream.restoreMemoObjects(session, id, opId, deletion);
+        if (result.applied === false) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+        if (result.applied !== true) throw invalidUpstream();
+        return { saved: true };
+      }
       if (action === "delete-objects") {
         if (!upstream.memoDeletionEnabled) throw new WebError("MEMO_DELETION_UNAVAILABLE", 503);
         if (
@@ -1346,7 +1366,10 @@ export function createWorkspaceAccess(upstream, secret) {
         });
         if (result.applied === false) throw new WebError("MEMO_BOARD_CONFLICT", 409);
         if (result.applied !== true) throw invalidUpstream();
-        return { saved: true };
+        return {
+          saved: true,
+          ...(result.undoable ? { undo: seal(session, id, opId, memoUndoPurpose) } : {}),
+        };
       }
       if (
         action === "place-many" &&

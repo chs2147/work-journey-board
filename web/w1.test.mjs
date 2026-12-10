@@ -754,6 +754,7 @@ async function fixture(
             kanbanManage,
             cabinetManage,
             memoDelete,
+            memoRestore,
             universeRelation,
           } = body.params;
           if (universeRelation) {
@@ -797,13 +798,23 @@ async function fixture(
             operations.set(opId, { universeRelation, receipt });
             return Response.json(receipt);
           }
+          if (memoRestore) {
+            const inverse = operations.get(memoRestore)?.inverse;
+            if (!inverse) return Response.json({ applied: false });
+            for (const row of inverse) {
+              const current = entryWrites.get(row.key);
+              writeFixtureRecord(row.table, row.key, row.value, current.rev);
+            }
+            operations.delete(memoRestore);
+            return Response.json({ applied: true });
+          }
           if (memoDelete) {
             assert.ok(memoDeletionEnabled);
             const { table, key, baseRev, objects } = memoDelete;
             const replay = operations.get(opId);
             if (replay) {
               assert.deepEqual(replay.memoDelete, memoDelete);
-              return Response.json({ applied: true, replayed: true });
+              return Response.json({ applied: true, replayed: true, undoable: true });
             }
             const initial = [...libraryRows, ...additionalBoardRecords].find((row) => row.key === key);
             const board = entryWrites.get(key) ?? initial;
@@ -817,17 +828,20 @@ async function fixture(
               doc.edges = doc.edges.filter(
                 (edge) => !objects.includes(edge.from) && !objects.includes(edge.to),
               );
+            const inverse = [board];
             for (const link of [...libraryRows, ...additionalBoardRecords]) {
               const belongs =
                 table === "week_note"
                   ? link.table === "note_entry_link" && link.value.note_week_id === board.value.week_id
                   : link.table === "cabi_entry_link" && link.value.board_id === board.value.id;
-              if (belongs && objects.includes(link.value.box_id))
+              if (belongs && objects.includes(link.value.box_id)) {
+                inverse.push(link);
                 writeFixtureRecord(link.table, link.key, null);
+              }
             }
             writeFixtureRecord(table, key, { ...board.value, doc: JSON.stringify(doc) }, baseRev);
-            operations.set(opId, { memoDelete });
-            return Response.json({ applied: true });
+            operations.set(opId, { memoDelete, inverse });
+            return Response.json({ applied: true, undoable: true });
           }
           if (changes?.[0]?.table === "day_mark") {
             const [change] = changes;
@@ -1335,34 +1349,39 @@ async function fixture(
           if (
             memoImagesEnabled &&
             ["note_asset", "cabi_asset"].includes(changes?.[0]?.table) &&
-            ["week_note", "cabi_board"].includes(changes?.[1]?.table)
+            ["week_note", "cabi_board"].includes(changes?.at(-1)?.table)
           ) {
-            const [image, board] = changes;
+            const board = changes.at(-1);
+            const images = changes.slice(0, -1);
             const replay = operations.get(opId);
             if (replay) {
               assert.deepEqual(replay.changes, changes);
               return Response.json({ applied: true, replayed: true });
             }
-            const upload = memoUploads.get(image.value.dataRef.objectId);
-            if (!upload?.content) return Response.json({ error: "SYNC_ASSET_NOT_READY" }, { status: 400 });
-            assert.deepEqual(image.value.dataRef, {
-              objectId: opId,
-              sha256: upload.params.sha256,
-              bytes: upload.content.length,
-            });
-            assert.equal(image.value.mime, upload.params.mime);
+            for (const image of images) {
+              const upload = memoUploads.get(image.value.dataRef.objectId);
+              if (!upload?.content) return Response.json({ error: "SYNC_ASSET_NOT_READY" }, { status: 400 });
+              assert.deepEqual(image.value.dataRef, {
+                objectId: image.value.id,
+                sha256: upload.params.sha256,
+                bytes: upload.content.length,
+              });
+              assert.equal(image.value.mime, upload.params.mime);
+            }
             const previous =
               entryWrites.get(board.key) ??
               [...libraryRows, ...additionalBoardRecords].find(({ key }) => key === board.key);
             if (board.baseRev !== (previous ? (previous.rev ?? 0) : null))
               return Response.json({ applied: false });
-            const box = JSON.parse(board.value.doc).boxes.at(-1);
-            assert.equal(box.asset, image.value.id);
-            assert.equal(box.kind, "image");
-            assert.equal(image.key, hash([image.table, [opId]]));
-            if (image.table === "note_asset") assert.equal(image.value.week_id, board.value.week_id);
-            else assert.equal(image.value.owner_id, board.value.id);
-            writeFixtureRecord(image.table, image.key, image.value);
+            for (const image of images) {
+              const box = JSON.parse(board.value.doc).boxes.find(({ asset }) => asset === image.value.id);
+              assert.equal(box.asset, image.value.id);
+              assert.equal(box.kind, "image");
+              assert.equal(image.key, hash([image.table, [image.value.id]]));
+              if (image.table === "note_asset") assert.equal(image.value.week_id, board.value.week_id);
+              else assert.equal(image.value.owner_id, board.value.id);
+              writeFixtureRecord(image.table, image.key, image.value);
+            }
             writeFixtureRecord(board.table, board.key, board.value, board.baseRev ?? 0);
             operations.set(opId, { changes });
             if (loseImageCommitReply) {
@@ -5914,6 +5933,10 @@ test(
     await boardPreview.locator("#memo-link-box").waitFor({ state: "detached" });
     assert.equal(await boardPreview.locator(".memo-connection").count(), 0);
     await boardPreview.locator("#memo-image-box").waitFor({ state: "attached" });
+    await page.getByRole("button", { name: "객체 삭제 취소", exact: true }).click();
+    await boardPreview.locator("#memo-text-box").waitFor();
+    await boardPreview.getByRole("link", { name: "브라우저 수정본", exact: true }).waitFor();
+    await boardPreview.locator(".memo-connection").waitFor({ state: "attached" });
     await page.goto(route("day"));
     const divider = page.getByRole("separator", { name: "주간 메모 너비 조절" });
     await divider.waitFor();
@@ -6137,10 +6160,12 @@ test(
       canvas.toBlob((blob) => {
         const dataTransfer = new DataTransfer();
         dataTransfer.items.add(new window.File([blob], "board.png", { type: "image/png" }));
+        dataTransfer.items.add(new window.File([blob], "second.png", { type: "image/png" }));
         host.dispatchEvent(new window.DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
       });
     });
-    await board.getByRole("img", { name: "주간 메모 첨부 이미지" }).waitFor();
-    assert.equal(uploads, 2);
+    await board.getByRole("img", { name: "주간 메모 첨부 이미지" }).last().waitFor();
+    assert.equal(await board.getByRole("img", { name: "주간 메모 첨부 이미지" }).count(), 2);
+    assert.equal(uploads, 3);
   },
 );
