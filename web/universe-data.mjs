@@ -7,7 +7,7 @@ import { hash } from "../poc/v2-sync/hash-core.mjs";
 export { layoutGalaxy, layoutFocus, neighborhood, timeBuckets } from "../src/domain/universe.ts";
 export { buildPack } from "../src/domain/contextPack.ts";
 export { CARD_LIMITS } from "../src/domain/knowledgeCard.ts";
-export { RELATION_NOTE_MAX } from "../src/domain/universe.ts";
+export { RELATION_KINDS, RELATION_NOTE_MAX } from "../src/domain/universe.ts";
 
 export const universeKinds = {
   entry: "업무 기록",
@@ -18,7 +18,7 @@ export const universeKinds = {
   card: "지식 카드",
 };
 
-const relationLabels = {
+export const relationLabels = {
   related: "관련",
   "follow-up": "후속",
   supports: "근거",

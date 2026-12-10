@@ -186,6 +186,28 @@ test("sync params: shapes and limits checked before any request", () => {
   assert.equal(checkSyncParams("drop", { workspaceId: WS }), false);
 });
 
+test("Universe relation commands validate endpoints, edit revisions and restore shape", () => {
+  const from = { kind: "entry", id: "fixture-record", week: null };
+  const to = { kind: "note", id: "box-1", week: "2026-W13" };
+  const create = { action: "create", from, to, type: "supports", note: "근거" };
+  const edit = { action: "update", key: change.key, baseRev: 0, type: "related", note: "", swap: true };
+  const restore = { action: "restore", key: change.key, baseRev: 3 };
+  const check = (universeRelation) =>
+    checkSyncParams("push", { workspaceId: WS, opId: OP, universeRelation });
+  for (const command of [create, edit, restore, { ...restore, action: "delete" }])
+    assert.equal(check(command), true);
+  for (const invalid of [
+    { ...create, to: from },
+    { ...create, to: { ...to, week: null } },
+    { ...create, from: { ...from, kind: "card" } },
+    { ...create, note: "가".repeat(201) },
+    { ...edit, swap: "true" },
+    { ...restore, baseRev: -1 },
+    { ...restore, note: "" },
+  ])
+    assert.equal(check(invalid), false);
+});
+
 test("sync sends verified principal (never from the body) and maps server codes", async () => {
   const ok = fake(200, { applied: true, records: [], head: "1" });
   const p = { workspaceId: WS, opId: OP, changes: [change] };

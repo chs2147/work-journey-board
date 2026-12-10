@@ -116,7 +116,7 @@ function connectedList(node, graph, select, categories, editRelation) {
 export function renderUniverseDetail(
   node,
   graph,
-  { workspace, anchor, select, categories, collect, editRelation },
+  { workspace, anchor, select, categories, collect, editRelation, createRelation },
 ) {
   const detail = element("article", "", "material-detail universe-detail");
   detail.append(
@@ -129,6 +129,8 @@ export function renderUniverseDetail(
     if (row.kind !== "category" && row.kind !== "tag")
       item.append(makeLink("원본 열기", originalLink(workspace, row, anchor)));
     if (collect) item.append(button("근거 묶음에 담기", () => collect(row.key)));
+    const create = createRelation?.(row);
+    if (create) item.append(create);
     const children = graph.children.get(row.key) ?? [];
     if (children.length) {
       const sublist = element("details", "", "universe-fold");

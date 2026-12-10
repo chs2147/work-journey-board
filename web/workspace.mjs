@@ -2,7 +2,13 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { applyNoteDocument, applyRichNoteDocument, newNote, noteAssets, noteDocument } from "./cabi-note.mjs";
 import { projectUniverseRecord } from "./universe-records.mjs";
-import { CARD_LIMITS, CARD_STATUSES, RELATION_NOTE_MAX } from "./.vercel/generated/universe-source.mjs";
+import {
+  CARD_LIMITS,
+  CARD_STATUSES,
+  RELATION_KINDS,
+  RELATION_NOTE_MAX,
+  RELATION_TYPES,
+} from "./.vercel/generated/universe-source.mjs";
 import { editableMemoDocument, memoDocumentText } from "./.vercel/generated/memo-document.mjs";
 import { WebError } from "./upstream.mjs";
 import {
@@ -131,6 +137,16 @@ const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
 const memoBoardPurpose = "/memo-board";
 const universeEditPurpose = "/universe-edit";
+const universeUndoPurpose = "/universe-relation-undo";
+const validRelationEnd = (end) =>
+  end &&
+  Object.keys(end).length === 3 &&
+  RELATION_KINDS.includes(end.kind) &&
+  typeof end.id === "string" &&
+  [...end.id].length >= 1 &&
+  [...end.id].length <= 128 &&
+  !end.id.includes("\0") &&
+  (end.kind === "note" ? isSummaryWeek(end.week) : end.week === null);
 const universeEditableFields = {
   knowledge_card: {
     title: CARD_LIMITS.title,
@@ -237,6 +253,52 @@ export function createWorkspaceAccess(upstream, secret) {
         { key: base.key, before: snapshot(base.value), after: snapshot(value) },
         entryHistoryPurpose,
       ),
+    };
+  }
+
+  async function saveUniverseRelation(session, id, opId, action, values, base) {
+    if (!upstream.universeRelationEnabled) throw new WebError("UNIVERSE_RELATION_UNAVAILABLE", 503);
+    const { type, note, swap, from, to } = values;
+    const count = Object.keys(values).length;
+    const writesText = action === "create" || action === "update";
+    if (
+      (writesText &&
+        (!RELATION_TYPES.includes(type) ||
+          typeof note !== "string" ||
+          [...note].length > RELATION_NOTE_MAX ||
+          note.includes("\0"))) ||
+      (action === "create" &&
+        (count !== 4 ||
+          !validRelationEnd(from) ||
+          !validRelationEnd(to) ||
+          ["kind", "id", "week"].every((field) => from[field] === to[field]))) ||
+      (action === "update" && (count !== 3 || !["keep", "swap"].includes(swap))) ||
+      (!writesText && count !== 0)
+    )
+      throw invalid();
+    if ((await header(session, id)).schema !== 20) throw new WebError("READ_ONLY", 403);
+    const command =
+      action === "create"
+        ? { action, type, note: note.trim(), from, to }
+        : {
+            action,
+            key: base.key,
+            baseRev: base.rev,
+            ...(action === "update" ? { type, note: note.trim(), swap: swap === "swap" } : {}),
+          };
+    const result = await upstream.manageUniverseRelation(session, id, opId, command);
+    if (result.applied === false) {
+      if (result.reason === "duplicate") throw new WebError("UNIVERSE_RELATION_DUPLICATE", 409);
+      if (result.reason === "missing") throw new WebError("UNIVERSE_RELATION_MISSING", 409);
+      throw new WebError("UNIVERSE_EDIT_CONFLICT", 409);
+    }
+    if (result.applied !== true) throw invalidUpstream();
+    if (action !== "delete") return { saved: true };
+    if (result.key !== base.key || !Number.isSafeInteger(result.rev) || result.rev !== base.rev + 1)
+      throw invalidUpstream();
+    return {
+      saved: true,
+      undo: seal(session, id, { key: result.key, rev: result.rev }, universeUndoPurpose),
     };
   }
 
@@ -875,6 +937,8 @@ export function createWorkspaceAccess(upstream, secret) {
       if (view === "cabinet" && upstream.cabinetManagementEnabled && info.schema === 20)
         result.canManageCabinet = true;
       if (upstream.memoDeletionEnabled && info.schema === 20) result.canDeleteMemoObjects = true;
+      if (view === "universe" && upstream.universeRelationEnabled && info.schema === 20)
+        result.canManageUniverseRelations = true;
       if (view === "kanban") {
         if (upstream.kanbanManagementEnabled && info.schema === 20) result.canManageKanban = true;
         result.kanbanPreferenceScope = createHmac("sha256", preferencesKey)
@@ -1023,7 +1087,23 @@ export function createWorkspaceAccess(upstream, secret) {
         Array.isArray(values)
       )
         throw invalid();
+      if (action === "create-relation") return saveUniverseRelation(session, id, opId, "create", values);
+      if (action === "restore-relation")
+        return saveUniverseRelation(
+          session,
+          id,
+          opId,
+          "restore",
+          values,
+          open(session, id, edit, universeUndoPurpose),
+        );
       const base = open(session, id, edit, universeEditPurpose);
+      if (base.table === "universe_relation" && upstream.universeRelationEnabled) {
+        if (action === "delete-relation")
+          return saveUniverseRelation(session, id, opId, "delete", values, base);
+        if (action === "edit" && Object.hasOwn(values, "type"))
+          return saveUniverseRelation(session, id, opId, "update", values, base);
+      }
       const limits = universeEditableFields[base.table];
       const { status, ...fields } = values;
       const removing = action === "delete-relation";

@@ -1,6 +1,6 @@
 import { boxName, boxText, parseNoteDoc } from "../src/domain/note.ts";
 export { CARD_LIMITS, CARD_STATUSES, fingerprint } from "../src/domain/knowledgeCard.ts";
-export { RELATION_NOTE_MAX } from "../src/domain/universe.ts";
+export { RELATION_KINDS, RELATION_NOTE_MAX, RELATION_TYPES } from "../src/domain/universe.ts";
 
 export function universeNote(doc, comparing, address) {
   const parsed = parseNoteDoc(doc);

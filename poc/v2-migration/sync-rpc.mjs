@@ -36,6 +36,52 @@ export const SYNC_BODY_LIMIT = 1_100_000;
 const keys = (o, k) =>
   o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).sort().join() === [...k].sort().join();
 
+const relationEnd = (end) =>
+  keys(end, ["kind", "id", "week"]) &&
+  ["category", "tag", "entry", "note", "cabinet"].includes(end.kind) &&
+  typeof end.id === "string" &&
+  [...end.id].length >= 1 &&
+  [...end.id].length <= 128 &&
+  !end.id.includes("\0") &&
+  (end.kind === "note"
+    ? typeof end.week === "string" && /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(end.week)
+    : end.week === null);
+
+function checkUniverseRelation(command) {
+  const action = command?.action;
+  if (!["create", "update", "delete", "restore"].includes(action)) return false;
+  if (action === "create") {
+    if (
+      !keys(command, ["action", "from", "to", "type", "note"]) ||
+      !relationEnd(command.from) ||
+      !relationEnd(command.to) ||
+      ["kind", "id", "week"].every((field) => command.from[field] === command.to[field])
+    )
+      return false;
+  } else if (
+    !keys(
+      command,
+      action === "update"
+        ? ["action", "key", "baseRev", "type", "note", "swap"]
+        : ["action", "key", "baseRev"],
+    ) ||
+    typeof command.key !== "string" ||
+    !sha.test(command.key) ||
+    !Number.isSafeInteger(command.baseRev) ||
+    command.baseRev < 0 ||
+    (action === "update" && typeof command.swap !== "boolean")
+  )
+    return false;
+  return (
+    action === "delete" ||
+    action === "restore" ||
+    (["related", "follow-up", "supports", "contradicts", "supersedes"].includes(command.type) &&
+      typeof command.note === "string" &&
+      [...command.note].length <= 200 &&
+      !command.note.includes("\0"))
+  );
+}
+
 export function checkSyncParams(action, p) {
   if (!p || typeof p !== "object" || Array.isArray(p) || !uuid.test(p.workspaceId)) return false;
   if (action === "pull")
@@ -57,6 +103,8 @@ export function checkSyncParams(action, p) {
       p.bytes <= 10 * 1024 * 1024
     );
   if (action === "push") {
+    if (keys(p, ["workspaceId", "opId", "universeRelation"]))
+      return typeof p.opId === "string" && uuid.test(p.opId) && checkUniverseRelation(p.universeRelation);
     if (keys(p, ["workspaceId", "opId", "memoDelete"])) {
       const command = p.memoDelete;
       return (

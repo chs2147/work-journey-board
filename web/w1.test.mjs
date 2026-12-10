@@ -288,6 +288,7 @@ async function fixture(
     entryBoardToolsEnabled = false,
     kanbanManagementEnabled = false,
     memoDeletionEnabled = false,
+    universeRelationEnabled = false,
     cabinetManagementEnabled = false,
     calendarPolicy,
     additionalBoardRecords = [],
@@ -434,6 +435,7 @@ async function fixture(
     entryBoardToolsEnabled,
     kanbanManagementEnabled,
     memoDeletionEnabled,
+    universeRelationEnabled,
     cabinetManagementEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
@@ -735,7 +737,49 @@ async function fixture(
             kanbanManage,
             cabinetManage,
             memoDelete,
+            universeRelation,
           } = body.params;
+          if (universeRelation) {
+            assert.ok(universeRelationEnabled);
+            const { action, baseRev, from, to, type, note, swap } = universeRelation;
+            const table = "universe_relation";
+            const key = universeRelation.key ?? hash([table, [opId]]);
+            const prior = entryWrites.get(key) ?? additionalBoardRecords.find((row) => row.key === key);
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.universeRelation, universeRelation);
+              return Response.json({ ...replay.receipt, replayed: true });
+            }
+            if (action !== "create" && (!prior || baseRev !== (prior.rev ?? 0)))
+              return Response.json({ applied: false });
+            const stamp = new Date().toISOString();
+            const value = { ...prior?.value, updated_at: stamp, revision: (prior?.value.revision ?? 0) + 1 };
+            if (action === "create")
+              Object.assign(value, {
+                id: opId,
+                created_at: stamp,
+                from_kind: from.kind,
+                from_id: from.id,
+                from_week: from.week,
+                to_kind: to.kind,
+                to_id: to.id,
+                to_week: to.week,
+              });
+            if (action === "create" || action === "update")
+              Object.assign(value, { relation_type: type, note });
+            if (swap) {
+              for (const field of ["kind", "id", "week"])
+                [value["from_" + field], value["to_" + field]] = [
+                  prior.value["to_" + field],
+                  prior.value["from_" + field],
+                ];
+            }
+            value.deleted_at = action === "delete" ? stamp : null;
+            writeFixtureRecord(table, key, value, prior?.rev ?? 0);
+            const receipt = { applied: true, key, rev: (prior?.rev ?? 0) + 1 };
+            operations.set(opId, { universeRelation, receipt });
+            return Response.json(receipt);
+          }
           if (memoDelete) {
             assert.ok(memoDeletionEnabled);
             const { table, key, baseRev, objects } = memoDelete;
@@ -5326,7 +5370,11 @@ test(
     skip: !process.env.WJB_TEST_CHROMIUM,
   },
   async (t) => {
-    const { origin } = await fixture(t, { weeklyLayout: true, additionalBoardRecords: universeRecords() });
+    const { origin } = await fixture(t, {
+      weeklyLayout: true,
+      universeRelationEnabled: true,
+      additionalBoardRecords: universeRecords(),
+    });
     const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 320, height: 750 }, hasTouch: true });
@@ -5393,25 +5441,39 @@ test(
       `/app/${spaceId}/day?date=${universeAnchor}&record=${universeChildKey}&from=universe`,
     );
     await recent.getByText("지난 주 검토 내용이 근거", { exact: true }).waitFor();
-    await recent.getByRole("button", { name: "관계 메모 편집", exact: true }).tap();
-    const editRelation = page.getByRole("dialog", { name: "관계 메모 편집" });
+    await recent.getByRole("button", { name: "관계 편집", exact: true }).tap();
+    const editRelation = page.getByRole("dialog", { name: "관계 편집" });
+    await editRelation.getByLabel("연결 유형").selectOption("contradicts");
+    await editRelation.getByLabel("연결 방향").selectOption("swap");
     await editRelation.getByLabel("관계 메모").fill("웹에서 수정한 관계 메모");
     await editRelation.getByRole("button", { name: "저장", exact: true }).tap();
     await editRelation.waitFor({ state: "hidden" });
     await recent.getByText("웹에서 수정한 관계 메모", { exact: true }).waitFor({ state: "attached" });
     await recent.locator(":scope > summary").tap();
     await recent.getByText("웹에서 수정한 관계 메모", { exact: true }).waitFor();
+    await recent.getByText("반대 근거 · 이 항목으로", { exact: true }).waitFor();
     await recent.getByRole("button", { name: "주간 검토 메모", exact: true }).tap();
     await detail.getByRole("heading", { name: "주간 검토 메모" }).waitFor();
     const memo = detail.getByRole("link", { name: "원본 열기" });
     assert.equal(await memo.getAttribute("href"), `/app/${spaceId}/notes?date=2025-12-29#memo-text-box`);
     await detail.getByRole("button", { name: "근거 묶음에 담기", exact: true }).tap();
-    await detail.getByRole("button", { name: "관계 메모 편집", exact: true }).tap();
+    await detail.getByRole("button", { name: "관계 편집", exact: true }).tap();
     page.once("dialog", (confirmation) => confirmation.accept());
     await editRelation.getByRole("button", { name: "연결 삭제", exact: true }).tap();
     await editRelation.waitFor({ state: "hidden" });
-    await detail.getByRole("button", { name: "관계 메모 편집", exact: true }).waitFor({ state: "detached" });
+    await detail.getByRole("button", { name: "관계 편집", exact: true }).waitFor({ state: "detached" });
     await detail.getByRole("heading", { name: "주간 검토 메모" }).waitFor();
+    await detail.getByRole("button", { name: "연결 삭제 취소", exact: true }).tap();
+    await detail.getByText("웹에서 수정한 관계 메모", { exact: true }).waitFor();
+    await detail.getByRole("button", { name: "직접 연결 추가", exact: true }).tap();
+    const addRelation = page.getByRole("dialog", { name: "직접 연결 추가" });
+    await addRelation.getByLabel("연결 대상 검색").fill("최신 세부 점검");
+    await addRelation.getByLabel("연결 대상", { exact: true }).selectOption(universeChildKey);
+    await addRelation.getByLabel("연결 유형").selectOption("follow-up");
+    await addRelation.getByLabel("관계 메모").fill("휴대폰에서 추가한 연결");
+    await addRelation.getByRole("button", { name: "저장", exact: true }).tap();
+    await addRelation.waitFor({ state: "hidden" });
+    await detail.getByText("휴대폰에서 추가한 연결", { exact: true }).waitFor();
     await detail.getByRole("button", { name: "닫기", exact: true }).tap();
     await detail.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "근거 묶음", exact: true }).tap();

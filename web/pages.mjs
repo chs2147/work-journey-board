@@ -741,6 +741,7 @@ export function pageFor(path, version, workspace, release) {
                     <button class="quiet" type="button" id="universe-rotate" aria-pressed="false" disabled>자동 회전</button>
                     <button class="quiet" type="button" id="universe-list-toggle" aria-pressed="false">목록</button>
                     <button class="quiet" type="button" id="universe-evidence">근거 묶음</button>
+                    <button class="quiet" type="button" id="universe-restore-relation" hidden>연결 삭제 취소</button>
                   </div><p id="universe-map-status" class="record-meta" role="status" hidden></p>`
                   : view === "cabinet"
                     ? '<div class="secondary-filters"><label class="visually-hidden" for="cabinet-search">자료 검색</label><input type="search" id="cabinet-search" maxlength="100" autocomplete="off" placeholder="자료 제목 또는 본문"><select id="secondary-work" aria-label="업무"><option value="">전체 업무</option></select><select id="cabinet-kind" aria-label="자료 유형"><option value="">전체 유형</option><option value="note">업무노트</option><option value="board">업무 메모보드</option><option value="folder">폴더</option><option value="link">링크</option></select></div>'
@@ -1270,6 +1271,7 @@ function helpPage(layout) {
         <p><strong>신규 업무노트</strong>에서 연결할 업무를 골라 노트를 만듭니다. 미리보기의 자물쇠 아이콘으로 삭제를 잠그거나 해제할 수 있습니다. 잠금을 해제한 뒤 휴지통 아이콘으로 노트를 삭제합니다.</p>
         <p><strong>업무 보드</strong>에서 주간 메모를 펼치거나 크게 열 수 있습니다. 넓은 창에서는 데일리 보드 왼쪽과 주간 보드 아래에 같은 주의 메모가 표시됩니다. <strong>Cabi.NET</strong>과 <strong>Universe</strong>는 왼쪽 레일 또는 휴대폰 하단 메뉴에서 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
         <p>Universe에서 은하 또는 포커스를 고르고 2D와 3D를 전환합니다. 3D에서는 지도를 드래그하거나 자동 회전을 켤 수 있습니다. 같은 항목을 목록에서도 열 수 있습니다.</p>
+        <p><strong>직접 연결 추가</strong>가 보이면 업무·태그·기록·메모·Cabi.NET 자료를 검색해 연결할 수 있습니다. <strong>관계 편집</strong>에서 유형과 방향을 바꾸고, 방금 지운 연결은 <strong>연결 삭제 취소</strong>로 되살립니다.</p>
         <p>기록·메모·지식 카드에 있는 <strong>근거 묶음에 담기</strong>를 누릅니다. Universe의 <strong>근거 묶음</strong>에서 질문과 목적을 입력하고 원본을 다시 확인한 뒤 복사하거나 내려받습니다.</p>
         <p>Cabi.NET에서 링크를 등록할 때 제목을 비워 두면 사이트 이름을 씁니다. [링크 순서]에서는 손잡이를 끌거나 위·아래 단추로 순서를 바꿉니다.</p>
       </section>
