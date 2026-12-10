@@ -12,6 +12,10 @@ export {
   makeLinkBox,
   boxFrameH,
   CAPTION_MAX,
+  IMAGE_FIRST_W,
+  IMAGE_MAX_EDGE,
+  IMAGE_MAX_PIXELS,
+  IMAGE_MIMES,
 } from "../src/domain/note";
 export { LINK_TEXT_MAX } from "../src/domain/links";
 

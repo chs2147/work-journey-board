@@ -45,7 +45,7 @@ export function createGateway({ verifyAccessToken, metadata, storage }) {
     typeof storage?.putIfAbsent !== "function"
   )
     throw new TypeError("Trusted adapters required");
-  return async function handle(request) {
+  return async function handle(request, validateUpload) {
     try {
       if (request.headers.has("origin")) throw new GatewayError("ORIGIN_DENIED", 403);
       const auth = request.headers.get("authorization");
@@ -121,6 +121,7 @@ export function createGateway({ verifyAccessToken, metadata, storage }) {
         // 그림 본문(최대 10MB): 느린 회선도 받게 120초(Edge 무료 실행 한도 150초 안)
         const bytes = await readLimited(request, ctx.row.bytes, { timeoutMs: 120000 });
         verifyBytes(bytes, ctx.row);
+        validateUpload?.(bytes);
         if (ctx.row.state === "ready") return response({ assetId, state: "ready" });
         await ctx.recheck();
         await ctx.beginStorageWrite?.();

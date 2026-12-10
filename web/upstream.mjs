@@ -46,6 +46,7 @@ export function createDevUpstream({
   cabinetManagementEnabled = false,
   memoDeletionEnabled = false,
   universeRelationEnabled = false,
+  memoImagesEnabled = false,
 }) {
   if (
     projectRef !== CLOUD_TARGETS.development.projectRef ||
@@ -115,9 +116,16 @@ export function createDevUpstream({
       params.categoryLifecycle ||
       params.entryStructure ||
       params.entryBulkState ||
-      ["weekly_summary", "app_meta", "category", "entry_item", "day_mark", "cabi_note"].includes(
-        params.changes?.[0]?.table,
-      )
+      [
+        "weekly_summary",
+        "app_meta",
+        "category",
+        "entry_item",
+        "day_mark",
+        "cabi_note",
+        "note_asset",
+        "cabi_asset",
+      ].includes(params.changes?.[0]?.table)
     ) {
       if (["SYNC_LIMIT", "QUOTA_ACCOUNT_RECORDS", "QUOTA_PROJECT"].includes(result.value?.error))
         throw new WebError("SPACE_LIMIT", 409);
@@ -125,6 +133,7 @@ export function createDevUpstream({
     }
     if (result.value?.error === "SYNC_TAG_NAME_EXISTS") throw new WebError("TAG_NAME_EXISTS", 409);
     if (result.value?.error === "SYNC_MEMO_DELETE_CONFLICT") throw new WebError("MEMO_BOARD_CONFLICT", 409);
+    if (result.value?.error === "SYNC_ASSET_NOT_READY") throw new WebError("MEMO_IMAGE_NOT_READY", 409);
     if (result.status === 409) throw new WebError("SPACE_CHANGED", 409);
     return gatewayValue(result);
   }
@@ -167,6 +176,7 @@ export function createDevUpstream({
     cabinetManagementEnabled,
     memoDeletionEnabled,
     universeRelationEnabled,
+    memoImageOrigin: memoImagesEnabled ? origin : null,
     async spaceCreation({ access, deviceId }, jobId, action, params) {
       const result = await request(`${gateway}/migrations/${jobId}/${action}`, {
         access,
@@ -314,6 +324,26 @@ export function createDevUpstream({
       if (response.status === 401) throw new WebError("SIGN_IN_REQUIRED", 401);
       if ([403, 404, 409].includes(response.status)) throw new WebError("ASSET_NOT_FOUND", 404);
       throw new WebError("WORKSPACE_UNAVAILABLE", 503);
+    },
+    async grantMemoImage(session, params) {
+      const result = await request(gateway + "/memo-image/grant", {
+        access: session.access,
+        body: { deviceId: session.deviceId, params },
+        timeoutMs: 25000,
+      });
+      if (result.status === 404) throw new WebError("MEMO_IMAGE_UNAVAILABLE", 503);
+      if (result.value?.error === "ACCOUNT_SUSPENDED") throw new WebError("READ_ONLY", 403);
+      if (["UPLOAD_EXPIRED", "ASSET_CANCELED", "CLEANUP_PENDING"].includes(result.value?.error))
+        throw new WebError("MEMO_IMAGE_NOT_READY", 409);
+      if (result.status === 409 || result.status === 413) throw new WebError("MEMO_IMAGE_LIMIT", 409);
+      const data = gatewayValue(result);
+      if (
+        typeof data.upload !== "string" ||
+        !/^[A-Za-z0-9_-]{40,9000}$/.test(data.upload) ||
+        typeof data.ready !== "boolean"
+      )
+        throw new WebError("MEMO_IMAGE_UNAVAILABLE", 503);
+      return { ...data, url: origin + gateway + "/memo-image/content" };
     },
     pushEntry: (session, workspaceId, opId, key, baseRev, value) =>
       workspaceCall(session, "/sync/push", {

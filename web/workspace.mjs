@@ -23,6 +23,10 @@ import {
 import {
   BOX_DEFAULT_W,
   EDGE_MAX,
+  IMAGE_FIRST_W,
+  IMAGE_MAX_EDGE,
+  IMAGE_MAX_PIXELS,
+  IMAGE_MIMES,
   clampImageWidth,
   clampLinkWidth,
   clampWidth,
@@ -136,6 +140,7 @@ const historyFields = ["item_id", "from_name", "to_name", "changed_at", "source"
 const summaryPurpose = "/weekly-summary";
 const cabiNotePurpose = "/cabi-note";
 const memoBoardPurpose = "/memo-board";
+const memoImageCommitPurpose = "/memo-image-commit";
 const universeEditPurpose = "/universe-edit";
 const universeUndoPurpose = "/universe-relation-undo";
 const validRelationEnd = (end) =>
@@ -166,6 +171,22 @@ const reversibleEntryFields = [
   "completion_was_flagged",
 ];
 const memoBoardTables = new Set(["week_note", "cabi_board"]);
+const maxMemoImageBytes = 8 * 1024 * 1024;
+const memoImageTicketLimit = 380_000;
+const memoCoordinate = (value) => Number.isInteger(value) && value >= 0 && value <= 16000;
+function appendMemoPosition(boxes) {
+  return {
+    x: 24,
+    y:
+      24 +
+      boxes.reduce(
+        (end, box) =>
+          Math.max(end, (Number(box?.y) || 0) + Math.max(120, Number(box?.frameH) || Number(box?.h) || 0)),
+        0,
+      ),
+    z: 1 + boxes.reduce((top, box) => Math.max(top, Number(box?.z) || 0), 0),
+  };
+}
 const cabiCategoryPurpose = "/cabi-category";
 const cabiAssetPurpose = "/cabi-asset";
 const cabiRemovePurpose = "/cabi-note-remove";
@@ -689,6 +710,28 @@ export function createWorkspaceAccess(upstream, secret) {
     return (await upstream.records(session, id, info.manifest, after, 1)).records?.[0];
   }
 
+  async function memoBoardRevision(session, id, board, week, adding, info) {
+    if (board === null && adding && isSummaryWeek(week))
+      return {
+        base: { table: "week_note", key: hash(["week_note", [week]]), rev: null },
+        value: { week_id: week },
+        doc: { v: 1, boxes: [] },
+      };
+    const base = open(session, id, board, memoBoardPurpose);
+    if (!memoBoardTables.has(base.table)) throw invalid();
+    const row = await recordAtRevision(session, id, base, info);
+    if (row?.table !== base.table || row.key !== base.key || (row.rev ?? 0) !== base.rev || !row.value)
+      throw new WebError("MEMO_BOARD_CONFLICT", 409);
+    let doc;
+    try {
+      doc = JSON.parse(row.value.doc);
+    } catch {
+      throw new WebError("MEMO_BOARD_FORMAT", 409);
+    }
+    if (doc?.v !== 1 || !Array.isArray(doc.boxes)) throw new WebError("MEMO_BOARD_FORMAT", 409);
+    return { base, value: row.value, doc };
+  }
+
   async function cabiNote(session, id, token) {
     const base = open(session, id, token, cabiNotePurpose);
     const info = await header(session, id);
@@ -918,6 +961,84 @@ export function createWorkspaceAccess(upstream, secret) {
       const response = await upstream.readAsset(session, id, asset.objectId, signal);
       return { ...asset, response };
     },
+    async grantMemoImage(session, id, { board, week, opId, image, x, y }, origin) {
+      if (!upstream.memoImageOrigin) throw new WebError("MEMO_IMAGE_UNAVAILABLE", 503);
+      const { mime, width, height, bytes, sha256 } = image ?? {};
+      if (
+        typeof opId !== "string" ||
+        !uuid.test(opId) ||
+        !IMAGE_MIMES.includes(mime) ||
+        ![width, height].every((size) => Number.isInteger(size) && size >= 1 && size <= IMAGE_MAX_EDGE) ||
+        width * height > IMAGE_MAX_PIXELS ||
+        !Number.isInteger(bytes) ||
+        bytes < 1 ||
+        bytes > maxMemoImageBytes ||
+        typeof sha256 !== "string" ||
+        !recordKey.test(sha256) ||
+        ((x !== undefined || y !== undefined) && (!memoCoordinate(x) || !memoCoordinate(y)))
+      )
+        throw invalid();
+      const info = await header(session, id);
+      if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
+      const { base, value, doc } = await memoBoardRevision(session, id, board, week, true, info);
+      if (doc.boxes.some((box) => box?.id === opId)) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+      const weekly = base.table === "week_note";
+      const place = appendMemoPosition(doc.boxes);
+      doc.boxes.push({
+        id: opId,
+        kind: "image",
+        x: snap(x ?? place.x),
+        y: snap(y ?? Math.min(16000, place.y)),
+        w: clampImageWidth(Math.min(IMAGE_FIRST_W, width)),
+        z: place.z,
+        asset: opId,
+        caption: "",
+      });
+      const stamp = new Date().toISOString();
+      const next = { ...value, doc: JSON.stringify(doc), updated_at: stamp };
+      if (!weekly) next.revision = value.revision + 1;
+      if (Buffer.byteLength(JSON.stringify(next)) > 262144) throw new WebError("SPACE_LIMIT", 413);
+      const table = weekly ? "note_asset" : "cabi_asset";
+      const changes = [
+        {
+          table,
+          key: hash([table, [opId]]),
+          baseRev: null,
+          value: {
+            id: opId,
+            ...(weekly ? { week_id: value.week_id } : { owner_kind: "board", owner_id: value.id }),
+            mime,
+            width,
+            height,
+            bytes,
+            created_at: stamp,
+            thumb_mime: null,
+            dataRef: { objectId: opId, sha256, bytes },
+            thumbRef: null,
+          },
+        },
+        { table: base.table, key: base.key, baseRev: base.rev, value: next },
+      ];
+      const upload = await upstream.grantMemoImage(session, {
+        workspaceId: id,
+        objectId: opId,
+        bytes,
+        sha256,
+        mime,
+        origin,
+      });
+      const ticket = seal(session, id, { opId, changes }, memoImageCommitPurpose);
+      return { ...upload, ticket };
+    },
+    async commitMemoImage(session, id, { ticket }) {
+      if (!upstream.memoImageOrigin) throw new WebError("MEMO_IMAGE_UNAVAILABLE", 503);
+      // The exact batch survives a lost reply and can be replayed by the sync RPC.
+      const { opId, changes } = open(session, id, ticket, memoImageCommitPurpose, memoImageTicketLimit);
+      const result = await upstream.pushChanges(session, id, opId, changes);
+      if (result.applied === false) throw new WebError("MEMO_BOARD_CONFLICT", 409);
+      if (result.applied !== true) throw invalidUpstream();
+      return { saved: true };
+    },
     async open(session, id, view, { searchNavigation = false, startNavigation = false } = {}) {
       const info = await header(session, id);
       const spaces = await upstream.list(session);
@@ -937,6 +1058,7 @@ export function createWorkspaceAccess(upstream, secret) {
       if (view === "cabinet" && upstream.cabinetManagementEnabled && info.schema === 20)
         result.canManageCabinet = true;
       if (upstream.memoDeletionEnabled && info.schema === 20) result.canDeleteMemoObjects = true;
+      if (upstream.memoImageOrigin && info.schema === 20) result.canAddMemoImages = true;
       if (view === "universe" && upstream.universeRelationEnabled && info.schema === 20)
         result.canManageUniverseRelations = true;
       if (view === "kanban") {
@@ -1290,41 +1412,8 @@ export function createWorkspaceAccess(upstream, secret) {
       }
       const info = await header(session, id);
       if (info.schema !== 20) throw new WebError("READ_ONLY", 403);
-      let base, value, doc;
       const adding = ["add", "add-rich", "add-link", "add-markdown"].includes(action);
-      if (board === null && adding && isSummaryWeek(week)) {
-        base = { table: "week_note", key: hash(["week_note", [week]]), rev: null };
-        value = { week_id: week };
-        // Legacy day memos remain in the journal and in the date view.
-        doc = { v: 1, boxes: [] };
-      } else {
-        base = open(session, id, board, memoBoardPurpose);
-        if (!memoBoardTables.has(base.table)) throw invalid();
-        const row = await recordAtRevision(session, id, base, info);
-        if (row?.table !== base.table || row.key !== base.key || (row.rev ?? 0) !== base.rev || !row.value)
-          throw new WebError("MEMO_BOARD_CONFLICT", 409);
-        value = row.value;
-        try {
-          doc = JSON.parse(value.doc);
-        } catch {
-          throw new WebError("MEMO_BOARD_FORMAT", 409);
-        }
-        if (doc?.v !== 1 || !Array.isArray(doc.boxes)) throw new WebError("MEMO_BOARD_FORMAT", 409);
-      }
-      const appendPosition = () => ({
-        x: 24,
-        y:
-          24 +
-          doc.boxes.reduce(
-            (end, box) =>
-              Math.max(
-                end,
-                (Number(box?.y) || 0) + Math.max(120, Number(box?.frameH) || Number(box?.h) || 0),
-              ),
-            0,
-          ),
-        z: 1 + doc.boxes.reduce((top, box) => Math.max(top, Number(box?.z) || 0), 0),
-      });
+      const { base, value, doc } = await memoBoardRevision(session, id, board, week, adding, info);
       if (action === "place-many") {
         const selected = new Set(objects);
         const boxes = doc.boxes.filter((box) => selected.has(box?.id));
@@ -1352,7 +1441,7 @@ export function createWorkspaceAccess(upstream, secret) {
       } else if (imports) {
         const existing = new Set(doc.boxes.map((box) => box?.id));
         if (imports.some(({ id }) => existing.has(id))) throw new WebError("MEMO_BOARD_CONFLICT", 409);
-        const place = appendPosition();
+        const place = appendMemoPosition(doc.boxes);
         doc.boxes.push(
           ...imports.map(({ id, content }, index) => ({
             id,
@@ -1406,7 +1495,7 @@ export function createWorkspaceAccess(upstream, secret) {
         else delete doc.edges;
       } else {
         if (adding) {
-          const place = appendPosition();
+          const place = appendMemoPosition(doc.boxes);
           place.y = snap(Math.min(16000, place.y));
           doc.boxes.push(
             action === "add-link"

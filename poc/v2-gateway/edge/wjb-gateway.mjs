@@ -6,6 +6,7 @@
 //   앱·요청 본문에서 받지 않는다.
 // - JWKS는 같은 개발 프로젝트의 공개 주소에서만 읽는다(토큰이 가리키는 주소를 따라가지 않음).
 import { createDevelopmentGateway } from "../development-gateway.mjs";
+import { createMemoImageUpload } from "../memo-image-upload.mjs";
 import { environmentOf, runtimeProjectRef } from "../../v2-cloud/cloud-environment.mjs";
 import { createSupabaseRest } from "../supabase-rest.mjs";
 import { createSessionVerifier } from "../../v2-auth/session-adapter.mjs";
@@ -106,7 +107,15 @@ async function setup() {
   const syncer = createWorkspaceSyncRPC({ projectRef, serviceRoleKey, fetchTransport });
   const accounts = createAccountRPC({ projectRef, serviceRoleKey, fetchTransport });
   const lifecycle = createLifecycleRPC({ projectRef, serviceRoleKey, fetchTransport });
-  return { gateway, verify, rest, rpc, reader, syncer, accounts, lifecycle, keyKind };
+  const memoImage =
+    globalThis.Deno?.env.get("WJB_MEMO_IMAGE_UPLOAD_ENABLED") === "1"
+      ? createMemoImageUpload({
+          secret: serviceRoleKey,
+          handler: gateway.handler,
+          declare: (params, principal, deviceId) => syncer.call("asset_declare", params, principal, deviceId),
+        })
+      : null;
+  return { gateway, verify, rest, rpc, reader, syncer, accounts, lifecycle, keyKind, memoImage };
 }
 
 export async function handle(request) {
@@ -115,7 +124,8 @@ export async function handle(request) {
       ready = null;
       throw e;
     });
-    const { gateway, verify, rest, rpc, reader, syncer, accounts, lifecycle, keyKind } = await ready;
+    const { gateway, verify, rest, rpc, reader, syncer, accounts, lifecycle, keyKind, memoImage } =
+      await ready;
     // G-5(100): 지울 그림·Auth 사용자 정리 — 응답을 막지 않게 뒤에서(Supabase EdgeRuntime.waitUntil), 실패는 다음 차례에
     const purgeLater = (budgetMs) => {
       const work = runPurge({ lifecycle, storage: rest.storage, budgetMs }).catch(() => undefined);
@@ -124,6 +134,16 @@ export async function handle(request) {
     };
     const url = new URL(request.url);
     const path = url.pathname.startsWith(prefix + "/") ? url.pathname.slice(prefix.length) : url.pathname;
+    if (memoImage && path === "/v2/memo-image/content" && !url.search)
+      return await memoImage.content(request);
+    if (memoImage && path === "/v2/memo-image/grant")
+      return await serverCall(request, url, "grant", {
+        verify,
+        actions: ["grant"],
+        limit: 4096,
+        call: (_, params, principal, deviceId) =>
+          memoImage.grant(params, principal, deviceId, request.headers.get("authorization"), url),
+      });
     if (path === "/v2/me") {
       if (request.method !== "GET" || url.search) return json({ error: "NOT_FOUND" }, 404);
       if (request.headers.has("origin")) return json({ error: "ORIGIN_DENIED" }, 403);

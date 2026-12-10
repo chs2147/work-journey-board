@@ -4,6 +4,7 @@ import { openUniverseEdit } from "/assets/universe-edit.js";
 import { mountCabiNoteEditor, showCabiDocument } from "/assets/cabi-note-editor.js";
 import { mountAddWork } from "/assets/add-work.js";
 import { memoExportControls } from "/assets/memo-export-controls.js";
+import { memoImageUpload } from "/assets/memo-image-upload.js";
 import { noteAnchor } from "/assets/note-anchor.js";
 /* global document, location, fetch, URL, URLSearchParams, Blob, crypto, addEventListener, removeEventListener, BroadcastChannel, setInterval, matchMedia, history, confirm, ResizeObserver, navigator, localStorage, window, TextDecoder, TextEncoder */
 import {
@@ -2268,11 +2269,16 @@ function memoRelations(doc, send) {
 function memoEditing(row, week) {
   if (active.schema !== 20 || (row ? !row.boardEdit || !row.value.boxes : !week)) return null;
   const board = row?.boardEdit ?? null;
-  const send = async (payload, onError, opId = crypto.randomUUID()) => {
+  const send = async (
+    payload,
+    onError,
+    opId = crypto.randomUUID(),
+    save = (attempt) => request("/memo-board", attempt),
+  ) => {
     if (memoOperation) return;
     const attempt = (memoOperation = { ...payload, board, week, opId });
     try {
-      await request("/memo-board", attempt);
+      await save(attempt);
       if (memoOperation !== attempt) return;
       memoTextDialog?.close();
       const refreshed = await reloadWorkspace();
@@ -2285,14 +2291,22 @@ function memoEditing(row, week) {
       if (memoOperation !== attempt) return;
       if (error.status === 401 || error.status === 404) return recover(error);
       onError?.(error);
+      const imageError = {
+        MEMO_IMAGE_LIMIT: "온라인 공간의 이미지 용량이나 개수 한도를 확인해 주세요.",
+        MEMO_IMAGE_FORMAT: "이미지 파일 형식을 확인해 주세요.",
+        MEMO_IMAGE_NOT_READY: "이미지 전송 상태를 확인하지 못했습니다. 파일을 다시 선택해 주세요.",
+        MEMO_IMAGE_UNAVAILABLE: "이미지 저장에 연결하지 못했습니다. 다시 시도해 주세요.",
+        MEMO_IMAGE_UPLOAD: "이미지를 전송하지 못했습니다. 다시 시도해 주세요.",
+      }[error.message];
       const message =
-        error.message === "MEMO_BOARD_CONFLICT"
+        imageError ??
+        (error.message === "MEMO_BOARD_CONFLICT"
           ? memoTextDialog?.open
             ? "다른 기기에서 메모보드를 변경했습니다. 초안을 복사한 뒤 새로고침해 주세요."
             : "다른 기기에서 메모보드를 변경했습니다. 새로고침한 뒤 다시 시도해 주세요."
           : error.message === "MEMO_EDGE_EXISTS"
             ? "두 객체 사이에 이미 관계선이 있습니다."
-            : "메모보드를 저장하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.";
+            : "메모보드를 저장하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.");
       status.textContent = message;
       const noteStatus = memoTextDialog?.querySelector("[role=status]");
       if (noteStatus) noteStatus.textContent = message;
@@ -2300,6 +2314,14 @@ function memoEditing(row, week) {
       if (memoOperation === attempt) memoOperation = null;
     }
   };
+  const imageUpload = active.canAddMemoImages
+    ? memoImageUpload({
+        request,
+        submit: (position, opId, save, onError) => send(position, onError, opId, save),
+        busy: () => memoOperation || memoTextDialog?.open || loading,
+        status,
+      })
+    : null;
   const open = (action, box, focus) => {
     if (memoOperation || memoTextDialog?.open) return;
     const modal = element("dialog", "", "record-dialog memo-text-dialog");
@@ -2735,6 +2757,7 @@ function memoEditing(row, week) {
       add,
       addRich,
       addLink,
+      imageUpload?.controls,
       importControl,
       row?.value.boxes.filter((box) => box.position && box.id).length > 1 ? selectMode : null,
       board && active.canDeleteMemoObjects ? removeSelected : null,
@@ -2772,6 +2795,7 @@ function memoEditing(row, week) {
       return button;
     },
     bindImport(host) {
+      imageUpload?.bindPaste(host);
       host.ondragover = (event) => {
         if (!event.dataTransfer?.types.includes("Files")) return;
         event.preventDefault();
@@ -2789,7 +2813,8 @@ function memoEditing(row, week) {
                 y: coordinate(event.clientY - top + host.scrollTop),
               }
             : undefined;
-        void importMarkdown(Array.from(event.dataTransfer.files), position);
+        const files = Array.from(event.dataTransfer.files);
+        if (!imageUpload?.drop(files, position)) void importMarkdown(files, position);
       };
     },
     edit: (box, button) => open("edit", box, button),

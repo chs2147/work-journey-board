@@ -1,6 +1,6 @@
 /* global Buffer, Response, URL, fetch, process, document, getComputedStyle, navigator, structuredClone, DataTransfer, ClipboardEvent, window */
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -289,6 +289,7 @@ async function fixture(
     kanbanManagementEnabled = false,
     memoDeletionEnabled = false,
     universeRelationEnabled = false,
+    memoImagesEnabled = false,
     cabinetManagementEnabled = false,
     calendarPolicy,
     additionalBoardRecords = [],
@@ -305,6 +306,8 @@ async function fixture(
   let loseStatusReply = false;
   let loseTransferReply = false;
   let loseDayMarkReply = false;
+  let loseImageCommitReply = false;
+  const memoUploads = new Map();
   let settingsChange;
   const writeFixtureRecord = (table, key, value, rev = 0) =>
     entryWrites.set(key, { table, key, value, rev: rev + 1, seq: String(++seq) });
@@ -436,6 +439,7 @@ async function fixture(
     kanbanManagementEnabled,
     memoDeletionEnabled,
     universeRelationEnabled,
+    memoImagesEnabled,
     cabinetManagementEnabled,
     fetch: async (url, options) => {
       assert.equal(url.origin, "https://" + projectRef + ".supabase.co");
@@ -533,6 +537,19 @@ async function fixture(
                 : []),
             ].filter(({ workspaceId }) => !deletedSpaces.has(workspaceId)),
           });
+        case "/functions/v1/wjb-gateway/v2/memo-image/grant": {
+          assert.ok(memoImagesEnabled);
+          assert.equal(body.deviceId, deviceByAccount.get(user.id));
+          const params = body.params;
+          if (user.email !== email || params.workspaceId !== spaceId)
+            return Response.json({}, { status: 404 });
+          assert.equal(params.origin, origin);
+          const previous = memoUploads.get(params.objectId);
+          if (previous) assert.deepEqual(previous.params, params);
+          const upload = randomBytes(32).toString("base64url");
+          memoUploads.set(params.objectId, { params, upload, content: previous?.content });
+          return Response.json({ upload, ready: Boolean(previous?.content) });
+        }
         case `/functions/v1/wjb-gateway/v2/workspaces/${spaceId}/assets/${imageObject}/content`:
         case `/functions/v1/wjb-gateway/v2/workspaces/${spaceId}/assets/${maxImageObject}/content`:
           assert.equal(options.headers["x-wjb-device-id"], deviceByAccount.get(user.id));
@@ -1315,6 +1332,45 @@ async function fixture(
             writeFixtureRecord(change.table, change.key, change.value, revision ?? 0);
             return Response.json({ applied: true });
           }
+          if (
+            memoImagesEnabled &&
+            ["note_asset", "cabi_asset"].includes(changes?.[0]?.table) &&
+            ["week_note", "cabi_board"].includes(changes?.[1]?.table)
+          ) {
+            const [image, board] = changes;
+            const replay = operations.get(opId);
+            if (replay) {
+              assert.deepEqual(replay.changes, changes);
+              return Response.json({ applied: true, replayed: true });
+            }
+            const upload = memoUploads.get(image.value.dataRef.objectId);
+            if (!upload?.content) return Response.json({ error: "SYNC_ASSET_NOT_READY" }, { status: 400 });
+            assert.deepEqual(image.value.dataRef, {
+              objectId: opId,
+              sha256: upload.params.sha256,
+              bytes: upload.content.length,
+            });
+            assert.equal(image.value.mime, upload.params.mime);
+            const previous =
+              entryWrites.get(board.key) ??
+              [...libraryRows, ...additionalBoardRecords].find(({ key }) => key === board.key);
+            if (board.baseRev !== (previous ? (previous.rev ?? 0) : null))
+              return Response.json({ applied: false });
+            const box = JSON.parse(board.value.doc).boxes.at(-1);
+            assert.equal(box.asset, image.value.id);
+            assert.equal(box.kind, "image");
+            assert.equal(image.key, hash([image.table, [opId]]));
+            if (image.table === "note_asset") assert.equal(image.value.week_id, board.value.week_id);
+            else assert.equal(image.value.owner_id, board.value.id);
+            writeFixtureRecord(image.table, image.key, image.value);
+            writeFixtureRecord(board.table, board.key, board.value, board.baseRev ?? 0);
+            operations.set(opId, { changes });
+            if (loseImageCommitReply) {
+              loseImageCommitReply = false;
+              return Response.json({ error: "UNAVAILABLE" }, { status: 503 });
+            }
+            return Response.json({ applied: true });
+          }
           if (["knowledge_card", "universe_relation"].includes(changes?.[0]?.table)) {
             const [change] = changes;
             const prior =
@@ -1414,8 +1470,13 @@ async function fixture(
           operations.set(opId, { changes, receipt });
           return Response.json(receipt);
         }
-        default:
+        default: {
+          const image = url.pathname.match(/\/assets\/([a-f0-9-]+)\/content$/);
+          const content = image && memoUploads.get(image[1])?.content;
+          if (content && allowed && user.email === email)
+            return new Response(content, { headers: { "content-type": "application/octet-stream" } });
           throw new Error("Unexpected upstream URL");
+        }
       }
     },
   });
@@ -1429,6 +1490,16 @@ async function fixture(
     revoked,
     store,
     lifecycleCalls,
+    completeMemoUpload: (ticket, content) => {
+      const upload = [...memoUploads.values()].find((item) => item.upload === ticket);
+      assert.ok(upload);
+      assert.equal(content.length, upload.params.bytes);
+      assert.equal(createHash("sha256").update(content).digest("hex"), upload.params.sha256);
+      upload.content = content;
+    },
+    loseNextImageCommitReply: () => {
+      loseImageCommitReply = true;
+    },
     loseNextEntryReply: () => {
       loseEntryReply = true;
     },
@@ -5964,5 +6035,112 @@ test(
     await page.getByRole("button", { name: "연간 · 주별" }).click();
     await page.getByRole("button", { name: "이전 기간" }).click();
     assert.equal(await page.getByRole("button", { name: "다음 기간" }).isEnabled(), true);
+  },
+);
+
+test(
+  "Chromium inserts long images in weekly memos and Cabi.NET boards and safely retries a lost commit",
+  { skip: !process.env.WJB_TEST_CHROMIUM },
+  async (t) => {
+    const taskBoard = {
+      table: "cabi_board",
+      key: hash(["cabi_board", ["upload-board"]]),
+      value: {
+        id: "upload-board",
+        category_id: "category-a",
+        revision: 1,
+        format_version: 2,
+        doc: JSON.stringify({ v: 1, boxes: [] }),
+      },
+    };
+    const { origin, completeMemoUpload, loseNextImageCommitReply } = await fixture(t, {
+      weeklyLayout: true,
+      memoImagesEnabled: true,
+      additionalBoardRecords: [taskBoard],
+    });
+    const browser = await chromium.launch({ executablePath: process.env.WJB_TEST_CHROMIUM });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 860 }, hasTouch: true });
+    page.setDefaultTimeout(12000);
+    let uploads = 0;
+    await page.route("**/v2/memo-image/content", async (route) => {
+      const headers = {
+        "access-control-allow-origin": origin,
+        "access-control-allow-methods": "PUT",
+        "access-control-allow-headers": "content-type,x-wjb-upload",
+      };
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      assert.equal(request.method(), "PUT");
+      assert.equal(request.headers().authorization, undefined);
+      assert.equal(request.headers().cookie, undefined);
+      completeMemoUpload(request.headers()["x-wjb-upload"], request.postDataBuffer());
+      uploads++;
+      return route.fulfill({ status: 200, headers, json: { state: "ready" } });
+    });
+    await page.goto(origin + "/login");
+    await page.getByLabel("이메일", { exact: true }).fill(email);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "인증번호 받기" }).click();
+    await page.getByLabel("인증번호 1번째 자리", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.waitForURL("**/spaces");
+    await page.goto(origin + "/app/" + spaceId + "/notes?date=2026-01-12");
+    await page.getByRole("button", { name: "이미지 추가", exact: true }).waitFor();
+    const long = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = 16500;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "navy";
+      ctx.fillRect(200, 12000, 400, 45);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    loseNextImageCommitReply();
+    const granted = page.waitForResponse(
+      (response) => response.url().endsWith("/memo-image-grant") && response.ok(),
+    );
+    await page.locator('input[type=file][accept^="image/png"]').setInputFiles({
+      name: "scroll.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(long, "base64"),
+    });
+    await page.getByRole("button", { name: "이미지 추가 재시도", exact: true }).click();
+    const { ticket } = await (await granted).json();
+    const movedTicket = await page.request.post(
+      origin + "/api/spaces/" + emptySpaceId + "/memo-image-commit",
+      {
+        headers: { origin },
+        data: { ticket },
+      },
+    );
+    assert.equal(movedTicket.status(), 400);
+    await page.getByText("이미지를 추가했습니다.", { exact: true }).waitFor();
+    assert.equal(uploads, 1);
+    const image = page.getByRole("img", { name: "주간 메모 첨부 이미지", exact: true });
+    assert.equal(await image.count(), 1);
+    await image.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector(".note-image")?.naturalHeight > 0);
+    assert.deepEqual(await image.evaluate((node) => [node.naturalWidth, node.naturalHeight]), [1200, 16500]);
+    const full = await page.request.get(new URL(await image.getAttribute("src"), origin).href);
+    assert.equal(full.headers()["content-type"], "image/jpeg");
+
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto(origin + "/app/" + spaceId + "/cabinet?date=2026-01-12&material=" + taskBoard.key);
+    const board = page.getByRole("region", { name: "업무 메모보드" });
+    await board.waitFor();
+    await board.evaluate((host) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 36;
+      canvas.toBlob((blob) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new window.File([blob], "board.png", { type: "image/png" }));
+        host.dispatchEvent(new window.DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+      });
+    });
+    await board.getByRole("img", { name: "주간 메모 첨부 이미지" }).waitFor();
+    assert.equal(uploads, 2);
   },
 );

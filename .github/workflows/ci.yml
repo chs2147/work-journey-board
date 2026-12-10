@@ -114,7 +114,7 @@ jobs:
           psql -X -q -d wj_kanban_test -f web/supabase/tests/universe_relation.sql
 
       - name: Sync RPC tests
-        run: node --test poc/v2-migration/sync-rpc.test.mjs
+        run: node --test poc/v2-migration/sync-rpc.test.mjs poc/v2-gateway/memo-image-upload.test.mjs
 
       - name: Prepare web session test database
         run: psql -X -q -d wj_web_test -v app_password=ci-disposable -f web/supabase/tests/w1_database.sql

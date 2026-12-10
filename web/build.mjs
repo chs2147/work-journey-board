@@ -161,6 +161,7 @@ await Promise.all(
     ["memo-document.ts", ".vercel/generated/memo-document.mjs", "node", "esm"],
     ["memo-export.ts", ".vercel/generated/memo-export.js", "browser", "esm"],
     ["note-image-data.ts", ".vercel/generated/note-image-data.js", "browser", "esm"],
+    ["memo-image-data.ts", ".vercel/generated/memo-image-data.js", "browser", "esm"],
     ["../src/ui/common/contextMenuPolicy.ts", ".vercel/generated/context-menu-policy.js", "browser", "esm"],
     ["../src/domain/markdownNote.ts", ".vercel/generated/memo-markdown.js", "browser", "esm"],
     ["note-text.mjs", ".vercel/generated/note-text.mjs", "node", "esm"],
