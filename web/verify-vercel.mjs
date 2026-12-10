@@ -4,10 +4,12 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as send } from "node:http";
 
+// Load the deployment bundle in CI as well as in Vercel's build environment.
+import handler from "./.vercel/output/functions/web.func/web/api/index.js";
+
 const environment = process.env.VERCEL_ENV;
 if (["preview", "production"].includes(environment)) {
   const production = environment === "production";
-  const { default: handler } = await import("./api/index.js");
   const origin = new URL(process.env.WJB_WEB_ORIGIN);
   assert.equal(origin.protocol, "https:");
   const server = createServer(handler);
