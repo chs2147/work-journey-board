@@ -1,4 +1,5 @@
 /* global document, window, navigator, URL, Blob */
+import { iconize } from "/assets/web-icons.js";
 
 export function memoExportControls(title, note, fallback, images, related, status) {
   const tools = document.createElement("div");
@@ -66,8 +67,8 @@ export function memoExportControls(title, note, fallback, images, related, statu
   };
   const add = (mode, label) => {
     const button = document.createElement("button");
-    button.textContent = label;
     button.className = "quiet";
+    iconize(button, { png: "camera", copy: "copy", markdown: "doc" }[mode], label);
     button.type = "button";
     button.onclick = () => void run(mode);
     tools.append(button);

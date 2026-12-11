@@ -1311,3 +1311,581 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ===== WJB-26121101 웹 UI 점검 반영(docs/web-ui-audit-wjb-26121101.md) ===== */
+
+/* 화면 읽기용 이름(아이콘 단추의 이름은 그대로 남김) */
+.workbench .board-view-toggle a > .web-label,
+.workbench .web-icon-tool > .web-label,
+.workbench #journal-planning > .web-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* R3 보기 전환: 데스크탑과 같은 아이콘 토글(Alt+V 자리) — 보드 보기 줄은 도구 줄 안으로 들어옴 */
+.workbench .journal-toolbar > .board-switch {
+  margin: -6px -12px 6px;
+}
+.workbench .board-view-toggle {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.workbench .board-switch .board-view-toggle a {
+  position: relative;
+  justify-content: center;
+  width: var(--web-control-h);
+  min-height: var(--web-control-h);
+  padding: 0;
+  border-radius: 0;
+}
+.workbench .board-switch .board-view-toggle a + a {
+  border-left: 1px solid var(--line-strong);
+}
+@media (max-width: 1099px) {
+  .workbench .board-switch .board-view-toggle a {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* R2 메모 도구 = 아이콘 단추(데스크탑 세로 팔레트와 같은 아이콘, 이름은 툴팁) */
+.workbench .web-icon-tool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--web-control-h);
+  padding: 0;
+}
+.workbench .web-icon-tool.journal-tool-link,
+.workbench .memo-export-actions .web-icon-tool,
+.workbench .board-memo > a.web-icon-tool {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-1);
+  text-decoration: none;
+}
+.workbench .board-memo > a.web-icon-tool {
+  min-height: var(--web-control-h);
+  margin: 4px 0 4px 12px;
+  vertical-align: middle;
+}
+.workbench .board-memo > :is(button, .memo-import-control, .memo-export-actions) {
+  vertical-align: middle;
+}
+.workbench .memo-export-actions {
+  display: inline-flex;
+  gap: var(--sp-1);
+  margin-inline: var(--sp-1);
+}
+.workbench .memo-import-control {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+@media (pointer: coarse) {
+  .workbench .web-icon-tool {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* R2 업무 추가 ▾ 자리: [업무 추가][반복·가져오기] 한 덩어리(데스크탑 분할 단추) */
+.journal .journal-tools #journal-add-work {
+  order: 1;
+}
+.journal .journal-tools #journal-planning {
+  order: 2;
+  justify-content: center;
+  min-width: var(--web-control-h);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-1);
+}
+.journal .journal-tools:has(#journal-add-work:not([hidden])) #journal-planning {
+  margin-left: calc(-1 * var(--sp-1) - 1px);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.journal .journal-tools:has(#journal-planning:not([hidden])) #journal-add-work {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.journal .journal-tools #year-map-open {
+  order: 3;
+}
+.journal .journal-tools #journal-category-settings {
+  order: 4;
+}
+.journal .journal-tools .day-mark-tools {
+  order: 5;
+}
+.journal .journal-tools #journal-move-mode {
+  order: 6;
+}
+.journal .journal-tools #journal-recorded-only {
+  order: 7;
+}
+.journal .journal-tools #journal-tag-filter {
+  order: 8;
+}
+
+/* A2 도구 줄 단추는 한 줄로(줄바꿈은 단추 사이에서만) */
+.journal .journal-tools :is(button, summary, a),
+.journal .journal-title :is(a, button) {
+  white-space: nowrap;
+}
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .journal .journal-tools:not([hidden]) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .journal .journal-tools #journal-add-entry {
+    margin-left: auto;
+  }
+}
+
+/* R3 넓은 화면 주간·데일리: 데스크탑 상단 막대처럼 한 줄(좁으면 두 줄) — 제목은 화면 읽기용 */
+@media (min-width: 1100px) {
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-toolbar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px var(--sp-1);
+  }
+  .workbench:is([data-view="day"], [data-view="week"])
+    :is(.journal-toolbar > .board-switch, .journal-title, .journal-tools:not([hidden])) {
+    display: contents;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-title h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .board-view-toggle {
+    order: 1;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-tools .journal-period {
+    order: 2;
+    margin-right: 0;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #year-map-open {
+    order: 3;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .board-switch .board-search {
+    order: 10;
+    margin-left: auto;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #journal-tag-filter {
+    order: 11;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #journal-add-work {
+    order: 12;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #journal-planning {
+    order: 13;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-title a[data-view-link="summary"] {
+    order: 14;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-title a[data-view-link="export"] {
+    order: 15;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-title a[data-view-link="notes"] {
+    order: 16;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #journal-category-settings {
+    order: 17;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .day-mark-tools {
+    order: 18;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #journal-recorded-only {
+    order: 19;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-title a[href^="/help"] {
+    order: 20;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .board-switch .board-more {
+    order: 21;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) #journal-add-entry {
+    order: 22;
+    margin-left: var(--sp-1);
+  }
+  /* 덜 쓰는 도구는 아이콘만(이름은 툴팁·화면 읽기) */
+  .workbench:is([data-view="day"], [data-view="week"])
+    :is(
+      .journal-title a[data-view-link="notes"],
+      #journal-category-settings,
+      #journal-edit-day-mark,
+      #journal-recorded-only,
+      .journal-title a[href^="/help"],
+      .board-switch .board-more
+    ) {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
+  .workbench:is([data-view="day"], [data-view="week"])
+    :is(
+      .journal-title a[data-view-link="notes"],
+      #journal-category-settings,
+      #journal-edit-day-mark,
+      #journal-recorded-only,
+      .journal-title a[href^="/help"],
+      .board-switch .board-more
+    )
+    > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .board-switch :is(.board-search, .board-more) {
+    min-height: var(--web-control-h);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--text-1);
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .journal-title a.journal-tool-link {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--text-1);
+    padding-inline: var(--sp-2);
+  }
+  .workbench:is([data-view="day"], [data-view="week"]) .board-switch .board-view-toggle a[aria-current] {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+  }
+  .workbench:is([data-view="day"], [data-view="week"])
+    .journal-tools
+    .journal-tag-filter[open]
+    > .web-popover {
+    right: 12px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .workbench:is([data-view="day"], [data-view="week"]) :is(#year-map-open, .board-switch .board-search) {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
+  .workbench:is([data-view="day"], [data-view="week"])
+    :is(#year-map-open, .board-switch .board-search)
+    > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* A3 중요 업무: [진행 중][이 주 완료]는 날짜 이동 아래 한 줄 */
+.workbench[data-view="important"] .journal-tools:not([hidden]) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.workbench[data-view="important"] .important-views {
+  flex: 1 0 100%;
+}
+.workbench[data-view="important"] .important-views button {
+  white-space: nowrap;
+}
+
+/* A4 원본 보드(중요·요약·검색·내보내기 옆): 머리 글자색은 칸 머리 색을 따름 */
+#board-context .week-grid thead :is(.week-is-today, .week-is-selected, .week-is-weekend) a {
+  color: inherit;
+}
+
+/* A5 오른쪽 패널(요약·검색): 제목 줄 도구는 아이콘만, 줄을 넘지 않게 */
+@media (min-width: 1100px) {
+  .workbench .journal-body:has(> #board-context) .journal-title {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .workbench .journal-body:has(> #board-context) :is(.journal-title, .summary-actions) [data-web-icon] {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
+  .workbench
+    .journal-body:has(> #board-context)
+    :is(.journal-title, .summary-actions)
+    [data-web-icon]
+    > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .workbench .journal-body:has(> #board-context) .summary-actions {
+    flex-wrap: nowrap;
+  }
+}
+
+/* A7 좁은 머리줄: 공간 이름보다 [워크스페이스 설정] 글자를 먼저 줄임 */
+@media (max-width: 1023px) {
+  .journal .journal-header .journal-settings-link > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .journal .journal-header .journal-settings-link {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
+  .journal .journal-header .journal-space {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+}
+
+/* A9 ⋯ 단추: 글리프가 단추 폭 안에 */
+.workbench button.board-menu-trigger {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+/* A8 마감 꼬리표(⏳ 12/12(토) D-1): 한 덩어리로 줄바꿈 */
+.workbench .due-chip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* 업무 머리(주간 격자): 이름 · 손잡이 · ⋯ 한 줄 */
+.workbench .week-grid .week-category {
+  vertical-align: top;
+}
+.workbench .week-grid .week-category > .week-category-label {
+  display: inline-flex;
+  max-width: calc(100% - 4px);
+}
+.workbench .week-grid .week-category > :is(.board-category-grip, .board-menu-trigger, .board-work-menu) {
+  vertical-align: middle;
+}
+
+/* R2 기록·머리 ⋯와 손잡이: 마우스 화면은 올리거나 초점이 갈 때만(데스크탑과 같음), 글 폭을 차지하지 않게 */
+@media (hover: hover) and (pointer: fine) {
+  .workbench .week-grid .board-record {
+    position: relative;
+  }
+  .workbench .week-grid .board-record > .board-menu-trigger {
+    position: absolute;
+    top: 1px;
+    right: 26px;
+    background: var(--surface-card);
+    opacity: 0;
+  }
+  .workbench .week-work-list .board-record > .board-menu-trigger,
+  .workbench .week-grid .week-category :is(.board-category-grip, .board-menu-trigger),
+  .workbench .week-work-heading :is(.board-category-grip, .board-menu-trigger) {
+    opacity: 0;
+  }
+  .workbench :is(.board-entry-row, .board-record):is(:hover, :focus-within) > .board-menu-trigger,
+  .workbench
+    :is(.week-category, .week-work-heading):is(:hover, :focus-within)
+    :is(.board-category-grip, .board-menu-trigger),
+  .workbench .board-menu-trigger[aria-expanded="true"] {
+    opacity: 1;
+  }
+  .workbench .board-day-choice {
+    position: relative;
+  }
+  .workbench .week-grid thead .board-day-choice > .board-menu-trigger,
+  .workbench .week-days .board-day-choice > .board-menu-trigger {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    opacity: 0;
+  }
+  .workbench .board-day-choice:is(:hover, :focus-within) > .board-menu-trigger {
+    opacity: 1;
+  }
+  .workbench .week-grid thead th > .board-menu-trigger {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    color: inherit;
+    opacity: 0;
+  }
+  .workbench .week-grid thead th:is(:hover, :focus-within) > .board-menu-trigger {
+    opacity: 1;
+  }
+  .workbench .kanban-card .kanban-handle {
+    opacity: 0;
+  }
+  .workbench .kanban-card:is(:hover, :focus-within) .kanban-handle,
+  .workbench .kanban-lane-head:is(:hover, :focus-within) .kanban-handle {
+    opacity: 1;
+  }
+  .workbench .kanban-lane-head {
+    position: relative;
+  }
+  .workbench .kanban-lane-head .kanban-lane-grip {
+    position: absolute;
+    top: 6px;
+    right: 48px;
+    width: 28px;
+    min-height: 28px;
+    opacity: 0;
+  }
+  .workbench .kanban-card:has(.kanban-handle) {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench .kanban-card .kanban-handle {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 28px;
+    min-height: 28px;
+    background: var(--surface-card);
+  }
+}
+/* 빈 업무 카드(데일리·휴대폰 목록)의 [기록 추가]는 늘 보임(데스크탑 "+ 기록 추가") */
+.workbench .week-work-list .cell-add-entry.quiet {
+  opacity: 1;
+}
+
+/* A1 터치 화면(폴드·태블릿 포함): 손잡이는 [기록 옮기기]를 켰을 때만, 격자 칸의 편집 단추는 숨김(기록을 누르면 상세) */
+@media (hover: none) and (pointer: coarse) {
+  .journal #journal-move-mode:not([hidden]) {
+    display: inline-flex;
+  }
+  .journal:not([data-move-mode]) .board-entry-grip {
+    display: none;
+  }
+  .journal #journal-move-mode[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+  }
+  .workbench .week-grid .board-record {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .workbench .week-grid .board-record > .board-edit {
+    display: none;
+  }
+  /* 기록 ⋯는 상세(기록을 누름)·길게 누르기 메뉴와 같은 작업 — 좁은 격자 칸에서는 숨겨 글 폭을 지킴 */
+  .workbench .week-grid .board-record > .board-menu-trigger {
+    display: none;
+  }
+  .workbench .week-grid .board-entry-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench .board-grid-scroll .week-grid {
+    min-width: 980px;
+  }
+  .workbench .week-grid .cell-add-entry.quiet {
+    min-height: 32px;
+    margin-block: 2px;
+  }
+}
+
+/* R2 칸반: [＋ 카드 추가]는 섹션 머리 아래 점선 전체 폭(데스크탑과 같음) */
+.workbench .kanban-lane-settings {
+  gap: var(--sp-2);
+}
+.workbench .kanban-lane-settings .kanban-add {
+  order: 9;
+  flex: 1 0 100%;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--text-2);
+}
+.workbench .kanban-lane-settings .kanban-add::before {
+  content: "＋ " / "";
+}
+.workbench .kanban-lane-settings .kanban-add:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-1);
+}
+
+/* R4 휴대폰 주간: 업무×요일 한 주 요약(칸 = 기록 수, 누르면 그 날) */
+.workbench .week-overview {
+  width: calc(100% - 24px);
+  margin: 8px 12px 4px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-sm, 13px);
+}
+.workbench .week-overview th,
+.workbench .week-overview td {
+  padding: 0;
+  border: 1px solid var(--line);
+  text-align: center;
+}
+.workbench .week-overview thead th {
+  padding: 2px 0;
+  font-weight: var(--fw-bold);
+  color: var(--text-2);
+}
+.workbench .week-overview .week-overview-corner {
+  width: 30%;
+}
+.workbench .week-overview .week-overview-work {
+  padding: 2px 6px;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: normal;
+}
+.workbench .week-overview .week-overview-cell {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.workbench .week-overview .week-overview-cell:not([data-count="0"]) {
+  background: var(--accent-soft);
+  font-weight: var(--fw-bold);
+}
+.workbench .week-overview .week-overview-cell[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.workbench .week-overview thead .week-is-today {
+  background: var(--day-today-bg);
+  color: var(--day-today-fg);
+}

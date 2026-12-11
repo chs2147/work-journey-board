@@ -669,21 +669,6 @@ export function pageFor(path, version, workspace, release) {
         <section class="journal-body" aria-labelledby="journal-title">
         ${["important", "search", "summary", "export"].includes(view) ? '<aside id="board-context" aria-label="원본 보드"></aside>' : ""}
         <div class="workbench-surface">
-        ${
-          ["day", "week"].includes(view)
-            ? `<nav class="board-switch" aria-label="보드 보기">${[
-                ["day", "데일리"],
-                ["week", "주간"],
-              ]
-                .map(
-                  ([key, label]) =>
-                    `<a data-view-link="${key}" href="/app/${id}/${key}"${view === key ? ' aria-current="page"' : ""}>${label}</a>`,
-                )
-                .join(
-                  "",
-                )}<a class="board-search" data-view-link="search" href="/app/${id}/search">${iconLabel("search", "검색")}</a><a data-view-link="more" href="/app/${id}/more">${iconLabel("list", "더 보기")}</a></nav>`
-            : ""
-        }
 
         ${
           view === "summary"
@@ -694,9 +679,24 @@ export function pageFor(path, version, workspace, release) {
             : ""
         }
         <div class="journal-toolbar">
+          ${
+            ["day", "week"].includes(view)
+              ? `<nav class="board-switch" aria-label="보드 보기"><span class="board-view-toggle">${[
+                  ["day", "데일리", "데일리 보드 (보기 전환)"],
+                  ["week", "주간", "주간 보드 (보기 전환)"],
+                ]
+                  .map(
+                    ([key, label, tip]) =>
+                      `<a data-view-link="${key}" data-web-icon="${key}" title="${tip}" href="/app/${id}/${key}"${view === key ? ' aria-current="page"' : ""}>${iconLabel(key, label)}</a>`,
+                  )
+                  .join(
+                    "",
+                  )}</span><a class="board-search" data-view-link="search" href="/app/${id}/search">${iconLabel("search", "검색")}</a><a class="board-more" data-view-link="more" href="/app/${id}/more">${iconLabel("list", "더 보기")}</a></nav>`
+              : ""
+          }
           <div class="journal-title">${view === "settings" ? backButton("/spaces") : backTargets[view] ? backButton(`/app/${id}/${backTargets[view]}`, ` data-view-link="${backTargets[view]}"`) : ""}<h1 id="journal-title" tabindex="-1">${viewTitles[view]}</h1> ${view === "cabinet" ? '<button type="button" id="cabinet-window-close" class="quiet" hidden>Cabi.NET 창 닫기</button>' : ""}
             ${!["day", "week", "more"].includes(view) ? `<a class="journal-tool-link" data-view-link="more" href="/app/${id}/more" ${iconAttrs("list", "더 보기")}>${iconLabel("list", "더 보기")}</a>` : ""}
-            ${["week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary" ${iconAttrs("summary", "주간 요약")}>${iconLabel("summary", "주간 요약")}</a>` : ""}
+            ${["day", "week", "notes"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/summary" data-view-link="summary" ${iconAttrs("summary", "주간 요약")}>${iconLabel("summary", "주간 요약")}</a>` : ""}
             ${["week", "summary", "cabinet"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/notes" data-view-link="notes" ${iconAttrs("note", "주간 메모")}>${iconLabel("note", "주간 메모")}</a>` : ""}
             ${["notes", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/week" data-view-link="week" ${iconAttrs("week", "주간 보드")}>${iconLabel("week", "주간 보드")}</a>` : ""}
             ${view === "notes" ? `<a class="journal-tool-link" href="/app/${id}/cabinet" data-view-link="cabinet" target="_blank" rel="noopener" ${iconAttrs("folder", "Cabi.NET")}>${iconLabel("folder", "Cabi.NET")}</a>` : ""}
@@ -705,7 +705,7 @@ export function pageFor(path, version, workspace, release) {
             ${["day", "week", "summary"].includes(view) ? `<a class="journal-tool-link" href="/app/${id}/export" data-view-link="export" ${iconAttrs("export", "내보내기")}>${iconLabel("export", "내보내기")}</a>` : ""}
           </div>
           <div class="journal-tools" id="journal-tools" hidden>
-          ${["day", "week"].includes(view) ? '<button type="button" class="quiet journal-tool-link" id="journal-planning" hidden>반복·가져오기</button>' : ""}
+          ${["day", "week"].includes(view) ? `<button type="button" class="quiet journal-tool-link" id="journal-planning" ${iconAttrs("repeat", "반복·가져오기")} hidden>${iconLabel("repeat", "반복·가져오기")}</button>` : ""}
           ${["universe", "knowledge"].includes(view) ? '<button type="button" class="quiet journal-tool-link" id="knowledge-create" hidden>지식 카드 만들기</button>' : ""}
           ${view === "universe" ? '<button type="button" class="quiet journal-tool-link" id="universe-spaces">여러 공간 지도</button>' : ""}
           ${
@@ -764,7 +764,7 @@ export function pageFor(path, version, workspace, release) {
             <button type="button" class="quiet" id="kanban-bulk" ${iconAttrs("complete", "일괄 상태 변경")} hidden>${iconLabel("complete", "일괄 상태 변경")}</button>`
               : ""
           }
-          ${["day", "week"].includes(view) ? '<button type="button" id="year-map-open" class="quiet" aria-haspopup="dialog">연간 기록</button>' : ""}
+          ${["day", "week"].includes(view) ? `<button type="button" id="year-map-open" class="quiet" aria-haspopup="dialog" ${iconAttrs("calendar", "연간 기록")}>${iconLabel("calendar", "연간 기록")}</button>` : ""}
           ${view === "important" ? '<div class="important-views" role="group" aria-label="표시 항목"><button type="button" class="quiet" id="important-pending" aria-pressed="true">진행 중</button><button type="button" class="quiet" id="important-done" aria-pressed="false">이 주 완료</button></div>' : ""}
           ${view === "notes" ? `<button type="button" class="quiet" id="notes-markdown" ${iconAttrs("export", "Markdown 다운로드")} disabled>${iconLabel("export", "Markdown 다운로드")}</button>` : ""}
           ${view === "cabinet" ? `<div class="cabinet-primary-actions"><select id="cabinet-scope" aria-label="업무 상태"><option value="all">모든 업무 자료</option><option value="ongoing">진행 중 업무 자료</option></select><select id="cabinet-layout" aria-label="자료 보기 방식"><option value="list">목록 보기</option><option value="cards">카드 보기</option></select><button type="button" class="primary" id="cabinet-add-note" hidden>${iconLabel("plus", "신규 업무노트")}</button><button type="button" class="quiet" id="cabinet-add-link" hidden>${iconLabel("link", "링크 등록")}</button><button type="button" class="quiet" id="cabinet-note-order" aria-pressed="false" hidden>업무노트 순서</button><button type="button" class="quiet" id="cabinet-order-links" ${iconAttrs("list", "링크 순서")} hidden>${iconLabel("list", "링크 순서")}</button></div>` : ""}
@@ -1238,13 +1238,15 @@ function helpPage(layout) {
       <section class="web-settings-section" id="records">
         <h2>업무 기록 추가</h2>
         <ol>
-          <li><strong>업무 보드</strong>의 <strong>데일리</strong> 또는 <strong>주간</strong>에서 날짜를 선택하고 <strong>기록 추가</strong>를 누릅니다.</li>
+          <li><strong>업무 보드</strong>에서 보기 전환 아이콘(데일리·주간)으로 보드를 고르고, 날짜를 선택한 뒤 <strong>기록 추가</strong>를 누릅니다. 넓은 화면에서는 데스크톱처럼 보드 위 도구가 한 줄에 놓이고, 이름이 없는 아이콘은 마우스를 올리면 이름이 보입니다.</li>
+          <li>휴대폰의 주간 보드 위에는 업무×요일 표가 있습니다. 칸의 숫자는 그 날 기록 수이며, 칸을 누르면 그 날의 기록이 아래에 열립니다.</li>
           <li>업무와 내용을 입력한 뒤 저장합니다. 본문을 여러 줄로 쓰면 줄마다 본 항목으로 추가되며, 한 번에 20개까지 저장할 수 있습니다.</li>
           <li><strong>기록 추가</strong>에서 본 항목을 입력하고 필요하면 <strong>하위 행 추가</strong>를 누릅니다. 업무 이름 아래에서 연결 태그를 확인할 수 있습니다.</li>
-          <li>기록 없이 새 업무부터 만들려면 <strong>업무 추가</strong>에서 이름과 태그를 입력합니다.</li>
+          <li>기록 없이 새 업무부터 만들려면 <strong>업무 추가</strong>에서 이름과 태그를 입력합니다. 바로 옆 반복 아이콘(<strong>반복·가져오기</strong>)에서 매주 반복·템플릿·과거 기록 가져오기를 엽니다.</li>
           <li>기록을 누르면 상세에서 [기록 편집]·[완료]·중요 표시를 하고, [옮기기·정리]에서 기록 정리·일괄 상태 변경·다른 날짜로 옮기기·날짜 지정 복제를 엽니다.</li>
         </ol>
-        <p>요일·업무·기록의 더 보기 버튼으로 해당 작업을 엽니다. 기록에서는 우클릭이나 <kbd>Shift</kbd>+<kbd>F10</kbd>도 사용할 수 있습니다.</p>
+        <p>요일·업무·기록의 더 보기 버튼으로 해당 작업을 엽니다. 마우스 화면에서는 데스크톱처럼 마우스를 올리거나 초점이 갈 때 버튼이 보입니다. 기록에서는 우클릭이나 <kbd>Shift</kbd>+<kbd>F10</kbd>도 사용할 수 있습니다. 터치 화면에서 기록 순서를 바꾸려면 <strong>기록 옮기기</strong>를 켠 뒤 손잡이를 끕니다.</p>
+        <p>마감이 있는 기록에는 데스크톱과 같은 꼬리표(⏳ 12/12(토) D-1, ⏳ 오늘 마감, ⏳ 12/9(수) · 2일 지남)가 붙습니다.</p>
         <details class="web-help-example">
           <summary>기록 입력 예시</summary>
           <p>오늘의 ‘운영’ 업무를 선택하고 ‘주간 점검 결과를 확인했습니다’를 입력합니다. 저장 후 선택한 업무의 오늘 기록에서 확인합니다.</p>
@@ -1274,7 +1276,7 @@ function helpPage(layout) {
         <p>업무노트에서 <strong>Markdown 가져오기</strong>로 파일 본문을 현재 위치에 추가할 수 있습니다. <strong>Markdown 내보내기</strong>는 첨부 이미지가 있으면 함께 ZIP으로 저장합니다. <strong>인쇄 또는 PDF 저장</strong>은 브라우저의 인쇄 창을 엽니다.</p>
         <p><strong>다른 업무노트 열기</strong>를 사용해 초안을 유지하면서 문서를 전환합니다. 편집 화면에서 <strong>자동 저장</strong>을 켤 수 있습니다. 자료 상세의 <strong>다른 업무로 옮기기</strong>에서 업무 연결을 바꿉니다.</p>
         <p><strong>신규 업무노트</strong>에서 연결할 업무를 골라 노트를 만듭니다. 미리보기의 자물쇠 아이콘으로 삭제를 잠그거나 해제할 수 있습니다. 잠금을 해제한 뒤 휴지통 아이콘으로 노트를 삭제합니다.</p>
-        <p><strong>업무 보드</strong>에서 주간 메모를 펼치거나 크게 열 수 있습니다. 넓은 창에서는 데일리 보드 왼쪽과 주간 보드 아래에 같은 주의 메모가 표시됩니다. <strong>Cabi.NET</strong>과 <strong>Universe</strong>는 왼쪽 레일 또는 휴대폰 하단 메뉴에서 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
+        <p><strong>업무 보드</strong>에서 주간 메모를 펼치거나 크게 열 수 있습니다. 메모 도구(크게 보기·글 상자·서식 메모·링크 카드·이미지·Markdown 가져오기·PNG 저장·복사)는 데스크톱과 같은 아이콘이며, 마우스를 올리면 이름이 보입니다. 넓은 창에서는 데일리 보드 왼쪽과 주간 보드 아래에 같은 주의 메모가 표시됩니다. <strong>Cabi.NET</strong>과 <strong>Universe</strong>는 왼쪽 레일 또는 휴대폰 하단 메뉴에서 엽니다. 통합 검색으로 기록과 지식 카드를 찾고 연결 상세에서 원본으로 이동할 수 있습니다.</p>
         <p>메모보드에 <strong>이미지 추가</strong>가 있으면 최대 여덟 장의 파일을 고르거나 보드에 끌어 놓을 수 있습니다. 보드에 초점을 두고 클립보드의 이미지도 붙여넣을 수 있습니다.</p>
         <p>Universe에서 은하 또는 포커스를 고르고 2D와 3D를 전환합니다. 3D에서는 지도를 드래그하거나 자동 회전을 켤 수 있습니다. 같은 항목을 목록에서도 열 수 있습니다.</p>
         <p><strong>직접 연결 추가</strong>가 보이면 업무·태그·기록·메모·Cabi.NET 자료를 검색해 연결할 수 있습니다. <strong>관계 편집</strong>에서 유형과 방향을 바꾸고, 방금 지운 연결은 <strong>연결 삭제 취소</strong>로 되살립니다.</p>

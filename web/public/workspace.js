@@ -17,7 +17,7 @@ import {
   renderRelatedList,
 } from "/assets/materials.js";
 import { mountJournalExport } from "/assets/journal-export.js";
-import { iconLabel } from "/assets/web-icons.js";
+import { iconize, iconLabel } from "/assets/web-icons.js";
 import { toneStatus } from "/assets/status-tone.js";
 import { mountDateEcho } from "/assets/date-echo.js";
 import { boardMemory, rememberBoard, rememberWorkspace, spaceStart } from "/assets/web-preferences.js";
@@ -354,6 +354,8 @@ const dayFormat = new Intl.DateTimeFormat("ko-KR", {
 });
 const weekdayLabels = ["월", "화", "수", "목", "금", "토", "일"];
 const shortDate = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+// 데스크탑 카드·패널의 날짜 표기 "12/7(월)"(src/shared 날짜 꼬리표와 같은 꼴)
+const shortDay = (iso) => `${shortDate(iso)}(${weekdayLabels[(new Date(iso).getUTCDay() + 6) % 7]})`;
 const dateKey = (date) => date.toISOString().slice(0, 10);
 const localDate = (date = new Date()) => {
   return dateKey(new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())));
@@ -1768,8 +1770,15 @@ function deadline(value) {
     else if (value.due_date <= shift(today, 2)) state = "soon";
   }
   const difference = Math.round((Date.parse(value.due_date) - Date.parse(today)) / 86400000);
-  const labels = { late: `마감 초과 ${-difference}일`, today: "오늘 마감", soon: `마감 D-${difference}` };
-  const badge = element("small", [labels[state], value.due_date].filter(Boolean).join(" · "));
+  // 데스크탑 꼬리표와 같은 표기(src/shared/strings.ts dueDate): ⏳ 12/12(토) D-1 · ⏳ 오늘 마감 · ⏳ 12/9(수) · 2일 지남
+  const day = shortDay(value.due_date);
+  const labels = {
+    late: `⏳ ${day} · ${-difference}일 지남`,
+    today: "⏳ 오늘 마감",
+    soon: `⏳ ${day} D-${difference}`,
+  };
+  const badge = element("small", labels[state] ?? `⏳ ${day}`, "due-chip");
+  badge.title = `마감 ${value.due_date}`;
   if (state) badge.dataset.due = state;
   return badge;
 }
@@ -1777,7 +1786,7 @@ function kanbanCard(item, category, destinations, canReorder, canMove) {
   const li = element("li", "", "kanban-card work-stripe");
   li.dataset.kanbanCard = item.key;
   li.dataset.workColor = category.color;
-  const date = `${category.name} · ${item.value.date}`;
+  const date = `${category.name} · ${shortDay(item.value.date)}`;
   destinationsByRecord.set(item.key, destinations);
   const body = element("div", "", "kanban-card-content");
   body.append(element("p", date, "record-meta"), recordControl(item));
@@ -2473,7 +2482,7 @@ function memoEditing(row, week) {
       save.disabled = text.readOnly = false;
     };
   };
-  const add = element("button", "글 상자 추가", "quiet journal-tool-link");
+  const add = iconize(element("button", "글 상자 추가", "quiet journal-tool-link"), "textbox");
   add.type = "button";
   add.onclick = () => open("add", undefined, add);
   async function openRich(box, opener) {
@@ -2623,7 +2632,7 @@ function memoEditing(row, week) {
       for (const input of form.elements) input.disabled = false;
     };
   }
-  const addRich = element("button", "서식 메모 작성", "quiet journal-tool-link");
+  const addRich = iconize(element("button", "서식 메모 작성", "quiet journal-tool-link"), "rich");
   addRich.type = "button";
   addRich.onclick = () => void openRich(undefined, addRich);
   function objectForm(box, focus, kind) {
@@ -2709,7 +2718,7 @@ function memoEditing(row, week) {
     modal.showModal();
     inputs[0].focus();
   }
-  const addLink = element("button", "링크 카드 추가", "quiet journal-tool-link");
+  const addLink = iconize(element("button", "링크 카드 추가", "quiet journal-tool-link"), "link");
   addLink.type = "button";
   addLink.onclick = () => objectForm(undefined, addLink, "link");
   const selectMode = element("button", "여러 객체 선택", "quiet memo-multi-mode");
@@ -2779,7 +2788,7 @@ function memoEditing(row, week) {
     refreshSelection();
   };
   const importControl = element("span", "", "memo-import-control");
-  const chooseMarkdown = element("button", "Markdown 가져오기", "quiet journal-tool-link");
+  const chooseMarkdown = iconize(element("button", "Markdown 가져오기", "quiet journal-tool-link"), "import");
   chooseMarkdown.type = "button";
   const markdownInput = element("input");
   markdownInput.type = "file";
@@ -3100,7 +3109,7 @@ function boardMemo(categories) {
   memo.addEventListener("toggle", () => {
     if (memo.isConnected) memoExpanded = memo.open;
   });
-  const open = boardLink("notes", date, "크게 보기 ↗");
+  const open = iconize(boardLink("notes", date, "크게 보기"), "expand");
   const related = memoRecords(week, categories);
   memo.append(
     element("summary", "주간 메모"),
@@ -3127,8 +3136,50 @@ function weekDayClass(date, index) {
   return index >= 5 ? "week-is-weekend" : "";
 }
 
+// WJB-26121101 R4: 휴대폰 주간 = 업무×요일 한 주 요약(칸 = 기록 수, 누르면 그 날) + 고른 날의 기록
+function weekOverview(week, groups) {
+  const table = element("table", "", "week-overview");
+  table.setAttribute("aria-label", "한 주 요약");
+  const head = element("tr");
+  head.append(element("th", "", "week-overview-corner"));
+  for (const [index, day] of week.entries()) {
+    const cell = element("th", weekdayLabels[index], weekDayClass(day, index));
+    cell.scope = "col";
+    cell.title = shortDay(day);
+    head.append(cell);
+  }
+  const thead = element("thead");
+  thead.append(head);
+  const tbody = element("tbody");
+  for (const { category, dates } of groups) {
+    const line = element("tr");
+    const name = element("th", category.name, "week-overview-work work-stripe");
+    name.scope = "row";
+    name.dataset.workColor = category.color;
+    line.append(name);
+    for (const [index, day] of week.entries()) {
+      const count = (dates.get(day) ?? []).filter((item) => item.value.text?.trim()).length;
+      const cell = element("td", "", weekDayClass(day, index));
+      const pick = element("button", count ? String(count) : "", "week-overview-cell");
+      pick.type = "button";
+      pick.dataset.count = String(count);
+      pick.setAttribute("aria-label", `${category.name} · ${shortDay(day)} · 기록 ${count}개`);
+      pick.setAttribute("aria-pressed", String(day === selectedDate()));
+      pick.addEventListener("click", () => {
+        if (changeDate(day)) content.querySelector(`[data-week-date="${day}"]`)?.focus();
+      });
+      cell.append(pick);
+      line.append(cell);
+    }
+    tbody.append(line);
+  }
+  table.append(thead, tbody);
+  return table;
+}
+
 function renderDayList(week, groups, memoText, writable, marks, tagsByWork) {
   const date = selectedDate();
+  if (view === "week" && groups.length) content.append(weekOverview(week, groups));
   const row = element("div", "", "week-days");
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", "요일 선택");
@@ -3356,7 +3407,7 @@ function renderImportantGroup(title, items, categories, completed = false) {
     const category = workCategory(categories, value.category_id);
     const row = element("li", "", "important-result work-stripe");
     row.dataset.workColor = category.color;
-    const meta = `${category.name} · ${value.date}`;
+    const meta = `${category.name} · ${shortDay(value.date)}`;
     const completion = completed ? ` · 완료 ${localDate(new Date(value.flag_done_at))}` : "";
     row.append(element("p", meta + completion, "record-meta"), recordControl(item));
     list.append(row);
@@ -3825,7 +3876,7 @@ function renderKanban(items, categories, inWeek) {
       grip.setAttribute("aria-label", title + " 섹션 순서 이동");
       grip.setAttribute("aria-description", "섹션 머리를 끌거나 왼쪽·오른쪽 방향키를 사용합니다.");
       actions.append(grip);
-      const add = element("button", "카드 추가", "quiet");
+      const add = element("button", "카드 추가", "quiet kanban-add");
       add.type = "button";
       add.setAttribute("aria-label", title + " 카드 추가");
       add.addEventListener("click", () => {
@@ -4753,11 +4804,6 @@ function hasAdminAccess() {
   return adminAccess;
 }
 
-const wideMore = matchMedia("(min-width: 1024px)");
-wideMore.addEventListener("change", () => {
-  if (view === "more" && active) render();
-});
-
 function renderMore() {
   const wrap = element("div", "", "journal-more-groups");
   const source = new Map(moreGroups.flatMap(([, items]) => items).map((item) => [item[0], item]));
@@ -4767,7 +4813,8 @@ function renderMore() {
     ["공간", ["/spaces", "settings", "/settings/web"]],
     ["계정", ["/settings/account"]],
   ].map(([heading, targets]) => [heading, targets.map((target) => source.get(target))]);
-  const groups = wideMore.matches ? desktop : moreGroups;
+  // WJB-26121101 A10: 폭과 관계없이 같은 묶음(gpt-26120702 #13 자료·보기·공간·계정) — 좁은 화면은 한 열
+  const groups = desktop;
   for (const [heading, items] of groups) {
     const group = element("section", "", "journal-more-group");
     const title = element("h2", heading);
@@ -4786,7 +4833,7 @@ function renderMore() {
       item.append(link);
       list.append(item);
     }
-    if (heading === "계정" || heading === "설정") {
+    if (heading === "계정") {
       void hasAdminAccess().then((allowed) => {
         if (!allowed || !list.isConnected) return;
         const item = element("li");

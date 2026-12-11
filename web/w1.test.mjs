@@ -3658,7 +3658,7 @@ test(
     await detail.getByRole("button", { name: "닫기", exact: true }).tap();
     await page.getByRole("link", { name: /중요 업무/ }).tap();
     await page.getByRole("heading", { name: "마감 업무", exact: true }).waitFor();
-    await page.getByText(/마감 초과 \d+일/).waitFor();
+    await page.getByText(/⏳ \d+\/\d+\(.\) · \d+일 지남/).waitFor();
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       assert.equal(await page.locator("html").evaluate((el) => el.scrollWidth), width);

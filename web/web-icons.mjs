@@ -54,7 +54,29 @@ export const WEB_ICONS = {
   gear: '<circle cx="8" cy="8" r="2.25"/><path d="M8 1.75v1.75M8 12.5v1.75M1.75 8h1.75M12.5 8h1.75M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/>',
   doc: '<path d="M3.5 1.75h6l3 3v9.5h-9Z"/><path d="M9.5 1.75v3h3M5.75 8h4.5M5.75 10.75h4.5"/>',
   search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/>',
+  // WJB-26121101 R2: 데스크탑 IconTextBox·IconImage·IconExpand·IconRepeat·IconCamera·IconChevronDown 사본
+  textbox: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5.5 5.5h5M8 5.5v5"/>',
+  image:
+    '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.75" cy="6.25" r="1"/><path d="M2.5 11.5l3.5-3.5 2.5 2.5 2-2 3 3"/>',
+  expand: '<path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/>',
+  repeat:
+    '<path d="M12.5 6.5A4.75 4.75 0 0 0 3.6 5.2M3.5 9.5a4.75 4.75 0 0 0 8.9 1.3"/><path d="M3.25 2.75v2.75H6M12.75 13.25V10.5H10"/>',
+  camera: '<path d="M2 5.25h2.5l1.2-2h4.6l1.2 2H14v7.5H2z"/><circle cx="8" cy="9" r="2.25"/>',
+  chevron: '<path d="M4 6l4 4 4-4"/>',
+  import: '<path d="M8 10.5v-9M5 7.5l3 3 3-3M2 10v4h12v-4"/>',
+  rich: '<path d="M2.5 3.5h7M2.5 6.5h11M2.5 9.5h11M2.5 12.5h7"/>',
+  calendar:
+    '<rect x="2" y="2.75" width="12" height="11.5" rx="1.5"/><path d="M2 6h12M5.25 1.5v2.25M10.75 1.5v2.25M5 9h1M7.5 9h1M10 9h1M5 11.5h1M7.5 11.5h1"/>',
 };
+
+/** 이미 만든 단추를 아이콘 단추로: 이름은 화면 읽기·툴팁으로 남긴다(접근성 이름 그대로). */
+export function iconize(node, key, label = node.textContent.trim()) {
+  node.innerHTML = iconLabel(key, label);
+  node.dataset.webIcon = key;
+  node.title = label;
+  node.classList.add("web-icon-tool");
+  return node;
+}
 
 /** 단추 안쪽: 아이콘 + 이름(span.web-label). 좁은 화면에서 이름은 화면 읽기용으로 남는다. */
 export function iconLabel(key, label) {

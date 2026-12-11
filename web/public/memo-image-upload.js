@@ -1,4 +1,5 @@
 /* global document, fetch, crypto */
+import { iconize } from "/assets/web-icons.js";
 
 const imageFile = (file) => file.type.startsWith("image/");
 
@@ -8,7 +9,7 @@ export function memoImageUpload({ request, submit, busy, status }) {
   const pick = document.createElement("button");
   pick.type = "button";
   pick.className = "quiet journal-tool-link";
-  pick.textContent = "이미지 추가";
+  iconize(pick, "image", "이미지 추가");
   const input = document.createElement("input");
   input.type = "file";
   input.hidden = true;
