@@ -1035,13 +1035,16 @@ async function fixture(
                 })),
               );
               const { affected } = bulkCandidates(currentRows, selected, action);
+              // 실제 서버(written_at)처럼 한 명령의 완료 시각은 하나 — 기록마다 따로 구하면 밀리초가
+              // 넘어갈 때 본 항목과 세부 항목의 완료 시각이 달라져 함께 완료 취소되지 않는다(칸반 일괄 포함)
+              const doneAt = new Date().toISOString();
               for (const { key } of affected) {
                 const record = state.get(key);
                 const value = { ...record.value };
                 if (action === "complete") {
                   value.completion_was_flagged = value.flagged;
                   value.flagged = 0;
-                  value.flag_done_at = new Date().toISOString();
+                  value.flag_done_at = doneAt;
                 } else {
                   value.flagged = value.completion_was_flagged ?? 1;
                   value.flag_done_at = null;
