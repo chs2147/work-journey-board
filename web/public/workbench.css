@@ -1695,7 +1695,10 @@
   display: inline-flex;
   max-width: calc(100% - 4px);
 }
-.workbench .week-grid .week-category > :is(.board-category-grip, .board-menu-trigger, .board-work-menu) {
+.workbench
+  .week-grid
+  .week-category
+  > :is(.board-category-order-grip, .board-menu-trigger, .board-work-menu) {
   vertical-align: middle;
 }
 
@@ -1712,14 +1715,14 @@
     opacity: 0;
   }
   .workbench .week-work-list .board-record > .board-menu-trigger,
-  .workbench .week-grid .week-category :is(.board-category-grip, .board-menu-trigger),
-  .workbench .week-work-heading :is(.board-category-grip, .board-menu-trigger) {
+  .workbench .week-grid .week-category :is(.board-category-order-grip, .board-menu-trigger),
+  .workbench .week-work-heading :is(.board-category-order-grip, .board-menu-trigger) {
     opacity: 0;
   }
   .workbench :is(.board-entry-row, .board-record):is(:hover, :focus-within) > .board-menu-trigger,
   .workbench
     :is(.week-category, .week-work-heading):is(:hover, :focus-within)
-    :is(.board-category-grip, .board-menu-trigger),
+    :is(.board-category-order-grip, .board-menu-trigger),
   .workbench .board-menu-trigger[aria-expanded="true"] {
     opacity: 1;
   }
@@ -1888,4 +1891,94 @@
 .workbench .week-overview thead .week-is-today {
   background: var(--day-today-bg);
   color: var(--day-today-fg);
+}
+
+/* ===== 글 줄바꿈·정렬 점검 반영(2026-12-15, docs/web-ui-audit-wjb-26121101.md 7절) ===== */
+
+/* L1 한국어 단어를 가운데에서 끊지 않음(공백에서 줄바꿈, 칸보다 긴 단어만 끊음) */
+.workbench
+  :is(
+    .week-grid,
+    .week-work-list,
+    #board-context,
+    .kanban-board,
+    .record-list,
+    .material-list,
+    .universe-list,
+    .progress-summary,
+    .week-overview,
+    .important-results
+  ) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* L2 주간 격자 업무 머리: 마우스 화면은 손잡이·⋯를 칸 오른쪽 아래에 겹쳐 두어 이름 폭을 지킴 */
+@media (hover: hover) and (pointer: fine) {
+  /* 업무 칸은 높이에 여유가 있어 도구는 오른쪽 아래 — 올렸을 때도 이름을 덮지 않음 */
+  .workbench .week-grid .week-category > .board-category-order-grip,
+  .workbench .week-grid .week-category > .board-work-menu {
+    position: absolute;
+    bottom: 6px;
+    z-index: 1;
+  }
+  /* 배경은 보일 때(올림·초점)만 — 숨은 동안 이름 끝을 덮지 않게 */
+  .workbench
+    .week-grid
+    .week-category:is(:hover, :focus-within)
+    :is(.board-category-order-grip, .board-work-menu > .board-menu-trigger) {
+    background: var(--surface-card);
+  }
+  .workbench .week-grid .week-category > .board-category-order-grip {
+    right: 32px;
+    width: 26px;
+    min-height: 28px;
+  }
+  .workbench .week-grid .week-category > .board-work-menu {
+    right: 4px;
+  }
+  .workbench .week-grid .week-category > .week-category-label {
+    max-width: 100%;
+  }
+}
+
+/* L3 같은 줄 조작 요소 높이 통일: 터치 화면도 승인된 컨트롤 높이(--web-control-h, U1 B안 36px) */
+@media (pointer: coarse) {
+  .workbench
+    :is(.journal-header, .journal-tools, .cabinet-primary-actions, #universe-map-tools)
+    :is(button, summary, select, a.journal-tool-link, .journal-space, .period-step) {
+    min-height: var(--web-control-h);
+  }
+  .workbench .journal-header .journal-refresh,
+  .workbench .journal-tools .period-step {
+    min-width: var(--web-control-h);
+  }
+  .workbench .web-icon-tool {
+    min-width: var(--web-control-h);
+    min-height: var(--web-control-h);
+  }
+}
+@media (max-width: 1099px) {
+  .workbench .board-switch .board-view-toggle a {
+    width: var(--web-control-h);
+    min-height: var(--web-control-h);
+  }
+}
+
+/* L4 1024~1099px: 보조 도구는 아이콘만 — [기록 추가]가 홀로 둘째 줄로 내려가지 않게 */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .journal .journal-tools [data-web-icon]:not(.primary) > .web-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .journal .journal-tools [data-web-icon]:not(.primary) {
+    position: relative;
+    justify-content: center;
+    min-width: var(--web-control-h);
+    padding: 0;
+  }
 }
