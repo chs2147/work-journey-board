@@ -656,11 +656,16 @@ async function fixture(
                           key: "2".repeat(64),
                           value: { date: otherFixtureDate, text: "운영 점검 메모" },
                         },
-                        {
-                          table: "day_mark",
-                          key: "0".repeat(64),
-                          value: { date: otherFixtureDate, kind: "leave", label: null },
-                        },
+                        // 휴일 시험은 고정 날짜를 쓰므로 오늘 기준 연차가 같은 날에 겹치지 않게 뺀다
+                        ...(calendarPolicy
+                          ? []
+                          : [
+                              {
+                                table: "day_mark",
+                                key: "0".repeat(64),
+                                value: { date: otherFixtureDate, kind: "leave", label: null },
+                              },
+                            ]),
                         { table: "tag", key: tagBKey, value: seededTag },
                         {
                           table: "category_tag",

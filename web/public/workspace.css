@@ -4213,3 +4213,18 @@ body.web-login {
     margin-block-start: var(--sp-3);
   }
 }
+
+/* ===== 로그인 전·계정 페이지 배치(2026-12-22, web-ui-audit 8절) ===== */
+/* 한국어 단어 가운데에서 줄바꿈하지 않음(칸보다 긴 단어만 끊음) */
+.web-entry .card {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+/* 동의 체크 상자(24px)를 글자 줄(44px) 가운데에 맞춤 */
+.web-entry .consent input[type="checkbox"] {
+  margin-block-start: 10px;
+}
+.web-download .actions {
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-4);
+}

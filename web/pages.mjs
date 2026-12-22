@@ -621,23 +621,21 @@ export function pageFor(path, version, workspace, release) {
     return layout(
       "데스크톱 앱 다운로드",
       `
-      <main class="spaces card web-help">
-        <section class="web-settings-section">
-          <h1>데스크톱 앱 다운로드</h1>
-          ${
-            files
-              ? `
-            <p>데스크톱 v${desktop}</p>
-            <div class="actions">
-              <a class="journal-tool-link" href="${files}/WorkJourneyBoard_${desktop}_setup.exe">Windows 설치 파일 (.exe)</a>
-              <a class="journal-tool-link" href="${files}/WorkJourneyBoard_${desktop}_mac.dmg">macOS 설치 파일 (.dmg)</a>
-            </div>
-            <p><a href="${files}/SHA256SUMS.txt">설치 파일 체크섬</a> · <a href="${releases}/tag/v${desktop}">릴리스 노트</a></p>
-          `
-              : `<p><a href="${releases}/latest">공식 Windows·macOS 설치 파일</a></p>`
-          }
-          <p><a href="${teaser}guide/#s01">설치 안내</a> · <a href="/login">웹 로그인</a></p>
-        </section>
+      <main class="spaces card web-download">
+        <div class="web-title-row">${backButton("/login")}<h1>데스크톱 앱 다운로드</h1></div>
+        ${
+          files
+            ? `
+          <p>데스크톱 v${desktop}</p>
+          <div class="actions">
+            <a class="journal-tool-link" href="${files}/WorkJourneyBoard_${desktop}_setup.exe">Windows 설치 파일 (.exe)</a>
+            <a class="journal-tool-link" href="${files}/WorkJourneyBoard_${desktop}_mac.dmg">macOS 설치 파일 (.dmg)</a>
+          </div>
+          <p><a href="${files}/SHA256SUMS.txt">설치 파일 체크섬</a> · <a href="${releases}/tag/v${desktop}">릴리스 노트</a></p>
+        `
+            : `<p><a href="${releases}/latest">공식 Windows·macOS 설치 파일</a></p>`
+        }
+        <p><a href="${teaser}guide/#s01">설치 안내</a> · <a href="/login">웹 로그인</a></p>
       </main>`,
       { entry: true },
     );
