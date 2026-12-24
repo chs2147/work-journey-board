@@ -3066,6 +3066,8 @@
 
 /* 8. 로그인 뒤 계정 화면(공간 목록·새 공간·계정 설정·웹 설정) = 앱 틀: 머리줄 + 레일(휴대폰은 하단 메뉴) */
 .web-account-shell {
+  /* body 높이가 화면 높이로 고정돼 있어, 긴 화면에서도 틀(바탕색)이 내용 끝까지 늘어나게 줄이지 않음 */
+  flex: 1 0 auto;
   background: var(--surface-card);
 }
 @media (600px <= width < 1160px) {
