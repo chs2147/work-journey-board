@@ -3096,6 +3096,19 @@
 @media (max-width: 599px) {
   .web-account-body {
     padding-inline: var(--sp-4);
+    /* 고정된 하단 메뉴가 바닥글을 덮지 않게 */
+    padding-block-end: calc(68px + env(safe-area-inset-bottom));
+  }
+  /* 관리자는 메뉴가 5개 — 이름 길이에 맞춰 한 줄 */
+  .web-account-shell > .journal-nav {
+    display: flex;
+    gap: 0;
+    padding-inline: 2px;
+  }
+  .web-account-shell > .journal-nav > a {
+    flex: 1 1 auto;
+    min-width: var(--web-touch-target);
+    padding-inline: 0;
   }
   .web-account-body > main.card {
     padding-top: var(--sp-3);
