@@ -4228,3 +4228,10 @@ body.web-login {
   gap: var(--sp-2);
   margin-block-start: var(--sp-4);
 }
+/* 바닥글 링크 4개가 한 줄에 들어가지 않는 폭: 2개씩 두 줄(하나만 떨어지지 않게) */
+@media (width < 480px) {
+  .site-footer nav {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
+}
